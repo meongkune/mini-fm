@@ -193,8 +193,11 @@ try {
   const attrsOf = (lid) => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'attrs', `${lid}.json`), 'utf8')).players || {} } catch { return {} } }
   const kaggle = Object.fromEntries(Object.keys(TOURNAMENTS).map((lid) => [lid, attrsOf(lid)]))
   const hasReal = (pid, lid) => { const a = kaggle[lid]?.[pid]; return !!a && !a.e }
+  // 지금 시즌 파일에 없는 선수(이적·명단 정리로 ID가 바뀜)는 건너뛴다 — 예전에는 이런 선수를 만나면 멈춰서,
+  //   매일 같은 선수에서 멈추느라 레이더 수집이 열흘 넘게 진행되지 않았다 (TROUBLESHOOTING 58). 다음 명단 갱신 때 새 ID로 다시 잡힌다
+  const exists = Object.fromEntries(Object.entries(ours).map(([lid, ps]) => [lid, new Set(ps.map((x) => x.id))]))
   const todo = Object.entries(state.players)
-    .filter(([, s]) => TOURNAMENTS[s.lid] && (!s.attr || !s.rad)) // 리그 목록에서 빠진 리그(챔피언십·브라질) 선수는 받지 않는다
+    .filter(([pid, s]) => TOURNAMENTS[s.lid] && (!s.attr || !s.rad) && exists[s.lid]?.has(pid)) // 리그 목록에서 빠진 리그(챔피언십·브라질) 선수는 받지 않는다
     .sort((a, b) => hasReal(a[0], a[1].lid) - hasReal(b[0], b[1].lid) || rank(a[1].lid) - rank(b[1].lid) || b[1].ovr - a[1].ovr)
   for (const [pid, s] of todo) {
     const d = await tryGet(`/api/players/${s.sid}/attribute-overviews`)
@@ -206,6 +209,7 @@ try {
     if (cur && cur.position !== 'G') {
       const r = ratingsFor(s.lid)
       const p = ours[s.lid].find((x) => x.id === pid)
+      if (!p) { saveState(); continue } // 위에서 걸렀지만 혹시 몰라 — 한 명 때문에 전체가 멈추지 않게
       const gap = Math.max(-28, Math.min(28, ((cur.attacking + cur.creativity) / 2 - cur.defending) * 0.45))
       r.players[pid] = { ...r.players[pid], ...split(s.ovr, p.pos, gap), rad: ['attacking', 'technical', 'tactical', 'defending', 'creativity'].map(conv) }
       s.rad = true
