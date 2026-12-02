@@ -34,6 +34,7 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
   // 연봉 협상: 내가 내미는 조건 · 선수 역제안
   const [offer, setOffer] = useState(deal ? { wage: Math.round(deal.ask * 0.9 * 10) / 10, years: Math.min(3, deal.maxYears), raise: false } : null)
   const [counter, setCounter] = useState(null)
+  const [dealOpen, setDealOpen] = useState(true) // 조건 입력칸 펼침 — 제안을 보내면 접어서 대화가 보이게
   const maxTurns = deal ? MAX_TURNS + 4 : MAX_TURNS
   const rank = rankOf(player, team)
   const [face, mLabel] = moraleLabel(st.morale)
@@ -91,7 +92,7 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
     if (parsed) { setOffer(parsed); setCounter(null) }
     talk(t, parsed ? 'offer' : null, false, parsed)
   }
-  const propose = () => { if (busy || !offer) return; setCounter(null); talk(`제안: 연봉 €${offer.wage}M/년, ${offer.years}년 계약${offer.raise ? '. 이번 시즌 활약하면(평균 평점 6.9 이상) 다음 시즌에 연봉을 25% 올려 주겠다고 약속하겠다' : ''}.`, 'offer', false, offer) }
+  const propose = () => { if (busy || !offer) return; setCounter(null); setDealOpen(false); talk(`제안: 연봉 €${offer.wage}M/년, ${offer.years}년 계약${offer.raise ? '. 이번 시즌 활약하면(평균 평점 6.9 이상) 다음 시즌에 연봉을 25% 올려 주겠다고 약속하겠다' : ''}.`, 'offer', false, offer) }
   // 선수 역제안을 그대로 받아들이면 바로 합의
   const acceptCounter = () => setOutcome({ outcome: 'sign', deal: counter, trustStart: trust0, trustEnd: trust, lines: [...lines, { role: 'manager', text: `좋다. €${counter.wage}M · ${counter.years}년으로 하자.` }], ai, topic, totalRounds })
   const quit = () => setOutcome({ outcome: turns ? 'none' : 'none', trustStart: trust0, trustEnd: trust, lines, ai, topic, totalRounds })
@@ -141,8 +142,14 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
             {!outcome ? (
               <div className="tr-answers">
                 {deal && offer && (
-                  <div className="deal-panel">
+                  <div className={`deal-panel ${dealOpen ? '' : 'folded'}`}>
                     {/* 계약 조건을 숫자 카드로: 선수 희망 · 내 제안 · 선수 역제안 */}
+                    <button type="button" className="dp-toggle" onClick={() => setDealOpen(!dealOpen)}>
+                      <span>📝 계약 조건</span>
+                      <small>희망 <b>{eur(deal.ask)}</b> · 내 제안 <b>{eur(offer.wage)} · {offer.years}년</b>{counter ? <> · 역제안 <b className="dp-cnt">{eur(counter.wage)} · {counter.years}년</b></> : null}</small>
+                      <em>{dealOpen ? '접기 ▲' : '조건 바꾸기 ▼'}</em>
+                    </button>
+                    {dealOpen && <>
                     <div className="dp-terms">
                       <div className="dp-term ask"><span>선수 희망</span><b>{eur(deal.ask)}</b><small>/년 · 최대 {deal.maxYears}년</small>{deal.current ? <em>지금 {eur(deal.current)}</em> : null}</div>
                       <div className={`dp-term mine ${offer.wage >= deal.ask ? 'ok' : offer.wage >= deal.ask * 0.85 ? 'mid' : 'low'}`}><span>내 제안</span><b>{eur(offer.wage)}</b><small>/년 · {offer.years}년</small><em>희망의 {Math.round((offer.wage / deal.ask) * 100)}%</em></div>
@@ -156,6 +163,7 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
                       <div className="seg small">{Array.from({ length: deal.maxYears }, (_, i) => i + 1).map((y) => <button key={y} type="button" className={offer.years === y ? 'on' : ''} onClick={() => setOffer({ ...offer, years: y })}>{y}년</button>)}</div>
                     </div>
                     <label className="dp-check"><input type="checkbox" checked={offer.raise} onChange={(e) => setOffer({ ...offer, raise: e.target.checked })} /> 활약하면 다음 시즌 25% 인상 약속 <small className="muted">(신뢰 50 이상이면 최소 연봉이 낮아짐)</small></label>
+                    </>}
                     <div className="dp-row">
                       <button className="btn small" disabled={busy} onClick={propose}>📝 이 조건 제안</button>
                       {counter && <button className="btn small ghost" disabled={busy} onClick={acceptCounter}>🤝 역제안 수락</button>}

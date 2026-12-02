@@ -1946,3 +1946,14 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .dp-term.counter { border: 2px solid var(--accent); background: rgba(124,92,255,.14); } .dp-term.counter em { color: #c4b5fd; }
 .dp-years { display: flex; align-items: center; gap: 8px; } .dp-years > span { font-size: .74rem; font-weight: 800; }
 .dp-years .seg { flex: 1; } .dp-years .seg button { flex: 1; font-weight: 900; }
+
+/* 면담: 아래 입력 영역이 커져도 대화 기록이 항상 보이게 */
+.tr-log { min-height: 140px; }
+.tr-answers { max-height: 55%; overflow-y: auto; flex: none; }
+.screen .tr-profile { max-height: 22%; }
+@media (max-width: 760px) { .tr-profile { max-height: 22vh; } }
+.dp-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dp-toggle > span { font-size: .78rem; font-weight: 900; }
+.dp-toggle > small { font-size: .7rem; color: var(--muted); } .dp-toggle b { color: var(--text); } .dp-toggle .dp-cnt { color: #c4b5fd; }
+.dp-toggle > em { margin-left: auto; font-style: normal; font-size: .68rem; font-weight: 800; color: #a5b4fc; }
+.deal-panel.folded { gap: 6px; }
