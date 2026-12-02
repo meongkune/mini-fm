@@ -155,7 +155,7 @@ export function playLive(env) {
     if (L.dead && L.dead.type === 'pen') {
       const d = L.dead
       if (!d.set) { d.set = true; const tk = env.takerOf(d.side, 'pen'); if (tk && L.byId[tk.id]) d.taker = tk.id }
-      if (d.wait > 3) { if (cutIn > 0) { cutIn = 0; cut() } doPen(); seen = L.events.length; continue }
+      if (d.wait > 1.8) { if (cutIn > 0) { cutIn = 0; cut() } doPen(); seen = L.events.length; continue }
     }
     stepLive(L)
     snap()
