@@ -13,6 +13,7 @@ import Transfer from './pages/Transfer.jsx'
 import Club from './pages/Club.jsx'
 import SaveTransfer from './pages/SaveTransfer.jsx'
 import Privacy from './pages/Privacy.jsx'
+import Social from './pages/Social.jsx'
 import { SaveLink } from './components/SaveBits.jsx'
 import TitleScreen, { markSeen, titleSeen } from './components/TitleScreen.jsx'
 import { Crest } from './components/Badges.jsx'
@@ -51,6 +52,7 @@ class PageErrorBoundary extends Component {
 const SIDE = [
   ['/', '홈', '🏠', true],
   ['/inbox', '메시지함', '📬'],
+  ['/social', 'SNS·언론', '📱'],
   ['/squad', '스쿼드', '👥'],
   ['/tactics', '전술', '📋'],
   ['/match', '경기', '⚽'],
@@ -90,6 +92,7 @@ function Pages() {
           <Route path="/league" element={<League />} />
           <Route path="/deploy" element={<DeployInfo />} />
           <Route path="/inbox" element={<Inbox />} />
+          <Route path="/social" element={<Social />} />
           <Route path="/transfer" element={<Transfer />} />
           <Route path="/club" element={<Club />} />
           <Route path="/save" element={<SaveTransfer />} />
@@ -172,6 +175,7 @@ function MobileApp() {
         </div>
         <div className="top-actions">
         <SaveLink compact />
+        {myTeam && <Link to="/social" className="bell" aria-label="SNS·언론 반응">📱</Link>}
         {myTeam && (
           <Link to="/inbox" className="bell" aria-label={`메시지함${unread ? ` (새 소식 ${unread}개)` : ''}`}>
             📬{unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}

@@ -14,6 +14,9 @@ import TacticsPanel, { CORNER_DEF_OPTS, CORNER_OPTS } from '../components/Tactic
 import Matchups from '../components/Matchups.jsx'
 import MatchPitch from './MatchPitch.jsx'
 import NeedTeam from './NeedTeam.jsx'
+import PressRoom from '../components/PressRoom.jsx'
+import { postQuestions, preQuestions } from '../game/press.js'
+import { strengthOf } from '../game/market.js'
 import { FormationPicker, LINE_OPTS, MENTALITY, OptionGroup, PRESSING, TEMPO_OPTS } from './Tactics.jsx'
 
 // 장면 하나(보통 1분)를 보여주는 시간(ms). 배속은 화면 속도만 바꾸고 경기 결과에는 영향이 없다
@@ -40,7 +43,7 @@ const LIVE = { match: null, ui: null }
 export const liveMatchKey = () => (LIVE.match ? LIVE.match.key : null)
 
 export default function Match() {
-  const { myTeam, save, update, nextFixture: realNext, teamsById, seasonOver, finishRound, status, venueOf } = useGame()
+  const { myTeam, save, update, nextFixture: realNext, teamsById, seasonOver, finishRound, status, venueOf, pressAnswer, pressClose, standings, totalRounds } = useGame()
   // 경기가 끝나 자동 저장하면 리그는 다음 라운드로 넘어간다 → 결과 화면은 끝난 경기 기준으로 고정해서 보여준다
   const frozen = useRef(null)
   const nextFixture = frozen.current?.fixture || realNext
@@ -55,6 +58,7 @@ export default function Match() {
   const [sheet, setSheet] = useState(null) // 'subs' | 'tactics'
   const [interrupt, setInterrupt] = useState(null)
   const [talk, setTalk] = useState(null)
+  const [press, setPress] = useState(null) // 열려 있는 기자회견 { ctx, questions }
   const [tab, setTab] = useState('stats')
   const [saving, setSaving] = useState(false)
   const [shown, setShown] = useState(-1) // 지금 보여주는 장면(timeline 번호) — 계산은 앞서 있고 화면이 차례로 따라간다
@@ -80,9 +84,10 @@ export default function Match() {
     matchRef.current.key = fixtureKey
     if ((save.owner?.campUntil ?? -1) >= save.round) matchRef.current.talk[myIdx] += 0.025 // 구단주 지옥 훈련 효과
     if (isHome) matchRef.current.talk[myIdx] += crowdBoost(save.owner?.freeGate ? 100 : save.fans ?? 60) // 홈 관중: 민심이 높으면 응원, 낮으면 야유
+    if (save.pressPre?.key === fixtureKey) { matchRef.current.talk[myIdx] += save.pressPre.boost || 0; matchRef.current.talk[1 - myIdx] += save.pressPre.oppBoost || 0 } // 경기 전 기자회견 발언
     setPhase('pre'); setTalk(null); setInterrupt(null); setPaused(false); setShown(-1)
     rerender()
-  }, [fixtureKey, save.lineup.join(), save.formation])
+  }, [fixtureKey, save.lineup.join(), save.formation, save.pressPre?.key, save.pressPre?.boost])
 
 
   // 다른 탭에 다녀왔으면 보관해 둔 경기를 다시 꺼낸다 (같은 경기일 때만)
@@ -200,6 +205,19 @@ export default function Match() {
   })
 
   const kickoff = () => { setPhase('live'); rerender() }
+  // 기자회견 열기: 경기 전(상대·선수단 질문) / 경기 후(결과·선수·팀 상황 질문)
+  const oppTeam = ctx.teams[1 - myIdx]
+  const oppGap = Math.round((strengthOf(oppTeam) - strengthOf(myTeam)) * 10) / 10
+  const doneKey = frozen.current?.key || match.key
+  const openPress = (kind) => {
+    const base = { kind, key: kind === 'pre' ? fixtureKey : doneKey, team: myTeam, opp: oppTeam }
+    if (kind === 'pre') {
+      setPress({ ctx: { ...base, headline: `vs ${oppTeam.name} · ${isHome ? '홈' : '원정'}` }, questions: preQuestions({ ...base, oppGap, home: isHome, save }) })
+    } else {
+      const [gf, ga] = [match.score[myIdx], match.score[1 - myIdx]]
+      setPress({ ctx: { ...base, headline: `${short(myTeam)} ${gf}-${ga} ${short(oppTeam)}` }, questions: postQuestions({ ...base, res: Math.sign(gf - ga), gf, ga, oppGap, summary: summarize(match, ctx), myIdx, save, standings, totalRounds }) })
+    }
+  }
   // 건너뛰기: 같은 계산을 한 번에 돌릴 뿐이라 결과는 천천히 볼 때와 같다
   const skip = () => {
     const first = !halfOver(match, 1)
@@ -275,6 +293,7 @@ export default function Match() {
 
   return (
     <section>
+      {press && <PressRoom ctx={press.ctx} questions={press.questions} media={save.media ?? 50} onAnswer={(q, o) => pressAnswer(q, o, press.ctx)} onClose={(answered) => { pressClose(press.ctx, answered); setPress(null) }} />}
       <div className="bcast">
         <div className="bc-team" style={{ '--c': home.color, '--ink': ink(home.color) }}>
           <span className="bc-crest"><Crest team={home} size={24} /></span><span className="bc-name">{short(home)}</span>
@@ -346,6 +365,9 @@ export default function Match() {
             )}
             <div className="row">
               <Link className="btn ghost" to="/tactics">선발·전술</Link>
+              {save.pressDone?.pre === fixtureKey
+                ? <span className="press-done small">🎙️ 회견 마침</span>
+                : <button className="btn ghost press-btn" onClick={() => openPress('pre')}>🎙️ 기자회견</button>}
               <button className="btn" onClick={kickoff}>⚽ 킥오프</button>
             </div>
           </div>
@@ -404,6 +426,9 @@ export default function Match() {
             )}
             {notice && <p className="notice small">⏩ {notice}</p>}
             <p className="small good-text" style={{ margin: '6px 0' }}>✅ 결과가 자동으로 저장됐습니다</p>
+            {save.pressDone?.post === doneKey
+              ? <p className="small muted">🎙️ 경기 후 기자회견을 마쳤습니다 · <Link className="link" to="/social">SNS 반응 보기 →</Link></p>
+              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>선수·팬·이사회가 지켜봅니다</small></button>}
             <div className="row">
               <button className="btn ghost" onClick={() => navigate(nextFixture.cup ? '/league?tab=cup' : '/league')}>순위 보기</button>
               <button className="btn" onClick={nextMatch}>다음 경기 ▶</button>

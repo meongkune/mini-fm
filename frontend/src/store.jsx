@@ -12,6 +12,7 @@ import { boardMidCheck, newBoard, nextSeason, seasonLabel, seasonReview } from '
 import { COMPS, CUP_LEAGUES, LC_LEAGUES, buildCups, buildLeagueCup, compOf, cupKey, cupPrizes, cupStatus, dueMatchday, lcName, myCupFixture, playMatchday } from './game/cup.js'
 import { FX_DEFAULT, FIN_MODEL, boardBudgets, payFee, takeFee, toFinanceV5, transferFunds, shiftRange, cashOnly, gateModel, clubKOf, legacyWageV3, setClubK, setFx, wageInfo, ROSTER_MAX, book, checkBankruptcy, contractOf, eur, faDecision, ffpReview, newFinance, prizeMoney, releaseCost, renewalAsk, settleMatch, wageBill, wageBudget, wageFor, wageShock } from './game/finance.js'
 import { afterMatchOwner, decide } from './game/owner.js'
+import { afterMatchPress, applyAnswer, closePress } from './game/press.js'
 import { valueOf } from './game/trade.js'
 import { inDeficit, runMarket, strengthOf } from './game/market.js'
 import { LOW, PAIR, RELEGATION_REVENUE, TOP, promoteRelegate, simulateDivision } from './game/promotion.js'
@@ -1088,6 +1089,16 @@ export function GameProvider({ children }) {
         if (shock.newBill > shock.income) fallout.push(`주급 총액 ${eur(shock.newBill)}이 시즌 수입 ${eur(shock.income)}을 넘어 매 경기 적자가 납니다`)
         return { ...d, fee, fallout }
       },
+      /** 기자회견 답변 → { fx, posts } (효과는 바로 저장) */
+      pressAnswer(q, opt, ctx) {
+        const r = applyAnswer(save, q, opt, { ...ctx, team: myTeam })
+        setSave(r.save)
+        return r
+      },
+      /** 기자회견 마치기: 답한 내용을 편지함에 남기고 같은 경기 회견을 다시 열지 않는다 */
+      pressClose(ctx, answered) {
+        setSave((s) => closePress(s, ctx, answered))
+      },
       /** 직접 입력한 말로 면담 → 반응 결과 (itemId: 편지함 면담 요청에 대한 답) */
       sayTo(playerId, text, itemId = null) {
         const player = myTeam?.players.find((p) => p.id === playerId)
@@ -1158,7 +1169,8 @@ export function GameProvider({ children }) {
             }
             const oppGap = strengthOf(opp) - strengthOf(myTeam)
             const money = settleMatch(after, { team: myTeam, leagueId: data.leagueId, home: nextFixture.isHome, result: Math.sign(gf - ga), totalRounds: data.schedule.length, cupStage: md.stage, cupPay: comp.pay, oppGap })
-            return done(afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap }))
+            const owned = afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap })
+            return done(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }))
           })
           return
         }
@@ -1172,7 +1184,7 @@ export function GameProvider({ children }) {
           const oppT = teamsById[mineIdx === 0 ? mine.away : mine.home]
           const oppGap = oppT ? strengthOf(oppT) - strengthOf(myTeam) : 0 // 상대가 강할수록 이겼을 때 민심이 더 오른다
           const money = settleMatch(next, { team: myTeam, leagueId: data.leagueId, home: mineIdx === 0, result: Math.sign(gf - ga), totalRounds: data.schedule.length, oppGap })
-          const owned = afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap })
+          const owned = afterMatchPress(afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap }), { key: mine.key, team: myTeam, opp: oppT, gf, ga, oppGap })
           const b = checkBankruptcy(owned, data.leagueId)
           if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
           return done(b.save)
