@@ -8,6 +8,7 @@ import { aiTactics, edges, tacOf } from './tactics.js'
 import { CHANNEL_LABEL, aerialOf, channels } from './matchups.js'
 import { attrsOf, detailOf } from '../game/attributes.js'
 import { playChain } from './chain.js'
+import { playLive } from './liveMatch.js'
 
 // 값이 없으면 철학(균형)의 기본값을 쓴다 — 여기에 line·tempo를 적어 두면 내 구단의 '배치에서 계산되는 수비 라인'을 덮어쓴다
 const DEFAULT_TACTICS = { formation: '4-4-2' }
@@ -148,7 +149,7 @@ export function createMatch({ home, away, homeCfg = {}, awayCfg = {}, seed, stat
   const gap = levelOf(home) - levelOf(away)
   const mis = clamp((Math.abs(gap) - MISMATCH.from) * MISMATCH.k, 0, MISMATCH.max)
   const match = {
-    seed: s, rng: s, minute: 0, myIdx, engine: engine || (myIdx != null ? 'chain' : 'quick'),
+    seed: s, rng: s, minute: 0, myIdx, engine: engine || (myIdx != null ? 'live' : 'quick'),
     plus: 0, added: [null, null], stop: 0, // 추가시간: 지금 +몇 분 · 전반/후반 추가시간 · 쌓인 지연(골·교체·부상·카드)
     teams: [home.id, away.id],
     sides: [sideState(home, homeCfg), sideState(away, awayCfg)],
@@ -599,14 +600,14 @@ export function step(match, ctx, { withEvents = true } = {}) {
   const mid = [r[0].midfield + HOME_ADV, r[1].midfield] // 홈 어드밴티지
   const chainOn = match.engine === 'chain'
   const drawn = rng.random() < clamp(0.5 + (mid[0] - mid[1]) / K_POSS + (r[0].tMid - r[1].tMid) / K_TMID, 0.22, 0.78) ? 0 : 1
-  const atk = chainOn && match.counter ? match.counter.t : drawn
-  const dfn = 1 - atk
+  const liveOn = match.engine === 'live' // 내 경기: 선수 22명이 움직이는 실시간 시뮬레이션 (engine/live.js)
+  let atk = chainOn && match.counter ? match.counter.t : drawn // 실시간 시뮬레이션에서는 사건마다 바뀐다 (setSide)
+  let dfn = 1 - atk
   const S = match.stats
-  S[atk].poss++
+  if (!liveOn) S[atk].poss++
   const n = 8 + Math.floor(rng.random() * 6)
   const acc = clamp(0.8 + (r[atk].midfield - r[dfn].midfield) / 200 + (r[atk].passTech - 70) / 400 + r[atk].acc, 0.62, 0.94)
-  S[atk].passes += n
-  S[atk].passesOk += Math.round(n * acc)
+  if (!liveOn) { S[atk].passes += n; S[atk].passesOk += Math.round(n * acc) }
   const names = [match.sides[0].name, match.sides[1].name]
   let interrupt = null
 
@@ -806,7 +807,7 @@ export function step(match, ctx, { withEvents = true } = {}) {
   }
 
   // 반칙 처리: 카드 판정 → 위치에 따라 페널티킥·직접 프리킥·크로스 프리킥·중원 프리킥
-  const commitFoul = (fouler, zone) => {
+  const commitFoul = (fouler, zone, follow = true) => {
     S[dfn].fouls++
     const c = rng.random()
     const sd = match.sides[dfn]
@@ -831,6 +832,7 @@ export function step(match, ctx, { withEvents = true } = {}) {
       Object.assign(tick, { k: 'card', p: fouler.id })
       if (withEvents) match.events.push({ minute, type: 'card', team: dfn, player: fouler.name, text: `🟨 ${fouler.name}(${names[dfn]}) 경고. ${zone === 'pen' ? '박스 안에서 무리한 태클이었습니다.' : '거친 태클이었습니다.'}` })
     }
+    if (!follow) return // 실시간 시뮬레이션: 프리킥·페널티킥은 시뮬레이션 안에서 이어진다
     if (zone === 'pen') penalty(fouler)
     else if (zone === 'fk') { if (chainOn) smartFk(); else directFk() }
     else if (zone === 'fkx') aerialPlay('fkx')
@@ -839,7 +841,13 @@ export function step(match, ctx, { withEvents = true } = {}) {
 
   // 이 공격이 결정적 찬스로 이어질 확률 (전력·전술 상성·경기 흐름·홈·전력 차 밀집 수비)
   const pCh = (CHANCE * (0.84 + 0.32 * Math.min(1, minute / 90)) + r[atk].chance + (a - d) / K_CHANCE + (r[atk].create - r[dfn].organise) / K_CRE + tEdge / K_TCHANCE) * flow.ch * (atk === 0 ? HOME.ch : 1) * (1 - (match.mis?.[atk] ?? 0))
-  if (chainOn) {
+  if (liveOn) {
+    playLive({
+      match, ctx, rng, r, minute, withEvents, names, hash, say, resolve, goalEvent, scene,
+      tick: () => tick, setSide: (s) => { atk = s; dfn = 1 - s }, foul: commitFoul,
+      takerOf: (side, kind) => takerOf(match, side, r[side].xi, kind),
+    })
+  } else if (chainOn) {
     // 사슬 엔진: 빌드업 → 전진 → 마무리 (engine/chain.js). 세트피스는 공격의 결과로만 생긴다
     playChain({
       match, rng, r, atk, dfn, minute, pCh, lanes, hash, withEvents,
@@ -870,10 +878,10 @@ export function step(match, ctx, { withEvents = true } = {}) {
   } else {
     shoot(false)
   }
-  if (!chainOn && rng.random() < P_CROSS_CORNER) aerialPlay('corner') // 크로스·돌파가 수비 맞고 나가 코너킥 (사슬 엔진은 막힌 돌파·크로스에서 직접 나온다)
+  if (!chainOn && !liveOn && rng.random() < P_CROSS_CORNER) aerialPlay('corner') // 크로스·돌파가 수비 맞고 나가 코너킥 (사슬 엔진은 막힌 돌파·크로스에서 직접 나온다)
   // 아무 일 없이 끝난 장면은 가끔 스로인으로 끊긴다 (화면 연출만, 결과에는 영향 없음)
   //   사슬 엔진은 공이 누구에게 넘어갔는지가 정해져 있으므로(뺏은 선수가 이어서 공격한다) 임의의 스로인을 붙이지 않는다
-  if (!chainOn && tick.k === 'build' && !tick.r && hash(`throw-${match.seed}-${minute}-${match.plus}`) < 0.32) tick.r = 'throw'
+  if (!chainOn && !liveOn && tick.k === 'build' && !tick.r && hash(`throw-${match.seed}-${minute}-${match.plus}`) < 0.32) tick.r = 'throw'
 
   // 부상 (팀당 경기마다 약 0.3명)
   for (const idx of [0, 1]) {

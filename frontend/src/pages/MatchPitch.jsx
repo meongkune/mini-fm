@@ -89,6 +89,14 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
     const sim = simRef.current
     // 같은 장면이 이미 끝난 뒤 명단만 바뀌었으면(교체) 장면을 다시 틀지 않는다
     if (tick && sim.tick === tick && sim.done) { syncPlayers(sim, lineups, tactics); return }
+    if (tick && tick.live) {
+      // 실시간 시뮬레이션 장면: 엔진이 남긴 프레임(tick.track)을 그대로 튼다 — 지어내지 않는다
+      syncPlayers(sim, lineups, tactics)
+      Object.assign(sim, { tick, script: { rate: 1, live: true }, tf: instant && tick.track ? tick.track.f.length : 0, done: false, revealed: false, told: 0 }) // 문구는 다음 사건이 나올 때까지 앞 장면 것을 이어 쓴다
+      applyTrack(sim, tick.track)
+      setHud({ label: sim.label, shown: false })
+      return
+    }
     startClip(sim, lineups, tick, tactics, nextTick)
     sim.told = 0
     // instant: 이미 다른 화면(페널티킥 직접 조작)에서 본 장면 — 다시 틀지 않고 끝난 자리로 바로 넘긴다
@@ -112,6 +120,11 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
       last = now
       // 대본 시간으로 환산: 1배속에서 대본 1초 = rate초. 장면은 대본이 끝날 때 끝난다 (기다리는 구간이 있으면 그만큼 길어진다)
       let left = L.frozen ? 0 : (real * (L.tick ? L.speed : 1)) / (sim.script?.rate || 1)
+      if (sim.script?.live) { // 실시간 시뮬레이션: 프레임은 0.1초 간격 — 그 사이를 이어서 그린다
+        sim.tf += left * 10
+        applyTrack(sim, sim.tick?.track)
+        left = 0
+      }
       while (left > 0 && !(L.tick && sim.done)) { const d = Math.min(0.05, left); stepSim(sim, L.lineups, L.tactics, d); left -= d } // 빠른 배속에서도 잘게 나눠 진행
       if (L.tick && sim.tick === L.tick) {
         if (sim.revealed && !(sim.told & 1)) { sim.told |= 1; L.onReveal?.(L.tick) }
@@ -179,7 +192,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
   if (!lineups) return <div className="pitch-stage empty">선발 명단을 불러오는 중…</div>
   const teams = [home, away]
   const goalFlash = tick?.k === 'goal' && hud.shown
-  const attackLabel = tick ? `${clockText(tick.m, tick.plus)}' ${short(teams[tick.t])} · ${hud.label || '공격'}` : idleLabel
+  const attackLabel = tick ? (tick.live ? `${clockText(tick.m, tick.plus)}' ${hud.label || ''}` : `${clockText(tick.m, tick.plus)}' ${short(teams[tick.t])} · ${hud.label || '공격'}`) : idleLabel
   const mine = teams[myIdx]
   const theirs = teams[1 - myIdx]
 
@@ -215,3 +228,25 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
   )
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
+/** 기록된 프레임(track)의 tf번째 자리로 선수·공을 옮긴다 (프레임 사이는 이어서). 끝까지 가면 done */
+function applyTrack(sim, tr) {
+  const n = tr?.f.length || 0
+  if (!n) { sim.done = true; sim.revealed = true; return }
+  const tf = Math.min(sim.tf, n - 1)
+  const i = Math.floor(tf)
+  const j = Math.min(n - 1, i + 1)
+  const a = tf - i
+  const A = tr.f[i]
+  const B = tr.f[j]
+  const jump = Math.hypot(A[0] - B[0], A[1] - B[1]) > 90 // 공이 한 프레임에 9m 넘게 옮겨졌으면(재개 자리로 놓임) 잇지 않는다
+  const k = jump ? 0 : a
+  sim.ball = { x: (A[0] + (B[0] - A[0]) * k) / 10, y: (A[1] + (B[1] - A[1]) * k) / 10, z: (A[2] + (B[2] - A[2]) * k) / 10 }
+  sim.carrier = A[3] >= 0 ? tr.ids[A[3]] : null
+  for (let q = 0; q < tr.ids.length; q++) {
+    const ax = A[4 + q * 2], ay = A[5 + q * 2], bx = B[4 + q * 2], by = B[5 + q * 2]
+    const far = Math.hypot(ax - bx, ay - by) > 60
+    sim.pos[tr.ids[q]] = { x: (ax + (far ? 0 : (bx - ax) * a)) / 10, y: (ay + (far ? 0 : (by - ay) * a)) / 10 }
+  }
+  for (const c of tr.cues) { if (c[0] <= i + 1) sim.label = c[1]; else break }
+  if (sim.tf >= n - 1) { sim.done = true; sim.revealed = true }
+}

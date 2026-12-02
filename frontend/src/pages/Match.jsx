@@ -120,6 +120,7 @@ export default function Match() {
   // 남은 시간을 AI가 대신 지휘해 끝까지 진행 (내 팀 부상도 자동 교체)
   const playOut = (m, c) => {
     m.myIdx = null
+    m.rec = false
     let guard = 0
     while (!halfOver(m, 2) && guard++ < 200) advance(m, c, 90)
   }
@@ -173,6 +174,7 @@ export default function Match() {
     // 장면은 경기장이 재생을 끝냈을 때 넘어간다 (MatchPitch onEnd). 타이머로 넘기면 화면과 문자 중계가 어긋난다
     const played = shown >= 0 && doneTick === lastTick
     const t = setTimeout(() => {
+      if (shown >= 1 && tl[shown - 1]?.track) tl[shown - 1].track = null // 지나간 장면의 프레임은 버린다
       if (shown < tl.length - 1) {
         // 다음 장면이 내가 직접 할 페널티킥이면 화면을 연다. 그 사이 교체·전술을 바꿨으면(되돌리면 사라진다) 엔진 결과대로 둔다
         const pp = penRef.current
@@ -195,7 +197,7 @@ export default function Match() {
       if (it) { setInterrupt(it); setSheet('subs') }
       setShown(before)
       rerender()
-    }, shown < 0 || !lastTick ? IDLE_MS / SPEEDS[speed] : played ? (penRef.current && lastTick && tl[shown + 1]?.penKey === penRef.current.info.key ? 900 : 0) : penRef.current ? 40000 : delay * 2 + 16000 / SPEEDS[speed]) // 직접 할 페널티킥이 걸린 분은 1배속으로 반칙 장면을 끝까지 보여 주고, 한 박자 뒤에 화면을 연다
+    }, shown < 0 || !lastTick ? IDLE_MS / SPEEDS[speed] : played ? (penRef.current && lastTick && tl[shown + 1]?.penKey === penRef.current.info.key ? 900 : 0) : penRef.current ? 40000 : lastTick.live ? ((lastTick.track?.f.length || 0) * 150) / SPEEDS[speed] + 3000 : delay * 2 + 16000 / SPEEDS[speed]) // 직접 할 페널티킥이 걸린 분은 1배속으로 반칙 장면을 끝까지 보여 주고, 한 박자 뒤에 화면을 연다
     return () => clearTimeout(t)
   })
 
@@ -225,7 +227,9 @@ export default function Match() {
   const skip = () => {
     const first = !halfOver(match, 1)
     penRef.current = null; setPen(null) // 건너뛰면 페널티킥도 엔진이 정한 대로
+    match.rec = false // 건너뛰는 동안은 프레임을 남기지 않는다 (계산은 같다)
     const it = advance(match, ctx, first ? 45 : 90)
+    match.rec = true
     setShown(match.timeline.length - 1)
     if (it) { setInterrupt(it); setSheet('subs') }
     else if (first) { match.htShown = true; setPhase('ht') } else setPhase('ft')
