@@ -11,12 +11,13 @@ import { Crest, Flag } from '../components/Badges.jsx'
 import NeedTeam from './NeedTeam.jsx'
 import { CondBar } from '../components/Rating.jsx'
 import { PATIENCE, SELL_ON, buyoutOf, money, optionFee, potentialStars, valueOf } from '../game/trade.js'
-import { eur, transferFunds, wageBill, wageBudget, yearsLeft } from '../game/finance.js'
+import { eur, eurBrief, transferFunds, wageBill, wageBudget, yearsLeft } from '../game/finance.js'
 import { sayToClub } from '../game/aiTalk.js'
 import { playerOvr, short, useGame } from '../store.jsx'
 import { keyAttrs20 } from '../game/attributes.js'
 import { roleOf } from '../engine/formation.js'
 import CurrencyToggle from '../components/CurrencyToggle.jsx'
+import Money from '../components/Money.jsx'
 // 받침에 따라 '로/으로'
 const ro = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c < 0 || c > 11171 ? '(으)로' : c % 28 === 0 || c % 28 === 8 ? '로' : '으로') }
 
@@ -87,15 +88,15 @@ export default function Transfer() {
           <h1>이적 시장</h1>
           <p className="muted">유럽 5대 리그 선수를 이적료로 사고팝니다 · 몸값은 실제 시장가치(2025년 8월)에서 출발하고, 상대 구단은 핵심 선수를 비싸게 부릅니다</p>
         </div>
-        <span className={`pill ${transferWindow.open ? 'ok' : 'bad'}`}>{transferWindow.open ? `🟢 ${transferWindow.label}` : '🔒 닫힘'}</span>
+        <span className={`pill nowrap ${transferWindow.open ? 'ok' : 'bad'}`}>{transferWindow.open ? `🟢 ${transferWindow.label}` : '🔒 닫힘'}</span>
       </div>
       <CurrencyToggle />
       <div className="budget-strip">
-        <div><span>이적 자금</span><b className={transferFunds(f) <= 0 ? 'bad-text' : ''}>{eur(transferFunds(f))}</b></div>
-        <div><span>임금 예산 여유</span><b className={room <= 0 ? 'bad-text' : ''}>{eur(room)}/년</b></div>
-        <div><span>판매 목록</span><b>{(save.forSale || []).length}명</b></div>
+        <div className="bs-main"><span>💰 이적 자금 <em>이적료로 쓸 수 있는 돈</em></span><Money v={transferFunds(f)} className={transferFunds(f) <= 0 ? 'bad-text' : 'good-text'} /></div>
+        <div><span>💼 연봉 여유 <em>새 선수 연봉 한도</em></span><Money v={room} unit="/년" className={room <= 0 ? 'bad-text' : ''} /></div>
+        <button className="bs-sell" onClick={() => setTab('sell')}><span>📤 판매 목록</span><b>{(save.forSale || []).length}명</b><em>팔면 자금 ↑</em></button>
       </div>
-      <p className="small muted budget-why">이적 자금은 이사회 신뢰·구단 현금에서 정해지고, 선수를 팔면 늘어납니다. 임금 예산 여유는 새 선수 연봉을 감당할 수 있는 정도입니다. 늘리려면 <Link className="link" to="/club">구단 운영</Link>에서 이적·임금 예산 비율을 조정하거나 판매 목록에 선수를 올리세요.</p>
+      <p className="budget-how small">💡 돈이 모자라면 → <button className="linkish" onClick={() => setTab('sell')}>선수 팔기</button> · <Link className="link" to="/club">구단 운영</Link>에서 이적 자금 ↔ 연봉 예산 비율 바꾸기</p>
       {banned && <p className="notice bad">⚖️ FFP 위반 징계로 이번 시즌 영입이 금지돼 있습니다. 판매는 가능합니다.</p>}
       {!transferWindow.open && (
         <p className="notice">지금은 이적 시장이 닫혀 있습니다. {transferWindow.next !== null ? `${transferWindow.next + 1}라운드부터 겨울 이적 시장이 열립니다.` : '시즌이 끝나고 다음 시즌 초반에 다시 열립니다.'} 선수 탐색과 판매 목록 등록은 할 수 있습니다.</p>
@@ -163,8 +164,8 @@ export default function Transfer() {
                   </span>
                   <span className="mkc-side">
                     <span className="mkc-stars"><Stars value={abilityStars(p)} /><Stars value={potentialStarsOf(p)} tone="pot" /></span>
-                    <b className="mkc-val">{money(v)}</b>
-                    <small className={ok ? 'good-text' : canPay(p, v) ? 'warn-text' : 'muted'}>{ok ? '✔ 영입 가능' : canPay(p, v) ? `연봉 예산 초과 · ${eur(wage)}` : `이적 자금 부족 · 연봉 ${eur(wage)}`}</small>
+                    <Money v={v} className="mkc-val" />
+                    <em className={`mkc-afford ${ok ? 'ok' : canPay(p, v) ? 'warn' : 'bad'}`}>{ok ? '✔ 영입 가능' : canPay(p, v) ? '💼 연봉 한도 초과' : `💸 ${eurBrief(Math.max(0.1, v - transferFunds(f0)))} 부족`}</em>
                   </span>
                 </button>
               )
@@ -229,6 +230,33 @@ export default function Transfer() {
   )
 }
 
+/** 이 거래로 무엇을 얼마나 쓰는지: 이적료 vs 이적 자금, 연봉 vs 연봉 여유, 계약 기간, 총 비용 */
+function DealSummary({ fee, cash, wage, room, years, setYears, age }) {
+  const bar = (use, have) => Math.min(100, have > 0 ? (use / have) * 100 : 100)
+  const feeOk = fee <= cash
+  const wageOk = wage <= room
+  return (
+    <div className="deal-sum">
+      <div className={`ds-row ${feeOk ? 'ok' : 'bad'}`}>
+        <span>이적료</span><Money v={fee} />
+        <i className="ds-bar"><i style={{ width: `${bar(fee, cash)}%` }} /></i>
+        <small>{feeOk ? <>이적 자금 {eurBrief(cash)}의 {Math.round(bar(fee, cash))}%</> : <>이적 자금보다 <b>{eurBrief(fee - cash)}</b> 많음</>}</small>
+      </div>
+      <div className={`ds-row ${wageOk ? 'ok' : 'bad'}`}>
+        <span>연봉</span><Money v={wage} unit="/년" />
+        <i className="ds-bar"><i style={{ width: `${bar(wage, room)}%` }} /></i>
+        <small>{wageOk ? <>연봉 여유 {eurBrief(room)}의 {Math.round(bar(wage, room))}%</> : <>연봉 여유보다 <b>{eurBrief(wage - room)}</b> 많음</>}</small>
+      </div>
+      <div className="ds-years">
+        <span>계약 기간</span>
+        <div className="seg small">{[1, 2, 3, 4, 5].map((y) => <button key={y} type="button" className={years === y ? 'on' : ''} onClick={() => setYears(y)}>{y}년</button>)}</div>
+        <small>{age >= 31 ? '31세 이상 — 길게 묶으면 기량이 떨어진 뒤에도 연봉을 줍니다' : age <= 23 ? '어린 선수 — 길게 묶을수록 나중에 팔 때 유리합니다' : '계약이 길수록 나중에 팔 때 몸값이 덜 깎입니다'}</small>
+      </div>
+      <div className="ds-total"><span>총 비용 ({years}년)</span><Money v={Math.round((fee + wage * years) * 10) / 10} /><small>이적료 + 연봉 × {years}년</small></div>
+    </div>
+  )
+}
+
 /** 영입 협상: 이적료 제시 → 상대 구단 답 → 수락되면 계약 기간 정하고 확정 */
 const r1 = (x) => Math.round(x * 10) / 10
 const ROLE_TXT = (rank) => (rank < 3 ? '핵심 선수' : rank < 11 ? '주전' : rank < 18 ? '로테이션' : '후보')
@@ -287,10 +315,9 @@ function BidSheet({ p, t, lid, onClose }) {
           <div className="bi-grid">
             <div><span>현재 능력</span><b><Stars value={abilityStars(p)} /></b></div>
             <div><span>잠재력</span><b><Stars value={potentialStarsOf(p)} tone="pot" /></b></div>
-            <div><span>선수 가치</span><b className="good-text">{money(v)}</b></div>
-            <div><span>{mode === 'loan' ? '지금 연봉' : '요구 연봉'}</span><b>{eur(mode === 'loan' ? fullWage : wage)}<small>/년</small></b></div>
-            <div><span>이적 자금</span><b className={cash < (mode === 'loan' ? loanFee : fee) ? 'bad-text' : ''}>{eur(cash)}</b></div>
-            <div><span>임금 예산 여유</span><b className={room < (mode === 'loan' ? fullWage * share : wage) ? 'bad-text' : ''}>{eur(room)}<small>/년</small></b></div>
+            <div><span>선수 가치</span><Money v={v} className="good-text" /></div>
+            <div><span>{mode === 'loan' ? '지금 연봉' : '요구 연봉'}</span><Money v={mode === 'loan' ? fullWage : wage} unit="/년" /></div>
+            <div><span>남은 계약</span><b className={yearsLeft(save, contractOf(p)) <= 1 ? 'warn-text' : ''}>{yearsLeft(save, contractOf(p)) <= 1 ? '⏳ 1년 (싸다)' : `${yearsLeft(save, contractOf(p))}년`}</b></div>
           </div>
           <div className="bi-keys">{keyAttrs20(p).map(([k, x]) => <span key={k} className={x >= 16 ? 'hi' : x >= 12 ? 'mid' : 'lo'}><b>{x}</b>{k}</span>)}</div>
         </div>
@@ -323,11 +350,10 @@ function BidSheet({ p, t, lid, onClose }) {
                   <p className="small clause-note">🔓 바이아웃 조항 <b>{money(clause)}</b> — 현금으로 이 금액을 내면 구단이 거절할 수 없습니다 (스왑딜 없이 현금만).
                     {' '}<button type="button" className="linkish" onClick={() => { setFee(clause); setSwapId(''); setSwapOn(false); reset() }}>이 금액으로 맞추기</button></p>
                 )}
+                <DealSummary fee={fee} cash={cash} wage={wage} room={room} years={years} setYears={setYears} age={p.age} />
                 <div className="row">
-                  <span className="small">계약 기간</span>
-                  <select value={years} onChange={(e) => setYears(Number(e.target.value))}>{[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{y}년</option>)}</select>
                   {talkCut > 0 && <span className="small good-text">단장 양보 −{Math.round(talkCut * 100)}%</span>}
-                  <button className="btn" disabled={!transferWindow.open || reply?.verdict === 'accept'} onClick={offer}>제안하기</button>
+                  <button className="btn wide" disabled={!transferWindow.open || reply?.verdict === 'accept'} onClick={offer}>제안하기 · <Money v={fee} /></button>
                 </div>
                 {!transferWindow.open && <p className="small bad-text">🔒 이적 시장이 닫혀 있어 제안할 수 없습니다. {transferWindow.next !== null ? `${transferWindow.next + 1}라운드에 겨울 시장이 열립니다.` : '다음 시즌 초반에 열립니다.'}</p>}
                 {reply?.verdict === 'accept' && <p className="small good-text">✔ 이미 합의된 제안입니다.</p>}
@@ -339,6 +365,7 @@ function BidSheet({ p, t, lid, onClose }) {
                   <input type="range" min={0} max={Math.max(1, Math.round(v * 3) / 10)} step={0.1} value={loanFee} onChange={(e) => { setLoanFee(Number(e.target.value)); reset() }} />
                   <span className="tp-ends"><small>0</small><small>가치의 30%</small></span>
                 </label>
+                <p className="small muted">💰 이적 자금 <b>{eurBrief(cash)}</b> · 💼 연봉 여유 <b>{eurBrief(room)}/년</b> — 임대료는 이적 자금에서, 부담하는 연봉은 연봉 여유에서 나갑니다</p>
                 <div className="row">
                   <span className="small">연봉 부담</span>
                   <select value={share} onChange={(e) => { setShare(Number(e.target.value)); reset() }}>{[1, 0.75, 0.5].map((x) => <option key={x} value={x}>{Math.round(x * 100)}% ({eur(r1(fullWage * x))}/년)</option>)}</select>

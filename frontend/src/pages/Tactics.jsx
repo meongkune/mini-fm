@@ -13,6 +13,7 @@ import TacticsPanel from '../components/TacticsPanel.jsx'
 import { unavailable } from '../game/season.js'
 import { keyAttrs20, roleScore } from '../game/attributes.js'
 import NeedTeam from './NeedTeam.jsx'
+import { IssueList } from '../components/PrepBar.jsx'
 import usePitchDrag from '../components/usePitchDrag.js'
 
 export const MENTALITY = [
@@ -116,8 +117,10 @@ export function SlotPitch({ team, formation, lineup, onSlot, active = null, stat
         const p = byId[lineup[i]]
         const fit = p ? fitOf(p, s.role) : 0
         const out = p && unavailable(status[p.id])
+        const cond = p ? Math.round(status[p.id]?.cond ?? 100) : 100
+        const sad = p && !out && (status[p.id]?.morale ?? 60) < 40
         return (
-          <button key={i} data-slot={i} className={`slot ${p ? `fit-${fitTone(fit)}` : 'empty'} ${active === i ? 'active' : ''} ${out ? 'out' : ''} ${dnd?.drag?.over === i ? 'drop' : ''} ${dnd?.drag && dnd.drag.id === p?.id ? 'lifted' : ''} ${moving?.i === i ? 'moving' : ''}`}
+          <button key={i} data-slot={i} className={`slot ${p ? `fit-${fitTone(fit)}` : 'empty'} ${active === i ? 'active' : ''} ${out ? 'out' : ''} ${p && !out && cond < 70 ? 'tired' : ''} ${dnd?.drag?.over === i ? 'drop' : ''} ${dnd?.drag && dnd.drag.id === p?.id ? 'lifted' : ''} ${moving?.i === i ? 'moving' : ''}`}
             style={{ left: `${s.x}%`, top: `${100 - s.y}%` }} title={ROLE_LABEL[s.role]}
             onPointerDown={edit ? (e) => startMove(i, e) : dnd ? (e) => dnd.startSlot(i, p?.id ?? null, e) : undefined}
             onClick={edit || dnd ? undefined : () => onSlot(i)}>
@@ -125,6 +128,8 @@ export function SlotPitch({ team, formation, lineup, onSlot, active = null, stat
             <span className="slot-role">{s.role}</span>
             {p && <span className="slot-name">{p.name.split(' ').at(-1)}</span>}
             {p && <span className="slot-ovr" title={`이 자리 능력 (적합도 ${Math.round(fit * 100)}%)`}>{Math.round(roleScore(p, s.role) * fit)}<small>{Math.round(fit * 100)}%</small></span>}
+            {p && !out && <span className={`slot-cond ${cond >= 80 ? 'hi' : cond >= 70 ? 'mid' : 'lo'}`} title={`컨디션 ${cond}%`}><i style={{ width: `${cond}%` }} /></span>}
+            {p && !out && (cond < 70 || sad) && <span className="slot-warn">{cond < 70 ? `🔋${cond}%` : ''}{sad ? '😠' : ''}</span>}
             {out && <span className={`slot-out ${out.kind}`}>{out.icon} {out.label}</span>}
           </button>
         )
@@ -212,9 +217,10 @@ function TacSets({ save, update, team, status }) {
     update({ ...Object.fromEntries(SET_KEYS.filter((x) => x !== 'lineup').map((x) => [x, t[x] ?? undefined])), lineup, tacSet: k })
     if (missing) alert(`${k} 전술을 불러왔습니다. 팀을 떠났거나 뛸 수 없는 선수 ${missing}명의 자리는 알맞은 선수로 채웠습니다.`)
   }
+  const any = Object.keys(sets).length > 0
   return (
-    <div className="card tac-sets">
-      <h3>전술 저장 <span className="muted small">지금 전형·선발·자리 조정·팀 지시를 통째로 저장해 두고 불러오기</span></h3>
+    <details className="card tac-sets" open={any}>
+      <summary><h3>💾 전술 저장 A·B·C <span className="muted small">{any ? '지금 전형·선발·팀 지시를 통째로 저장·불러오기' : '비어 있음 — 눌러서 지금 전술 저장하기'}</span></h3></summary>
       <div className="ts-row">
         {['A', 'B', 'C'].map((k) => (
           <div key={k} className={`ts-slot ${save.tacSet === k ? 'on' : ''}`}>
@@ -227,7 +233,7 @@ function TacSets({ save, update, team, status }) {
           </div>
         ))}
       </div>
-    </div>
+    </details>
   )
 }
 
@@ -289,8 +295,9 @@ export default function Tactics() {
         <button className="btn small" onClick={() => update({ lineup: autoSlots(myTeam, formation, status) })}>⚡ 자동 배치</button>
       </div>
 
+      <IssueList team={myTeam} save={save} status={status} update={update} />
+
       <div className="tac-layout">
-      <TacSets save={save} update={update} team={myTeam} status={status} />
 
       <div className="card tac-form">
         <h3>포메이션 <span className="muted small">{isCustom(formation) ? `${baseOf(formation)} · 직접 조정` : formation}</span></h3>
@@ -335,6 +342,7 @@ export default function Tactics() {
                         <b className="bc-ovr" title="능력 (OVR)">{playerOvr(p)}</b>
                         <span className="bc-keys">{keyAttrs20(p).map(([k, x]) => <i key={k} className={x >= 16 ? 'hi' : x >= 12 ? 'mid' : 'lo'} title={`${k} ${x}/20`}>{k[0]}{x}</i>)}</span>
                         <span className={`bc-cond ${cond >= 80 ? 'hi' : cond >= 60 ? 'mid' : 'lo'}`}><i style={{ width: `${cond}%` }} /></span>
+                        {!out && <small className={`bc-condn ${cond >= 80 ? 'hi' : cond >= 70 ? 'mid' : 'lo'}`}>🔋{cond}%</small>}
                         {out && <em className="bc-out">{out.icon} {out.games}경기</em>}
                       </div>
                     )
@@ -358,6 +366,7 @@ export default function Tactics() {
         <h3>팀 지시</h3>
         <TacticsPanel value={myTactics(save)} onChange={update} players={lineup.map((id) => myTeam.players.find((p) => p.id === id)).filter(Boolean)} />
       </div>
+      <TacSets save={save} update={update} team={myTeam} status={status} />
       </div>
 
       {slot !== null && (

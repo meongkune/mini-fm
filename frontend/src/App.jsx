@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, useState } from 'react'
+import PrepBar from './components/PrepBar.jsx'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { useGame } from './store.jsx'
 import Home from './pages/Home.jsx'
@@ -149,6 +150,7 @@ function DesktopApp() {
             </>
           ) : <span className="dt-round">맡을 팀을 고르세요</span>}
         </header>
+        <PrepBar />
         <main className="desk-main" ref={mainRef}><Pages /></main>
       </div>
     </div>
@@ -170,24 +172,20 @@ function MobileApp() {
           <span className="logo">⚽</span>
           <div>
             <strong>Mini FM</strong>
-            <small>{seasonText || '미니 축구 감독 시뮬레이션'}</small>
+            <small>{myTeam ? `${myTeam.name} 감독 · ${seasonText}` : seasonText || '미니 축구 감독 시뮬레이션'}</small>
           </div>
         </div>
         <div className="top-actions">
         <SaveLink compact />
-        {myTeam && <Link to="/social" className="bell" aria-label="SNS·언론 반응">📱</Link>}
+        {myTeam && <Link to="/social" className="bell" aria-label="SNS·언론 반응"><span>📱</span><small>SNS</small></Link>}
         {myTeam && (
           <Link to="/inbox" className="bell" aria-label={`메시지함${unread ? ` (새 소식 ${unread}개)` : ''}`}>
-            📬{unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
+            <span>📬</span><small>메시지</small>{unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
           </Link>
         )}
         </div>
       </header>
-      {myTeam && (
-        <div className="team-strip" style={{ '--c': myTeam.color }}>
-          <i />감독 중: {myTeam.name}
-        </div>
-      )}
+      <PrepBar />
 
       <main><Pages /></main>
 

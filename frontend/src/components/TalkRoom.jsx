@@ -1,3 +1,4 @@
+import { eurBrief as eur } from '../game/finance.js'
 // FM식 면담실: 왼쪽(또는 위) 선수 프로필 · 관계 기록, 가운데 대화 기록, 아래 답변 선택지와 직접 입력
 import MoneyInput from './MoneyInput.jsx'
 import { abilityStars, starText } from './Stars.jsx'
@@ -141,17 +142,23 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
               <div className="tr-answers">
                 {deal && offer && (
                   <div className="deal-panel">
-                    <div className="dp-row">
-                      <span className="dp-ask">선수 희망 <b>€{deal.ask}M</b>/년 · 최대 {deal.maxYears}년{deal.current ? <> · 지금 €{deal.current}M</> : null}</span>
+                    {/* 계약 조건을 숫자 카드로: 선수 희망 · 내 제안 · 선수 역제안 */}
+                    <div className="dp-terms">
+                      <div className="dp-term ask"><span>선수 희망</span><b>{eur(deal.ask)}</b><small>/년 · 최대 {deal.maxYears}년</small>{deal.current ? <em>지금 {eur(deal.current)}</em> : null}</div>
+                      <div className={`dp-term mine ${offer.wage >= deal.ask ? 'ok' : offer.wage >= deal.ask * 0.85 ? 'mid' : 'low'}`}><span>내 제안</span><b>{eur(offer.wage)}</b><small>/년 · {offer.years}년</small><em>희망의 {Math.round((offer.wage / deal.ask) * 100)}%</em></div>
+                      {counter && <div className="dp-term counter"><span>선수 역제안</span><b>{eur(counter.wage)}</b><small>/년 · {counter.years}년</small><em>이 조건이면 서명</em></div>}
                     </div>
                     <div className="dp-row">
-                      <label>연봉 <MoneyInput value={offer.wage} min={0.1} onChange={(w) => setOffer({ ...offer, wage: w })} /> /년 <em>({Math.round((offer.wage / deal.ask) * 100)}%)</em></label>
-                      <label>기간 <select value={offer.years} onChange={(e) => setOffer({ ...offer, years: Number(e.target.value) })}>{Array.from({ length: deal.maxYears }, (_, i) => i + 1).map((y) => <option key={y} value={y}>{y}년</option>)}</select></label>
-                      <label className="dp-check"><input type="checkbox" checked={offer.raise} onChange={(e) => setOffer({ ...offer, raise: e.target.checked })} /> 활약하면 다음 시즌 25% 인상 약속</label>
+                      <label>연봉 <MoneyInput value={offer.wage} min={0.1} onChange={(w) => setOffer({ ...offer, wage: w })} /> /년</label>
                     </div>
+                    <div className="dp-row dp-years">
+                      <span>기간</span>
+                      <div className="seg small">{Array.from({ length: deal.maxYears }, (_, i) => i + 1).map((y) => <button key={y} type="button" className={offer.years === y ? 'on' : ''} onClick={() => setOffer({ ...offer, years: y })}>{y}년</button>)}</div>
+                    </div>
+                    <label className="dp-check"><input type="checkbox" checked={offer.raise} onChange={(e) => setOffer({ ...offer, raise: e.target.checked })} /> 활약하면 다음 시즌 25% 인상 약속 <small className="muted">(신뢰 50 이상이면 최소 연봉이 낮아짐)</small></label>
                     <div className="dp-row">
                       <button className="btn small" disabled={busy} onClick={propose}>📝 이 조건 제안</button>
-                      {counter && <button className="btn small ghost" disabled={busy} onClick={acceptCounter}>🤝 역제안 수락 (€{counter.wage}M · {counter.years}년)</button>}
+                      {counter && <button className="btn small ghost" disabled={busy} onClick={acceptCounter}>🤝 역제안 수락</button>}
                     </div>
                   </div>
                 )}

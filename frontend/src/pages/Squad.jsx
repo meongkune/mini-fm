@@ -11,11 +11,13 @@ import { moraleLabel, unavailable } from '../game/season.js'
 import { bestEmptySlot, formationNeeds, lineupOvr, playerOvr, teamOvr, useGame } from '../store.jsx'
 import { buildSlots, fitOf, fitTone, roleOf } from '../engine/formation.js'
 import NeedTeam from './NeedTeam.jsx'
+import { IssueList } from '../components/PrepBar.jsx'
+import { yearsLeft } from '../game/finance.js'
 
 const POS_LABEL = { GK: '골키퍼', DF: '수비수', MF: '미드필더', FW: '공격수' }
 
 export default function Squad() {
-  const { myTeam, save, update, autoPick, status } = useGame()
+  const { myTeam, save, update, autoPick, status, contractOf } = useGame()
   const [msg, setMsg] = useState('')
   const [view, setView] = useState('card')
   const [sortBy, setSortBy] = useState('ovr') // 기록표 정렬: 포지션 묶음 안에서
@@ -62,7 +64,7 @@ export default function Squad() {
       <div className="section-head">
         <div>
           <h1>스쿼드</h1>
-          <p className="muted">{view === 'card' ? '카드를 눌러 선발에 넣거나 뺍니다' : '선수를 누르면 상세 정보와 면담'} · <span className="form-tag" title="지금 전형 (전술 탭에서 바꾸기)">📋 {formationLabel(save.formation)}</span></p>
+          <p className="muted">{view === 'card' ? '카드를 눌러 선발에 넣거나 빼고, ⓘ로 상세·면담·계약' : '선수를 누르면 상세 정보와 면담'} · <span className="form-tag" title="지금 전형 (전술 탭에서 바꾸기)">📋 {formationLabel(save.formation)}</span></p>
         </div>
         <button className="btn" onClick={auto}>⚡ 자동 선발</button>
       </div>
@@ -73,15 +75,7 @@ export default function Squad() {
           <span className="muted"><small>최고 전력</small><b>{bestOvr}</b></span>
           <strong className="grow">선발 {selected.size} / 11</strong>
         </div>
-        {misfits.length > 0 && (
-          <ul className="ls-misfit">
-            {misfits.map(({ p, role, fit }) => (
-              <li key={p.id} className={fitTone(fit)}>⚠️ <b>{p.name.split(' ').at(-1)}</b> 본 포지션 {roleOf(p)} → <b>{role}</b> 자리 · 능력 {Math.round(fit * 100)}%만 발휘</li>
-            ))}
-          </ul>
-        )}
-        {blocked.length > 0 && <span className="small bad-text">출전 불가 {blocked.length}명 포함</span>}
-        {!blocked.length && tired.length > 0 && <span className="small">지친 선수 {tired.length}명 (컨디션 70% 미만): {tired.slice(0, 4).map((id) => `${byId[id]?.name} ${Math.round(status[id]?.cond ?? 0)}%`).join(", ")}{tired.length > 4 ? " 외" : ""} — <Link className="link" to="/tactics">전술</Link>에서 쉬게 하세요</span>}
+        <IssueList team={myTeam} save={save} status={status} update={update} onDetail={setDetail} />
         {!blocked.length && !tired.length && !misfits.length && <span className="small">{selected.size === 11 ? '모든 선수가 맞는 자리에 있습니다' : `${11 - selected.size}자리가 비어 있습니다`}</span>}
       </div>
       {msg && <p className="toast" onAnimationEnd={() => setMsg('')}>{msg}</p>}
@@ -113,9 +107,9 @@ export default function Squad() {
             const players = myTeam.players.filter((p) => p.pos === pos).sort((a, b) => playerOvr(b) - playerOvr(a))
             return (
               <div key={pos} className="squad-group">
-                <h3>{POS_LABEL[pos]} <span className="muted small">선발 {counts[pos]}명 · 이 전형은 {needs[pos]}자리</span></h3>
+                <h3>{POS_LABEL[pos]} <span className={`small ${counts[pos] !== needs[pos] ? 'warn-text' : 'muted'}`}>선발 {counts[pos]}명 · 이 전형은 {needs[pos]}자리{counts[pos] !== needs[pos] ? ' (다른 포지션 선수가 대신 서는 중)' : ''}</span></h3>
                 <div className="card-grid">
-                  {players.map((p) => <PlayerCard key={p.id} player={p} color={myTeam.color} status={status[p.id]} selected={selected.has(p.id)} slot={placed(p)} onClick={() => toggle(p)} />)}
+                  {players.map((p) => <PlayerCard key={p.id} player={p} color={myTeam.color} status={status[p.id]} selected={selected.has(p.id)} slot={placed(p)} onClick={() => toggle(p)} onInfo={() => setDetail(p)} contractLeft={yearsLeft(save, contractOf(p))} />)}
                 </div>
               </div>
             )

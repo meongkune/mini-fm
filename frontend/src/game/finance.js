@@ -41,6 +41,12 @@ export const eur = (v) => {
   if (FX.mode === 'both') return `${sign}${euroText(a)} (${wonText(a)})`
   return `${sign}${euroText(a)}`
 }
+/** 문장 안 짧은 금액: '둘 다' 설정이어도 한 가지 단위만 (괄호로 붙이면 읽기 어렵다) */
+export const eurBrief = (v) => {
+  const sign = v < 0 ? '-' : ''
+  const a = Math.abs(v)
+  return FX.mode === 'krw' ? `${sign}${wonText(a)}원` : `${sign}${euroText(a)}`
+}
 
 // 티켓 가격: 관중 수입 배수와 팬 민심 변화(홈경기마다)
 export const TICKETS = [

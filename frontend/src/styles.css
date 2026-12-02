@@ -1815,3 +1815,134 @@ a.dt-chip { color: inherit; text-decoration: none; }
 
 .tp-help { display: block; margin-top: 4px; color: var(--muted); font-size: .7rem; line-height: 1.4; }
 .budget-why { margin: 6px 0 10px; line-height: 1.5; }
+
+/* ── 경기 준비 흐름 바: 어느 탭에서든 다음 경기까지 남은 일 → 눌러서 그 탭으로 ── */
+.prep-bar { position: relative; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 28%, var(--bg)), var(--bg) 70%); border-bottom: 1px solid var(--line); }
+.pb-next { flex: none; display: flex; align-items: center; gap: 5px; font-size: .78rem; }
+.pb-next b { font-weight: 900; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-next small { color: var(--muted); font-weight: 800; font-size: .64rem; }
+.pb-chips { flex: 1; min-width: 0; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+.pb-chips::-webkit-scrollbar { display: none; }
+.pb-chip { flex: none; padding: 4px 9px; border-radius: 99px; font-size: .7rem; font-weight: 900; white-space: nowrap; text-decoration: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
+.pb-chip.bad { background: rgba(239,68,68,.2); border-color: var(--bad); color: #fecaca; animation: pb-pulse 1.8s ease-in-out infinite; }
+.pb-chip.warn { background: rgba(245,158,11,.18); border-color: var(--warn); color: #fde68a; }
+.pb-chip.info { background: rgba(96,165,250,.16); border-color: #60a5fa; color: #bfdbfe; }
+.pb-chip.ok { background: rgba(34,197,94,.16); border-color: var(--win); color: #bbf7d0; }
+@keyframes pb-pulse { 50% { box-shadow: 0 0 0 3px rgba(239,68,68,.25); } }
+.pb-go { flex: none; padding: 6px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 900; font-size: .78rem; text-decoration: none; }
+.pb-go.hold { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.desk-body .prep-bar { top: 0; padding: 8px 22px; }
+/* 상단 아이콘: 무엇인지 글자로 */
+.bell { display: grid; justify-items: center; gap: 1px; text-decoration: none; color: var(--text); }
+.bell > span { font-size: 1.2rem; line-height: 1; }
+.bell > small { font-size: .56rem; font-weight: 800; color: var(--muted); }
+.bell b { top: -2px; right: -4px; }
+/* 금액: 큰 글씨 + 아래 작은 원화 */
+.mny { display: inline-grid; line-height: 1.1; }
+.mny small { font-size: .68em; font-weight: 700; color: var(--muted); }
+
+/* 선수 카드 위 상태: 컨디션 숫자·꼬리표·상세 버튼 */
+.pcard.tired { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--warn), 0 8px 18px rgba(245,158,11,.45); }
+.pc-condtag { position: absolute; top: 28px; right: 5px; z-index: 2; padding: 1px 5px; border-radius: 6px; font-size: .62rem; font-weight: 900; color: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.pc-condtag.lo { background: #dc2626; } .pc-condtag.mid { background: #b45309; }
+.pc-tags { position: absolute; left: 4px; right: 4px; top: 50%; z-index: 2; display: grid; justify-items: center; gap: 2px; pointer-events: none; }
+.pc-tags em { font-style: normal; font-size: .58rem; font-weight: 900; padding: 1px 6px; border-radius: 99px; color: #fff; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.pc-tags em.bad { background: #dc2626; } .pc-tags em.warn { background: #d97706; }
+.pc-info { position: absolute; top: 50px; right: 5px; z-index: 3; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 900; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
+.pc-info:hover { background: var(--accent); }
+/* 선발 점검 목록 (스쿼드·전술 공통) */
+.issue-box { margin-top: 10px; display: grid; gap: 6px; }
+.ib-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .82rem; }
+.ib-row { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "ico who metric" "act act act"; align-items: center; gap: 4px 9px; padding: 8px 10px; border-radius: 11px; background: var(--panel-2); border-left: 4px solid var(--line); }
+.ib-row.warn { border-left-color: var(--warn); background: linear-gradient(90deg, rgba(245,158,11,.14), var(--panel-2) 60%); }
+.ib-row.bad { border-left-color: var(--bad); background: linear-gradient(90deg, rgba(239,68,68,.16), var(--panel-2) 60%); }
+.ib-ico { grid-area: ico; font-size: 1.2rem; }
+.ib-who { grid-area: who; display: grid; min-width: 0; }
+.ib-who strong { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib-who small { font-size: .7rem; color: var(--muted); }
+.ib-metric { grid-area: metric; font-size: 1.15rem; font-weight: 900; }
+.ib-row.warn .ib-metric { color: #fbbf24; } .ib-row.bad .ib-metric { color: #f87171; }
+.ib-act { grid-area: act; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+
+/* 전술 경기장: 자리마다 컨디션 막대, 지친 선수 경고 */
+.slot-cond { width: 34px; height: 4px; border-radius: 2px; background: rgba(0,0,0,.45); overflow: hidden; margin-top: 1px; }
+.slot-cond i { display: block; height: 100%; }
+.slot-cond.hi i { background: #22c55e; } .slot-cond.mid i { background: #eab308; } .slot-cond.lo i { background: #ef4444; }
+.slot-warn { position: absolute; top: -10px; left: -8px; z-index: 3; font-size: .56rem; font-weight: 900; padding: 1px 4px; border-radius: 5px; background: #dc2626; color: #fff; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.slot.tired { animation: slot-tired 1.6s ease-in-out infinite; border-radius: 10px; }
+@keyframes slot-tired { 50% { box-shadow: 0 0 0 3px rgba(239,68,68,.55); } }
+.bc-condn { font-size: .6rem; font-weight: 900; }
+.bc-condn.hi { color: #86efac; } .bc-condn.mid { color: #fde047; } .bc-condn.lo { color: #fca5a5; }
+.tac-sets summary { list-style: none; cursor: pointer; }
+.tac-sets summary::-webkit-details-marker { display: none; }
+.tac-sets summary h3 { margin: 0; }
+.tac-sets[open] summary h3 { margin-bottom: 10px; }
+section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+.lineup-status .issue-box { flex-basis: 100%; width: 100%; grid-column: 1 / -1; }
+
+/* 이적 시장: 예산 카드 크게, 카드마다 살 수 있는지 한눈에 */
+.pill.nowrap { white-space: nowrap; align-self: flex-start; }
+.budget-strip { grid-template-columns: 1.3fr 1fr .8fr; }
+.budget-strip > div, .budget-strip .bs-sell { gap: 3px; }
+.budget-strip span em, .bs-sell em { display: block; font-style: normal; font-size: .6rem; color: var(--muted); font-weight: 600; }
+.budget-strip .mny b { font-size: 1.15rem; }
+.budget-strip .bs-main { border-color: rgba(34,197,94,.45); background: linear-gradient(135deg, rgba(34,197,94,.12), var(--panel) 70%); }
+.bs-sell { display: grid; text-align: left; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px dashed var(--line); color: var(--text); font: inherit; font-size: .72rem; cursor: pointer; }
+.bs-sell span { color: var(--muted); } .bs-sell b { font-size: 1.05rem; }
+.budget-how { margin: -2px 0 10px; color: var(--muted); }
+.budget-how .linkish { color: #a5b4fc; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.mkc-val .mny, .mkc-val { justify-items: end; }
+.mkc-val b { font-size: .9rem; color: #86efac; }
+.mkc-afford { font-style: normal; font-size: .62rem; font-weight: 900; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+.mkc-afford.ok { background: rgba(34,197,94,.18); color: #86efac; }
+.mkc-afford.warn { background: rgba(245,158,11,.18); color: #fcd34d; }
+.mkc-afford.bad { background: rgba(239,68,68,.16); color: #fca5a5; }
+.ib-act .btn small { font-size: .68em; opacity: .85; margin-left: 3px; font-weight: 700; }
+
+/* 영입 협상: 거래 요약 */
+.deal-sum { display: grid; gap: 8px; margin: 10px 0; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 2px solid var(--accent); }
+.ds-row { display: grid; grid-template-columns: 52px auto 1fr; grid-template-areas: "l v bar" "s s s"; align-items: center; gap: 2px 10px; }
+.ds-row > span, .ds-years > span, .ds-total > span { font-size: .72rem; font-weight: 800; color: var(--muted); }
+.ds-row > span { grid-area: l; } .ds-row > .mny { grid-area: v; } .ds-row > .mny b { font-size: 1.05rem; }
+.ds-row > small { grid-area: s; font-size: .68rem; color: var(--muted); }
+.ds-row.bad > small { color: #fca5a5; } .ds-row.bad > .mny b { color: #fca5a5; }
+.ds-row small .mny { display: inline; } .ds-row small .mny small { display: none; }
+.ds-bar { grid-area: bar; height: 8px; border-radius: 99px; background: rgba(0,0,0,.35); overflow: hidden; }
+.ds-bar i { display: block; height: 100%; background: var(--win); border-radius: 99px; }
+.ds-row.bad .ds-bar i { background: var(--bad); }
+.ds-years { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ds-years .seg button { flex: 1; font-size: .86rem; font-weight: 900; }
+.ds-years small { font-size: .66rem; color: var(--muted); }
+.ds-total { display: flex; align-items: baseline; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ds-total .mny b { font-size: 1.2rem; color: #fde68a; } .ds-total > small { margin-left: auto; font-size: .64rem; color: var(--muted); }
+.btn.wide .mny { display: inline; } .btn.wide .mny small { display: none; }
+
+/* 선수 상세: 계약 강조 */
+.contract-box.expiring { border: 2px solid var(--warn); border-radius: 12px; padding: 10px; background: linear-gradient(135deg, rgba(245,158,11,.12), transparent 60%); }
+.ct-alert { margin: 0 0 8px; padding: 8px 10px; border-radius: 9px; background: rgba(245,158,11,.18); color: #fde68a; font-size: .76rem; line-height: 1.45; }
+.ct-left b { font-size: 1.05rem; }
+.ct-years { display: flex; gap: 3px; margin-top: 3px; }
+.ct-years i { width: 14px; height: 6px; border-radius: 2px; background: rgba(255,255,255,.12); }
+.ct-years i.on { background: var(--win); } .ct-years i.warn { background: var(--warn); } .ct-years i.bad { background: var(--bad); }
+.ct-grid .mny b { font-size: .95rem; }
+.renew-box { display: grid; gap: 6px; margin: 8px 0; padding: 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--accent); }
+.rn-row { display: flex; align-items: baseline; gap: 8px; } .rn-row > span { font-size: .74rem; color: var(--muted); font-weight: 800; }
+.rn-row .mny b { font-size: 1.1rem; } .rn-row em { font-style: normal; font-size: .72rem; font-weight: 900; margin-left: auto; }
+.rn-years { display: flex; align-items: center; gap: 8px; } .rn-years > span { font-size: .74rem; color: var(--muted); font-weight: 800; }
+.rn-years .seg { flex: 1; } .rn-years .seg button { flex: 1; font-weight: 900; }
+.renew-box small { font-size: .66rem; }
+
+/* 연봉 협상: 조건 카드 */
+.dp-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.dp-term { display: grid; gap: 1px; padding: 8px 9px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.dp-term span { font-size: .64rem; font-weight: 800; color: var(--muted); }
+.dp-term b { font-size: 1.05rem; font-weight: 900; }
+.dp-term small { font-size: .64rem; color: var(--muted); }
+.dp-term em { font-style: normal; font-size: .64rem; font-weight: 800; }
+.dp-term.ask { border-color: #60a5fa; }
+.dp-term.mine.ok { border-color: var(--win); } .dp-term.mine.ok em { color: #86efac; }
+.dp-term.mine.mid { border-color: var(--warn); } .dp-term.mine.mid em { color: #fcd34d; }
+.dp-term.mine.low { border-color: var(--bad); } .dp-term.mine.low em { color: #fca5a5; }
+.dp-term.counter { border: 2px solid var(--accent); background: rgba(124,92,255,.14); } .dp-term.counter em { color: #c4b5fd; }
+.dp-years { display: flex; align-items: center; gap: 8px; } .dp-years > span { font-size: .74rem; font-weight: 800; }
+.dp-years .seg { flex: 1; } .dp-years .seg button { flex: 1; font-weight: 900; }
