@@ -428,6 +428,29 @@ const PRESS_LEX = {
 const LEX_TO_KEY = { ref: ['blame_ref'], self: ['blame_self'], title: ['title'], keep: ['not_for_sale'], sell: ['open'], hush: ['none', 'private'], luck: ['unlucky'], fair: ['fair'], team: ['team_win', 'credit'], attack: ['attack'], solid: ['solid'], depth: ['depth'], apology: ['apology', 'blame_self'] }
 const RUDE = ['시발', '씨발', '병신', '존나', '닥쳐', '꺼져', '쓰레기', '개새']
 
+// 질문 대상 선수에 대해 한 말의 뜻 (미리 만든 선택지에 없는 말도 그 뜻대로 효과·반응을 낸다)
+const NEG = /(안|못)\s?(떠|나가|나갈|팔|보내|보낼)|(떠나|나가|팔|보내)지\s?(않|말|못)|안 판|팔 생각 없|남을|남는다|잔류/
+const INTENTS = [
+  // 결별 암시: 곧 떠난다·판다·마지막이다
+  ['exit', /떠날|떠난|떠나|나갈|나간다|내보낼|내보내|작별|이별|마지막 시즌|마지막 경기|팔 거|팔겠|팔 예정|팔아야|팔 생각|보낼 거|보낼 생각|이적할|이적한다|곧 이적|이적 시킬|이적시킬/, { label: '결별 암시', fx: 'exit', react: 'exit_hint', tone: 'harsh' }],
+  // 잔류 확언
+  ['stay', NEG, { label: '잔류 확언', fx: 'stay', react: 'not_for_sale', tone: 'bold', prefer: 'not_for_sale' }],
+  // 공개 비판
+  ['crit', /실망|못했|부족했|형편없|기준에 못|최악|한심|정신 ?차려|게을/, { label: '공개 비판', fx: 'criticize', react: 'criticize_player', tone: 'harsh', prefer: 'criticize' }],
+  // 칭찬
+  ['praise', /최고|훌륭|대단|월드클래스|잘했|잘 했|자랑스|고맙|믿음직|에이스|핵심/, { label: '칭찬', fx: 'praise', react: 'praise_player', tone: 'soft', prefer: 'praise' }],
+]
+function intentOf(q, t) {
+  if (!q.playerId) return null
+  for (const [k, re, o] of INTENTS) {
+    if (k === 'exit' && NEG.test(t)) continue // '안 떠난다'·'팔지 않는다'는 잔류
+    if (!re.test(t)) continue
+    const pre = o.prefer && q.options.find((x) => x.key === o.prefer || (o.prefer === 'criticize' && x.fx === 'criticize') || (o.prefer === 'praise' && x.fx === 'praise'))
+    return pre ? { ...pre } : { key: `say_${k}`, tone: o.tone, label: o.label, line: t, fx: o.fx, react: o.react }
+  }
+  return null
+}
+
 /** 직접 답변 → { opt(그 질문의 답변 하나 + 내 문장), why, rude } */
 export function classifyAnswer(q, text) {
   const t = String(text || '').trim()
@@ -435,8 +458,11 @@ export function classifyAnswer(q, text) {
   const has = (k) => q.options.find((o) => o.key === k)
   let opt = null
   let why = ''
+  // 0) 질문 대상 선수에 대한 말의 뜻 (결별 암시·잔류·비판·칭찬)
+  const it = intentOf(q, t)
+  if (it) { opt = it; why = '선수에 대해 한 말' }
   // 1) 주제 단어가 있으면 그 답변
-  for (const [lex, words] of Object.entries(PRESS_LEX)) {
+  if (!opt) for (const [lex, words] of Object.entries(PRESS_LEX)) {
     if (!words.some((w) => low.includes(w))) continue
     const k = LEX_TO_KEY[lex].find(has)
     if (k) { opt = has(k); why = '말한 내용'; break }
@@ -452,7 +478,7 @@ export function classifyAnswer(q, text) {
     const order = Object.entries(tone).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]).map(([k]) => k)
     for (const k of order) { const o = q.options.find((x) => x.tone === k); if (o) { opt = o; why = '말투'; break } }
   }
-  if (!opt) { opt = q.options.find((o) => o.tone === 'calm') || q.options[0]; why = '특별한 뉘앙스 없음' }
+  if (!opt) { opt = { key: 'vague', tone: 'calm', label: '애매한 답변', fx: {}, react: 'vague' }; why = '뜻이 분명하지 않아 효과 없음' }
   const loud = (t.match(/!/g) || []).length >= 3
   const extra = { ...(rude ? { media: -8, fans: -3, board: -2 } : {}), ...(loud && !rude ? { media: -1 } : {}) }
   return { opt: { ...opt, line: t, custom: true, rude, extra, as: opt.label }, why, rude }
@@ -477,6 +503,13 @@ export function resolveFx(fx, q, team) {
     return { players: { [id]: Math.round(4 + t.pride * 0.04) }, trust: { [id]: 2 }, fans: 1, team: t.pride >= 70 ? -1 : 0 }
   }
   if (fx === 'demand') return { players: { [id]: t.pro >= 60 ? 3 : -2 } }
+  if (fx === 'exit') {
+    // 결별 암시: 선수는 크게 상처받고(사기·신뢰↓), 동료들도 흔들리고, 핵심 선수일수록 팬이 분노한다. 언론은 특종이라 반긴다
+    const rank = [...team.players].sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).findIndex((x) => x.id === id)
+    const star = rank >= 0 && rank < 5
+    return { players: { [id]: -Math.round(7 + (t?.pride || 50) * 0.05) }, trust: { [id]: -10 }, team: -2, fans: star ? -5 : -1, media: 3, rumor: id }
+  }
+  if (fx === 'stay') return { players: { [id]: 3 }, trust: { [id]: 3 }, fans: 2 }
   if (fx === 'compete') {
     const d = {}
     for (const x of team.players) { const k = personality(x); if (k.pro >= 70) d[x.id] = 1 }
@@ -516,6 +549,10 @@ export function applyAnswer(save, q, opt, ctx) {
     const f = next.finance
     next.finance = { ...f, cash: Math.round((f.cash - fx.fine) * 100) / 100 }
     next.inbox = [news(save.round, 'owner', '⚖️ 판정 비판으로 벌금', `기자회견에서 심판 판정을 비판해 리그 사무국이 벌금 €${Math.round(fx.fine * 1000)}K를 부과했습니다.`), ...(next.inbox || [])].slice(0, 80)
+  }
+  if (fx.rumor) {
+    const rp = team.players.find((x) => x.id === fx.rumor)
+    if (rp) next.inbox = [news(save.round, 'press', `📰 ${rp.name} 이적설 확산`, `감독이 기자회견에서 "${opt.line}"라고 말해 ${rp.name} 선수의 이적설이 퍼지고 있습니다. 선수 사기와 감독 신뢰가 크게 떨어졌습니다 — 남길 생각이면 선수 상세에서 면담하세요.`, { playerId: rp.id }), ...(next.inbox || [])].slice(0, 80)
   }
   if (kind === 'pre' && (fx.boost || fx.oppBoost || fx.pledge)) {
     const prev = save.pressPre?.key === key ? save.pressPre : { key, boost: 0, oppBoost: 0, pledges: [] }
@@ -565,21 +602,23 @@ const RX = {
   respect: { head: ['{mgr}, 차분한 기자회견'], good: ['품격 있는 인터뷰 👏', '말보다 경기력으로. 이런 태도 좋다'], bad: ['또 무난한 인터뷰… 재미없다', '좀 더 자신감을 보여줘요'], heat: 0.7 },
   confident: { head: ['{mgr}, 자신감 넘치는 발언', '{mgr}, 거침없는 기자회견'], good: ['이게 우리 감독이지 🔥', '말한 대로만 하자!! #{tag}', '자신감 미쳤다 ㅋㅋ 믿는다'], bad: ['큰소리는 이기고 치세요', '이러다 지면 어쩌려고…'], heat: 1.2 },
   taunt: { head: ['[단독] {mgr}, {opp} 도발 "왜 높게 평가받는지 모르겠다"', '{mgr} 발언에 {opp} 팬들 격분'], good: ['ㅋㅋㅋㅋ 감독님 사이다', '이 맛에 축구 본다 🍿 #{tag}'], bad: ['굳이 저런 말을…', '이러고 지면 평생 조롱각'], rival: ['너네 감독 입 조심해라 경기장에서 보자', '스크린샷 저장했다 ㅋ 경기 끝나고 보자', '말은 누구나 하지 ㅋㅋ'], heat: 2 },
-  credit_players: { head: ['{mgr}, 선수들에게 힘 실어줘'], good: ['선수 감싸는 감독 최고 💙', '분위기 좋다 이 팀'], bad: ['겸손도 좋지만 전술 얘기도 좀'], player: ['감독님과 팀 동료들 모두 고맙습니다 🙏 #{tag}', '다 같이 만든 승리 💪'], heat: 0.9 },
+  credit_players: { head: ['{mgr}, 선수들에게 힘 실어줘'], good: ['선수 감싸는 감독 최고 💙', '분위기 좋다 이 팀'], bad: ['겸손도 좋지만 전술 얘기도 좀', '오늘은 개인 활약도 컸는데'], lean: 0.25, player: ['감독님과 팀 동료들 모두 고맙습니다 🙏 #{tag}', '다 같이 만든 승리 💪'], heat: 0.9 },
   one_game: { head: ['{mgr}, 담담한 기자회견'], good: ['냉정해서 좋다', '들뜨지 않는 게 맞지'], bad: ['매번 같은 말…', '복붙 인터뷰 ㅋㅋ'], heat: 0.6 },
   self_blame: { head: ['{mgr} "패배는 내 책임"'], good: ['책임지는 모습 좋다', '선수 탓 안 하는 건 인정'], bad: ['책임진다면서 계속 지잖아요', '말로만 책임… 행동으로 보여줘'], heat: 1 },
   blame_players: { head: ['[속보] {mgr}, 선수단 공개 질책 "정신력 받아들일 수 없다"', '라커룸 균열? {mgr} 작심 발언'], good: ['맞는 말 했다. 오늘은 정신 나간 경기', '누군가는 말해야 했음'], bad: ['선수 탓하는 감독은 오래 못 간다', '라커룸 잃는 소리 들린다…'], pundit: ['공개 질책은 양날의 검입니다. 다음 경기 반응을 봐야죠.'], heat: 1.6 },
   blame_ref: { head: ['{mgr}, 판정 작심 비판… 징계 가능성', '"납득하기 어렵다" {mgr} 판정 불만'], good: ['감독님 말 맞음 오늘 심판 진짜…', '할 말은 했다 👍'], bad: ['또 심판 탓', '변명은 그만'], pundit: ['판정 비판은 리그 징계로 이어질 수 있습니다.'], heat: 1.4 },
   unlucky: { head: ['{mgr} "운이 따르지 않았을 뿐"'], good: ['내용은 나쁘지 않았음 인정'], bad: ['운 탓 ㅋㅋㅋ 진짜?', '운이 아니라 실력이죠'], heat: 0.9 },
-  praise_player: { head: ['{mgr}, {player} 극찬 "월드클래스"', '"{player} 선수는 리그 최고" {mgr}의 찬사'], good: ['{player} 진짜 미쳤다 🐐', '{player} 재계약 해줘 제발'], bad: ['한 명만 띄우면 다른 선수들은?'], player: ['감독님 믿음에 보답하겠습니다 🔥', '이제 시작입니다. 계속 갑니다 #{tag}'], heat: 1.3 },
+  praise_player: { head: ['{mgr}, {player} 극찬 "월드클래스"', '"{player} 선수는 리그 최고" {mgr}의 찬사'], good: ['{player} 진짜 미쳤다 🐐', '{player} 재계약 해줘 제발'], bad: ['한 명만 띄우면 다른 선수들은?', '칭찬은 좋은데 너무 띄우면 몸값만 오름'], lean: 0.3, player: ['감독님 믿음에 보답하겠습니다 🔥', '이제 시작입니다. 계속 갑니다 #{tag}'], heat: 1.3 },
   criticize_player: { head: ['[단독] {mgr}, {player} 공개 비판', '{mgr}-{player} 불화설 수면 위로'], good: ['비판받을 만했다', '프로라면 받아들여야지'], bad: ['선수를 언론 앞에서 깎아내리다니', '{player} 이러다 떠난다…'], player: ['…'], playerAngry: ['할 말은 많지만 참겠습니다.', '언론으로 듣고 싶진 않았네요.'], heat: 1.5 },
-  protect_player: { head: ['{mgr}, {player} 감싸기 "누구보다 열심히 하는 선수"'], good: ['이런 감독 밑에서 뛰고 싶다', '선수 보호하는 거 멋짐'], bad: ['감싸는 것도 정도껏…', '오늘은 감쌀 경기가 아니었는데'], player: ['믿어 주셔서 감사합니다. 경기장에서 갚겠습니다.'], heat: 0.9 },
+  protect_player: { head: ['{mgr}, {player} 감싸기 "누구보다 열심히 하는 선수"'], good: ['이런 감독 밑에서 뛰고 싶다', '선수 보호하는 거 멋짐'], bad: ['감싸는 것도 정도껏…', '오늘은 감쌀 경기가 아니었는데'], lean: 0.1, player: ['믿어 주셔서 감사합니다. 경기장에서 갚겠습니다.'], heat: 0.9 },
   no_comment: { head: ['{mgr}, 질문에 침묵'], good: ['내부 일은 내부에서 👍'], bad: ['노코멘트는 대답이 아니죠'], heat: 0.6 },
-  not_for_sale: { head: ['{mgr} "{player} 선수는 팔지 않는다"'], good: ['절대 팔지 마!!! 💙', '이게 맞다 #{tag}'], bad: ['본인이 떠나고 싶다는데…'], heat: 1.4 },
+  not_for_sale: { head: ['{mgr} "{player} 선수는 팔지 않는다"'], good: ['절대 팔지 마!!! 💙', '이게 맞다 #{tag}'], bad: ['본인이 떠나고 싶다는데…', '말은 쉽지 제안 오면 팔 거면서'], lean: 0.3, heat: 1.4 },
   open_sale: { head: ['{mgr}, {player} 이적 가능성 열어 둬'], good: ['돈 잘 받고 보내자'], bad: ['핵심 선수를 판다고?? 😡', '보드진 또 장사하네 #{tag}OUT'], heat: 1.5 },
   apology_fans: { head: ['{mgr}, 팬들에게 공개 사과'], good: ['사과는 받아들인다. 이제 결과로', '진심은 느껴짐'], bad: ['사과 말고 승리를 원한다'], heat: 1.1 },
   defy_fans: { head: ['{mgr} "SNS 여론에 흔들리지 않는다"… 팬심 역풍'], good: ['소신 있네'], bad: ['우리가 그냥 SNS 여론이냐? #{tag}OUT', '팬을 무시하는 감독은 필요 없다', '시즌권 환불 각'], heat: 1.8 },
   sign: { head: ['{mgr}, 영입 예고 "보강 필요한 자리 있다"'], good: ['드디어 영입!! 👀', '누구 데려올지 기대된다'], bad: ['말만 하지 말고 데려와요', '예산은 있긴 한가…'], heat: 1.3 },
+  exit_hint: { head: ['[단독] {mgr}, {player} 결별 암시', '{player} 이적설 점화… {mgr} 발언 파장'], good: ['좋은 값 받고 보내면 나쁘지 않지', '대체자만 확실하면 OK'], bad: ['오늘 제일 잘한 선수한테 이런 말을?? 😡', '{player} 팔면 시즌권 환불한다', '보드진 또 장사하네 #{tag}OUT', '선수를 언론 앞에서 내보내다니…'], pundit: ['경기 직후 선수 거취를 공개적으로 언급하는 건 라커룸에 좋은 신호가 아닙니다.'], playerAngry: ['처음 듣는 이야기네요.', '…🤐', '기자회견으로 알게 되다니 씁쓸합니다.'], lean: -0.25, heat: 2 },
+  vague: { head: ['{mgr}, 알쏭달쏭한 답변'], good: ['무슨 뜻인지는 모르겠지만 ㅋㅋ', '여유는 있어 보임'], lean: -0.2, bad: ['그래서 무슨 말이에요?', '질문이랑 답이 따로 노네'], heat: 0.6 },
   title_talk: { head: ['{mgr}, 우승 도전 공식 선언'], good: ['가자 우승!!! 🏆', '이 시즌 뭔가 된다 #{tag}'], bad: ['설레발은 필패…'], heat: 1.6 },
 }
 
@@ -599,16 +638,21 @@ export function reactions(save, q, opt, ctx, fx = {}) {
   const posts = []
   const heat = rx.heat * (0.7 + fans / 120)
   if (opt.rude) posts.push(makePost(`${seed}-rude`, round, { k: 'press', name: '그라운드 뉴스', handle: '@ground_news', verified: true, color: '#a855f7' }, `[논란] ${v.mgr}, 기자회견서 막말… 리그 징계 검토`, -1, heat * 2.2, { quote: opt.line }))
-  posts.push(makePost(`${seed}-h`, round, { k: 'press', name: q.reporter.outlet, handle: `@${OUTLETS.find((o) => o.name === q.reporter.outlet)?.id || 'press'}_news`, verified: true, color: q.reporter.color }, opt.custom ? `${v.mgr} "${opt.line.length > 40 ? `${opt.line.slice(0, 38)}…` : opt.line}"` : fill(pick(rx.head, seed), v), 0, heat, opt.custom && opt.line.length <= 40 ? {} : { quote: opt.line }))
+  posts.push(makePost(`${seed}-h`, round, { k: 'press', name: q.reporter.outlet, handle: `@${OUTLETS.find((o) => o.name === q.reporter.outlet)?.id || 'press'}_news`, verified: true, color: q.reporter.color }, opt.custom && opt.react !== 'exit_hint' ? `${v.mgr} "${opt.line.length > 40 ? `${opt.line.slice(0, 38)}…` : opt.line}"` : fill(pick(rx.head, seed), v), 0, heat, opt.custom && opt.react !== 'exit_hint' && opt.line.length <= 40 ? {} : { quote: opt.line }))
   // 팬 반응 2~3개: 좋은 반응 비율은 답변 성향과 민심에 따라
-  const goodShare = clamp(0.35 + (fans - 50) / 120 + (fx.fans || 0) * 0.08 + (fx.team || 0) * 0.04, 0.1, 0.9)
+  const goodShare = clamp(0.35 + (rx.lean || 0) + (fans - 50) / 120 + (fx.fans || 0) * 0.08 + (fx.team || 0) * 0.04, 0.1, 0.9) // lean: 그 답변에 팬들이 대체로 반기는지
   const n = 2 + (hash(`${seed}-n`) % 2)
   const used = []
   for (let i = 0; i < n; i++) {
     const good = (hash(`${seed}-g${i}`) % 100) / 100 < goodShare
-    const pool = good ? [...rx.good, ...GEN_GOOD] : [...rx.bad, ...GEN_BAD]
-    used[good ? 1 : 0] = (used[good ? 1 : 0] ?? hash(`${seed}-p${good}`)) + 1 // 같은 문구가 겹치지 않게 차례로
-    posts.push(makePost(`${seed}-f${i}`, round, fanAuthor(`${seed}-${i}`, team, false, i), fill(pool[used[good ? 1 : 0] % pool.length], v), good ? 1 : -1, 0.6 + (hash(`${seed}-x${i}`) % 10) / 8))
+    // 답변에 맞는 반응을 먼저 한 번씩, 다 쓰면 일반 반응 (같은 문구가 겹치지 않게)
+    const own = good ? rx.good : rx.bad
+    const gen = good ? GEN_GOOD : GEN_BAD
+    const k = good ? 1 : 0
+    used[k] = (used[k] ?? -1) + 1
+    const start = hash(`${seed}-p${good}`) % Math.max(1, own.length)
+    const line = used[k] < own.length ? own[(start + used[k]) % own.length] : gen[(used[k] - own.length + hash(seed)) % gen.length]
+    posts.push(makePost(`${seed}-f${i}`, round, fanAuthor(`${seed}-${i}`, team, false, i), fill(line, v), good ? 1 : -1, 0.6 + (hash(`${seed}-x${i}`) % 10) / 8))
   }
   if (rx.rival && opp) posts.push(makePost(`${seed}-rv`, round, fanAuthor(`${seed}-rv`, opp, true), `${fill(pick(rx.rival, seed), v)} #${tagOf(opp)}`, -1, 1.2, { club: opp.name }))
   if (rx.pundit) posts.push(makePost(`${seed}-pd`, round, { k: 'pundit', name: '축구 해설가 정우진', handle: '@woojin_tactics', verified: true }, fill(pick(rx.pundit, seed), v), 0, 1))
