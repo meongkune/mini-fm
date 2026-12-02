@@ -401,6 +401,13 @@ export function GameProvider({ children }) {
     })
   }, [data, save.teamId, save.rosters, save.signed?.length, save.youth?.length, save.finance?.base ? 1 : 0])
 
+  // 이적 시장이 닫혔는데 답하지 않은 영입 제안이 남아 있으면 만료 처리 (예전 세이브: 겨울 제안이 시즌 끝까지 '답 필요'로 남았다)
+  useEffect(() => {
+    if (!data || !save.teamId || windowState(save.round, data.schedule.length).open) return
+    if (!(save.inbox || []).some((m) => m.offer && !m.resolved)) return
+    setSave((s) => ({ ...s, inbox: (s.inbox || []).map((m) => (m.offer && !m.resolved ? { ...m, resolved: 'expired', read: true, reply: '이적 시장이 닫혀 제안이 만료됐습니다.' } : m)) }))
+  }, [data, save.teamId, save.round])
+
   // FFP 징계 취소 (1회): 예전 규칙 오류로 받은 징계 — 사채 상환을 손실로 셈 + 연봉 개편으로 시즌 중간에 수입 규모가 바뀜
   //   연봉 개편 알림과 FFP 징계가 둘 다 있는 세이브만, 이번 시즌 징계를 취소하고 벌금을 돌려준다
   useEffect(() => {
@@ -892,6 +899,8 @@ export function GameProvider({ children }) {
           const item = s.inbox.find((x) => x.id === id)
           if (!item?.offer || item.resolved) return s
           const mark = (sv, reply) => ({ ...sv, inbox: sv.inbox.map((x) => (x.id === id ? { ...x, resolved: action, reply, read: true } : x)) })
+          // 이적 시장이 닫혔으면 판매·협상은 안 된다 (예전 세이브에 남은 지난 제안)
+          if (action !== 'decline' && action !== 'nfs' && data && !windowState(s.round, data.schedule.length).open) return { ...s, inbox: s.inbox.map((x) => (x.id === id ? { ...x, resolved: 'expired', reply: '이적 시장이 닫혀 제안이 만료됐습니다.', read: true } : x)) }
           if (action === 'decline') return mark(s, '제안을 거절했습니다.')
           if (action === 'nfs') {
             // 판매 불가 선언: 이번 시즌 이 선수에게 오는 제안을 모두 막는다 (판매 목록에서도 내린다)

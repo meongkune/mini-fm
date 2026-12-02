@@ -219,7 +219,10 @@ export function applyRound(save, { teamsById, schedule, myTeamId, mine, buyers =
   }
 
   // 지난 라운드에 온 면담 요청에 답하지 않고 경기를 치렀으면 '무시함'으로 기록 (사기 −4). 기록은 남아서 나중에 따로 면담할 수 있다
+  // 다른 구단의 영입 제안은 3라운드가 지나거나 이적 시장이 닫히면 만료 (예전엔 겨울에 온 제안을 시즌 끝에도 수락할 수 있었다)
+  const windowOpenNext = windowState(round + 1, schedule.length).open
   const prev = (save.inbox || []).map((m) => {
+    if (m.offer && !m.resolved && (!windowOpenNext || round - m.round >= 3)) return { ...m, resolved: 'expired', read: true, reply: !windowOpenNext ? '이적 시장이 닫혀 제안이 만료됐습니다.' : '답을 기다리다 상대 구단이 제안을 거둬들였습니다.' }
     if (m.type !== 'talk' || m.resolved) return m
     if (m.playerId && st[m.playerId]) st[m.playerId] = { ...st[m.playerId], morale: Math.max(0, (st[m.playerId].morale ?? 60) - 4) }
     return { ...m, resolved: 'ignored', read: true, ignoredAt: round }

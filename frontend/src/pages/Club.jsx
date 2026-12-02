@@ -1,5 +1,6 @@
 // 구단주 사무실: 재정, 팬 민심, 티켓 가격, 구단주 결정, 계약 현황
 import Stars, { abilityStars } from '../components/Stars.jsx'
+import Money from '../components/Money.jsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROSTER_MAX, eur, ffpStatus, gateModel, ticketPct, wageBill, wageBudget, yearsLeft, transferFunds, shiftRange, revenueOf } from '../game/finance.js'
@@ -35,7 +36,7 @@ export default function Club() {
 
       <div className="owner-top">
         <div className={`card own-cash ${f.cash < 0 ? 'neg' : ''}`}>
-          <span>현금 (통장 잔고)</span><strong>{eur(f.cash)}</strong>
+          <span>현금 (통장 잔고)</span><strong><Money v={f.cash} /></strong>
           {f.fm >= 5 && <small>그중 이적 자금 <b>{eur(transferFunds(f))}</b> · 임금 예산 {eur(wageBudget(f))}/년</small>}
           <small>연봉 총액 {eur(bill)}/년{save.owner?.wageCut ? ' (15% 삭감 중)' : ''}{save.owner?.debt ? ` · 사채 ${eur(save.owner.debt)}` : ''}</small>
           {f.warn > 0 ? <em className="bad-text">💸 재정 위기 {f.warn}/5라운드 — 현금이 {eur(-0.35 * (f.base || 40))} 아래인 채로 5라운드가 지나거나 {eur(-0.91 * (f.base || 40))} 아래로 떨어지면 파산(게임 오버). 선수 판매·주급 삭감으로 현금을 늘리세요.</em> : f.cash < 0 ? <small className="warn-text">현금이 {eur(-0.35 * (f.base || 40))} 아래로 내려가면 재정 위기가 시작됩니다.</small> : null}

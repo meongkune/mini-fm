@@ -1985,3 +1985,5 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .mr-row.warn { border-left-color: #f59e0b; }
 .mr-row.bad { border-left-color: #ef4444; }
 .mr-row.info { border-left-color: #3b82f6; }
+.own-cash strong .mny { display: inline-grid; line-height: 1.1; }
+.own-cash strong .mny small { font-size: 13px; font-weight: 600; opacity: .75; }

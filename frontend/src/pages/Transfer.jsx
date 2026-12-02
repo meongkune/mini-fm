@@ -428,7 +428,7 @@ function DirectorTalk({ t, facts, ask, onReply, onCut }) {
   async function send() {
     const message = input.trim()
     if (!message || busy || walked || turns >= MAX) return
-    setBusy(true); setInput('')
+    setBusy(true); setInput(''); setFail(null)
     const before = lines
     setLines([...before, { role: 'manager', text: message }])
     const r = attach ? ask() : null // 조건을 함께 내밀면 협상 1회로 센다
