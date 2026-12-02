@@ -21,8 +21,8 @@ export const LIVE = {
   tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.085,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
-  shootBias: 1.1, // 슛을 고르는 정도
-  xgK: 0.97, // 전체 득점 확률 보정
+  shootBias: 1.0, // 슛을 고르는 정도
+  xgK: 1.04, // 전체 득점 확률 보정
   tire: 0.0013, rest: 0.00012, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -127,6 +127,18 @@ function anchors(L) {
   let pos
   if (d && d.type === 'kickoff') pos = computeFrame(L.lineups, null, 0, false, L.tactics).pos
   else if (d && d.type === 'corner') pos = setPieceFrame(L.lineups, { t: d.side, m: Math.floor(L.clock / 7), i: 0, sp: 'corner', side: d.spot.y > H / 2 ? 1 : -1, kt: d.taker, p: d.taker, k: 'clear' }, 0, false).pos
+  if (d && d.type === 'corner') {
+    const gx = goalX(d.side)
+    const dir = dirOf(d.side)
+    // 누가 올라가나: 공중볼이 좋은 선수(센터백 포함)가 박스로 들어가고, 공중볼이 가장 약한 둘이 뒤에 남아 역습에 대비한다
+    const att = L.players.filter((p) => p.side === d.side && !p.gk && p.id !== d.taker && pos[p.id]).sort((p, q) => (p.aerial ?? 60) - (q.aerial ?? 60))
+    const spots = att.map((p) => ({ x: pos[p.id].x, y: pos[p.id].y })).sort((a, c) => Math.abs(c.x - gx) - Math.abs(a.x - gx)) // 골문에서 먼 자리부터
+    att.forEach((p, i) => { pos[p.id] = { ...pos[p.id], x: spots[i].x, y: spots[i].y } })
+    if (att.length >= 7) {
+      pos[att[2].id] = { ...pos[att[2].id], x: gx - dir * 20, y: H / 2 + 7 } // 박스 앞: 흘러나오는 공
+      pos[att[3].id] = { ...pos[att[3].id], x: gx - dir * 23, y: H / 2 - 4 }
+    }
+  }
   else {
     const side = L.poss
     const u = uOf(side, b.x)
@@ -189,6 +201,16 @@ function xgOf(L, p, pt = p) {
   return clamp(base * angK * Math.max(0.35, 1 - block * 0.3) * press * packed * skill * flow * LIVE.xgK, 0, 0.75)
 }
 
+/** 헤더의 득점 확률: 골문까지 거리 · 공중볼 능력 · 붙어 있는 수비 · 골키퍼 */
+function headXg(L, p) {
+  const d = dist(p, { x: goalX(p.side), y: H / 2 })
+  const base = d < 6.5 ? 0.14 : d < 10 ? 0.085 : d < 14 ? 0.042 : 0.018
+  const gk = L.players.find((o) => o.side !== p.side && o.gk)
+  let marked = 1
+  for (const o of L.players) if (o.side !== p.side && !o.gk && dist(o, p) < 1.3) { marked = (o.aerial ?? 65) > (p.aerial ?? 65) ? 0.6 : 0.82; break }
+  return clamp(base * clamp(1 + ((p.aerial ?? 68) - 70) / 40, 0.5, 1.7) * marked * (1 - ((gk?.keep ?? 72) - 72) / 180) * LIVE.xgK, 0.005, 0.4)
+}
+
 /** 공 가진 선수의 판단 */
 function decide(L, p) {
   const b = L.ball
@@ -212,7 +234,7 @@ function decide(L, p) {
   let best = { kind: 'dribble', v: -9 }
   if (xg > 0.014 && dGoal < 27) { // 들어갈 가망이 거의 없는 먼 거리 슛은 하지 않는다
     // 좋은 자리가 아니어도 때린다: 실제 축구의 슛 대부분은 득점 확률 10% 안팎이다
-    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.45 : 0.3) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.4 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0)) * LIVE.shootBias // 골문이 열렸으면 망설이지 않는다
+    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.45 : 0.3) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.4 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0)) * LIVE.shootBias // 골문이 열렸으면 망설이지 않는다
     if (v > best.v) best = { kind: 'shoot', v, xg }
   }
   // ── 패스 ──
@@ -346,7 +368,8 @@ function act(L, p, c) {
     L.events.push({ t: L.t, type: 'pass', side, from: p.id, to: c.to, loft: c.loft, through: !!c.through })
   } else if (c.kind === 'clear') {
     const dir = dirOf(side)
-    kickTo(L, p, { x: clamp(p.x + dir * 42, 3, W - 3), y: clamp(p.y + (p.y > H / 2 ? 10 : -10), 3, H - 3) }, LIVE.loftSpeed, true)
+    const far = c.short ? 15 + L.rng.random() * 11 : 42
+    kickTo(L, p, { x: clamp(p.x + dir * far, 3, W - 3), y: clamp(c.short ? p.y + (H / 2 - p.y) * 0.3 + (L.rng.random() - 0.5) * 14 : p.y + (p.y > H / 2 ? 10 : -10), 3, H - 3) }, c.short ? 14 : LIVE.loftSpeed, true)
     b.to = null
     L.events.push({ t: L.t, type: 'clear', side, from: p.id })
   } else if (c.kind === 'shoot') {
@@ -376,7 +399,7 @@ function act(L, p, c) {
     b.z = 0.2; b.vz = res === 'miss' ? 5 + Math.abs(j) * 5 : 2.2; b.loft = true
     p.noTouch = 0.6
     const assist = p.recvFrom && L.byId[p.recvFrom] && L.byId[p.recvFrom].side === side ? p.recvFrom : null
-    const sp = L.t - (L.lastCorner ?? -99) < 7 ? 'corner' : c.fk ? 'fk' : null
+    const sp = L.setPlay && L.t < L.setPlay.until && L.setPlay.side === side ? 'corner' : c.fk ? 'fk' : null
     L.shot = { side, p: p.id, res, at: L.t + dd / LIVE.shotSpeed, end: target, xg, d, assist, head: !!c.head, sp }
     L.events.push({ t: L.t, type: 'shot', side, p: p.id, res, xg, d, assist, head: !!c.head, sp })
   }
@@ -413,13 +436,25 @@ export function stepLive(L, dt = LIVE.dt) {
       if (ready) {
         L.dead = null
         b.owner = tk.id
-        if (d.type === 'corner' || d.type === 'fkx') {
-          // 박스 안으로 올린다: 골문 앞 7~10m
+        if ((d.type === 'corner' || d.type === 'fkx') && L.tactics?.[tk.side]?.corner !== 'short') {
+          // 박스 안으로 올린다: 공중볼이 좋은 동료일수록 자주 노린다 (니어·파 포스트 루틴이면 그쪽으로)
           const dirA = dirOf(tk.side)
-          const tgt = { x: goalX(tk.side) - dirA * (6 + rng.random() * 5), y: H / 2 + (rng.random() - 0.5) * 9 }
+          const gxA = goalX(tk.side)
+          const routine = d.type === 'corner' ? L.tactics?.[tk.side]?.corner : null
+          const cands = L.players.filter((p) => p.side === tk.side && !p.gk && p.id !== tk.id && Math.abs(p.x - gxA) < 15 && Math.abs(p.y - H / 2) < 15)
+          let target = null
+          if (cands.length) {
+            const ws = cands.map((p) => Math.max(2, (p.aerial ?? 65) - 52) ** 2)
+            let r = rng.random() * ws.reduce((a, c) => a + c, 0)
+            for (let i = 0; i < cands.length; i++) { r -= ws[i]; if (r <= 0) { target = cands[i]; break } }
+          } else rng.random()
+          const nearSide = Math.sign(d.spot.y - H / 2) || 1
+          const ty = routine === 'near' ? H / 2 + nearSide * 3.5 : routine === 'far' ? H / 2 - nearSide * 4 : target ? clamp(target.y, H / 2 - 7, H / 2 + 7) : H / 2 + (rng.random() - 0.5) * 9
+          const tgt = { x: gxA - dirA * (target ? clamp(Math.abs(target.x - gxA) - 1.5, 5, 11) : 6 + rng.random() * 5), y: ty }
           L.stats[tk.side].passes++
           kickTo(L, tk, tgt, LIVE.loftSpeed, true, true, tk.cross ?? tk.pass)
-          b.to = null
+          b.to = target ? target.id : null
+          L.setPlay = { until: L.t + 6, side: tk.side } // 이 공에서 나온 슛은 세트피스 득점
           L.events.push({ t: L.t, type: 'cross', side: tk.side, from: tk.id })
         } else if (d.type === 'fk' && dist(d.spot, { x: goalX(tk.side), y: H / 2 }) < 29 && Math.abs(d.spot.y - H / 2) < 15 && rng.random() < clamp((dist(d.spot, { x: goalX(tk.side), y: H / 2 }) <= 23 ? 0.6 : 0.3) + (tk.finish - 75) / 50, 0.05, 0.9)) {
           const dg = dist(d.spot, { x: goalX(tk.side), y: H / 2 })
@@ -641,9 +676,9 @@ export function stepLive(L, dt = LIVE.dt) {
           turnover(L, win.side)
           // 자기 박스 안에서 끊은 공은 자주 골라인 밖으로 나간다 (측면에서 올라온 공이면 더)
           if (!win.gk && inBox(from.side, win.x, win.y)) {
-            const recent = L.t - (L.lastCorner ?? -99) < 12 // 방금 코너킥이었으면 다시 주지 않는다
-            if (!recent && rng.random() < (Math.abs(from.y - H / 2) > 14 ? 0.42 : 0.22)) { deflectOut(L, win); return L }
-            if (b.z > 0.8 || rng.random() < 0.5) { b.owner = win.id; act(L, win, { kind: 'clear' }); return L } // 머리·발로 멀리 걷어낸다
+            const recent = L.t - (L.lastCorner ?? -99) < 7 // 방금 코너킥이었으면 다시 주지 않는다
+            if (!recent && rng.random() < (Math.abs(from.y - H / 2) > 14 ? 0.55 : 0.3)) { deflectOut(L, win); return L }
+            if (b.z > 0.8 || rng.random() < 0.5) { const hd = b.z > 0.8; b.owner = win.id; act(L, win, { kind: 'clear', short: hd }); return L } // 머리·발로 멀리 걷어낸다
           }
         }
         // 박스 안에서 뜬 공을 공격수가 따내면 바로 헤더
@@ -652,7 +687,7 @@ export function stepLive(L, dt = LIVE.dt) {
         // 압박 탈출: 둘 이상이 달려든 압박 속에서 앞으로 나가는 패스가 연결되면, 몇 초 동안 수비가 정리되지 않은 틈을 빠르게 찌른다
         if (from && from.side === win.side && (L.pressN ?? 0) >= 2 && (win.x - from.x) * dirOf(win.side) > 9) { L.brk = { side: win.side, until: L.t + 4 }; L.trig = null; L.events.push({ t: L.t, type: 'escape', side: win.side }) }
         L.pressN = 0
-        if (b.z > 1 && !win.gk && inBox(win.side, win.x, win.y) && from && from.side === win.side) { b.owner = win.id; const xg = xgOf(L, win) * clamp(0.75 + ((win.aerial ?? 68) - 68) / 80, 0.45, 1.1); act(L, win, { kind: 'shoot', xg, head: true }); return L }
+        if (b.z > 1 && !win.gk && inBox(win.side, win.x, win.y) && from && from.side === win.side) { b.owner = win.id; act(L, win, { kind: 'shoot', xg: headXg(L, win), head: true }); return L }
         b.owner = win.id; b.to = null; b.loft = false; b.z = 0
         if (!win.gk && from && from.side === win.side && nearOppDist(L, win) < 2.3 && rng.random() < clamp((80 - (win.calm ?? 70)) / 200, 0, 0.22)) {
           const dd = dirOf(win.side)
@@ -715,7 +750,7 @@ function finishShot(L) {
     else { b.vx = -b.vx * 0.3 + (rng.random() - 0.5) * 8; b.vy = (rng.random() - 0.5) * 14; b.vz = 3; b.from = gk?.id ?? null } // 쳐낸 공이 흐른다
   } else if (s.res === 'block') {
     L.events.push({ t: L.t, type: 'block', side: dfn })
-    if (rng.random() < (L.t - (L.lastCorner ?? -99) < 12 ? 0.15 : 0.4)) { deflectOut(L, nearest(L, dfn, b) || gk) }
+    if (rng.random() < (L.t - (L.lastCorner ?? -99) < 7 ? 0.2 : 0.55)) { deflectOut(L, nearest(L, dfn, b) || gk) }
     else { b.vx = -b.vx * 0.25 + (rng.random() - 0.5) * 6; b.vy = (rng.random() - 0.5) * 12; b.vz = 2; b.z = 0.3; b.from = null }
   } else restart(L, 'goalkick', dfn, { x: dfn === 0 ? 5.5 : W - 5.5, y: H / 2 + (b.y < H / 2 ? -7 : 7) })
 }
