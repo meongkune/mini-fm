@@ -39,7 +39,7 @@ export function playLive(env) {
   // T = 엔진이 읽는 전술 값(공격 가담·템포·패스 길이·압박·수비 라인·공격 방향·태클·오프사이드 트랩). 수비 라인은 드래그 배치까지 더한 값
   const tactics = match.sides.map((s) => { const t = tacOf(s.tactics); return { ...s.tactics, phil: t.phil, press: t.press, T: { ...t, line: shapeOf(s.tactics, s.tactics.formation).line } } })
   // 체력이 떨어지면 능력이 조금 내려간다 · 홈 이점 · 감독의 한마디
-  const mult = (p, side) => (0.8 + (0.2 * (match.sides[side].energy[p.id] ?? 100)) / 100) * (side === 0 ? 1.03 : 1) * (1 + (match.talk?.[side] ?? 0) * 0.6)
+  const mult = (p, side) => (0.9 + (0.1 * (match.sides[side].energy[p.id] ?? 100)) / 100) * (side === 0 ? 1.03 : 1) * (1 + (match.talk?.[side] ?? 0) * 0.6)
   let L = match.live
   if (!L) L = match.live = createLive({ lineups, tactics, rng })
   L.rng = rng
