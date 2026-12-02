@@ -374,6 +374,7 @@ aws ec2 describe-network-interfaces --network-interface-ids $ENI --query 'Networ
 | 국기 | [flagcdn.com](https://flagcdn.com/) | 브라우저에서 표시만 | 저장 안 함 |
 | 환율 (원화 표시) | [frankfurter.app](https://www.frankfurter.app/) · 유럽중앙은행 기준 | 브라우저에서 하루 한 번 | localStorage |
 | AI 면담 대화 | Google Gemini API (Cloudflare Workers 경유, 무료 한도) | `worker/` | 저장 안 함 |
+| 시장가치·키·주발·계약 만료 | Transfermarkt (Kaggle "Football Data from Transfermarkt" 데이터셋) | `tools/tm_market.mjs` | `data/market` |
 | 기록 옮기기 | 이용자가 옮기는 게임 데이터 | `worker/src/transfer.js` | Cloudflare D1, 한 번 쓰면·24시간 뒤 삭제 |
 
 연봉은 실제 보도 값이 추정치의 0.4~2.5배 안일 때만 쓰고, 나머지는 능력·리그·구단 규모로 추정합니다. 능력치·연봉·경기 결과는 게임용 값입니다.

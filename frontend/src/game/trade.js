@@ -2,7 +2,7 @@
 import { eur } from './finance.js'
 import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
-import { contractOf, yearsLeft } from './finance.js'
+import { AGE_ADJ, contractOf, yearsLeft } from './finance.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 export const MIN_SQUAD = { GK: 2, DF: 6, MF: 6, FW: 3 }
@@ -25,8 +25,6 @@ export function potentialStars(p) {
   return pa >= 88 ? 5 : pa >= 83 ? 4 : pa >= 78 ? 3 : pa >= 72 ? 2 : 1
 }
 
-// 나이별 보정 (능력치 계산 tools/sportsapi_ratings.mjs와 같은 표): 어린 선수는 잠재력 몫이 몸값에 붙고, 베테랑은 낮게 매겨진다
-const AGE_ADJ = (age) => (age <= 20 ? -4 : age <= 21 ? -3 : age <= 23 ? -1.5 : age <= 29 ? 0 : age <= 31 ? 2 : age <= 33 ? 4 : 6)
 
 /**
  * 선수 몸값 (€M). 능력치를 실제 시장가치에서 계산했으므로 그 식을 거꾸로 풀면 실제 시세에 가까운 값이 된다.
@@ -36,8 +34,14 @@ const AGE_ADJ = (age) => (age <= 20 ? -4 : age <= 21 ? -3 : age <= 23 ? -1.5 : a
  */
 export function valueOf(p, st = {}, ctx = {}) {
   const ovr = playerOvrOf(p)
-  let v = 0.1 * Math.pow(10, (ovr - 58 - AGE_ADJ(p.age) - (p.pos === 'GK' ? 3 : 0)) / 10)
-  if (p.age <= 23) v *= 1 + Math.max(0, potentialOf(p) - ovr) * 0.02 // 스카우트가 보는 성장 여지
+  let v
+  if (p.mv) {
+    // 시장가치(Transfermarkt, 시즌 시작 무렵)에서 출발: 그 뒤 능력이 오르내리거나 나이를 먹은 만큼만 움직인다 (10점 = 10배, 위 식과 같은 기울기)
+    v = p.mv * Math.pow(10, (ovr - p.mvOvr - (AGE_ADJ(p.age) - AGE_ADJ(p.mvAge))) / 10)
+  } else {
+    v = 0.1 * Math.pow(10, (ovr - 58 - AGE_ADJ(p.age) - (p.pos === 'GK' ? 3 : 0)) / 10)
+    if (p.age <= 23) v *= 1 + Math.max(0, potentialOf(p) - ovr) * 0.02 // 스카우트가 보는 성장 여지 (시장가치에는 이미 들어 있다)
+  }
   if ((st.fr?.length || 0) >= 3) v *= 1 + Math.max(-0.2, Math.min(0.3, ((st.form ?? 6.6) - 6.6) * 0.25)) // 최근 폼
   if (ctx.apps >= 5 && p.pos !== 'GK' && p.pos !== 'DF') v *= 1 + Math.min(0.25, ((ctx.g || 0) + (ctx.a || 0) * 0.6) / ctx.apps * 0.35) // 공격 포인트
   if (ctx.mom) v *= 1 + Math.min(0.15, ctx.mom * 0.03) // 경기 최우수 선수(MOM) 횟수
@@ -45,7 +49,7 @@ export function valueOf(p, st = {}, ctx = {}) {
   else if (ctx.yearsLeft === 2) v *= 0.9
   if (st.wantsOut) v *= 0.85
   if (st.inj > 0) v *= 0.85
-  return Math.max(0.2, Math.round(v * 10) / 10)
+  return Math.max(p.mv ? 0.05 : 0.2, Math.round(v * (v < 1 ? 100 : 10)) / (v < 1 ? 100 : 10))
 }
 
 /** 몸값 계산에 쓰는 시즌 정보 (남은 계약·출전·공격 포인트) */

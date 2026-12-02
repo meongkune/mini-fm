@@ -59,12 +59,17 @@ const BILL_TOP = { 'premier-league': 260, 'la-liga': 300, bundesliga: 280, 'seri
 const BILL_MIN = { 'premier-league': 45, 'la-liga': 18, bundesliga: 28, 'serie-a': 18, 'ligue-1': 14, eredivisie: 6, 'primeira-liga': 5, championship: 12, brasileirao: 8, 'k-league': 2 }
 const TOP_OVR = { 'premier-league': 86.7, 'la-liga': 86.5, bundesliga: 85.7, 'serie-a': 83.8, 'ligue-1': 86.5, eredivisie: 80.5, 'primeira-liga': 81.9, championship: 81.1, brasileirao: 82.8, 'k-league': 68.7 }
 const WAGE_FLOOR = { 'premier-league': 0.3, 'la-liga': 0.15, bundesliga: 0.15, 'serie-a': 0.12, 'ligue-1': 0.12, championship: 0.1 }
-const worthOf = (p) => 0.1 * Math.pow(10, (playerOvrOf(p) - 58 - (p.pos === 'GK' ? 3 : 0)) / 10) // 나이 할인 없는 능력가치(€M)
+/** 나이별 몸값 보정 (몸값 계산 trade.js·능력치 계산 tools/sportsapi_ratings.mjs와 같은 표): 어리면 잠재력 몫이 붙고, 베테랑은 낮게 매겨진다 */
+export const AGE_ADJ = (age) => (age <= 20 ? -4 : age <= 21 ? -3 : age <= 23 ? -1.5 : age <= 29 ? 0 : age <= 31 ? 2 : age <= 33 ? 4 : 6)
+/** 나이 할인 없는 능력가치(€M): 시장가치가 있으면 그 값에서 나이 할인을 걷어 낸 값(성장·노화 반영), 없으면 OVR로 계산 */
+const worthOf = (p) => (p.mv
+  ? p.mv * Math.pow(10, (playerOvrOf(p) - p.mvOvr + AGE_ADJ(p.mvAge)) / 10)
+  : 0.1 * Math.pow(10, (playerOvrOf(p) - 58 - (p.pos === 'GK' ? 3 : 0)) / 10))
 /** 연봉 몫 가중치 */
 function weightOf(p) {
   const worth = worthOf(p)
   const ageK = p.age <= 20 ? 0.45 : p.age <= 22 ? 0.65 : p.age <= 24 ? 0.85 : p.age <= 30 ? 1 : 0.95
-  return Math.pow(worth, 0.55) * ageK * (p.pos === 'GK' ? 0.7 : 1) // 골키퍼는 같은 가치의 필드 선수보다 적게 받는다
+  return Math.pow(worth, 0.55) * ageK * (p.pos === 'GK' && !p.mv ? 0.7 : 1) // 골키퍼는 같은 능력의 필드 선수보다 적게 받는다 (시장가치에는 이미 반영돼 있다)
 }
 const strengthOf = (team) => { const top = (team?.players || []).map(playerOvrOf).sort((a, b) => b - a).slice(0, 11); return top.length ? top.reduce((a, b) => a + b, 0) / top.length : 70 }
 // 구단별 선수 연봉 총액 (€M/년, 공개 추정치를 반올림한 대략값) — 스쿼드 가치만으로는 구단의 '돈 쓰는 규모'를 알 수 없어서
@@ -132,7 +137,7 @@ export function aiUntil(save, p) {
   const no = save.seasonNo || 1
   const set = save.aiCt?.[p.id]
   if (set >= no) return set
-  let u = 1 + (hash(`ct-${p.id}`) % 5)
+  let u = p.ctLeft || 1 + (hash(`ct-${p.id}`) % 5) // 실제 계약 만료(Transfermarkt)가 있으면 그것, 없으면 선수 ID로 정한 1~5년
   while (u < no) u += 3
   return u
 }

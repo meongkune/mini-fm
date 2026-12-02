@@ -85,7 +85,7 @@ export default function Transfer() {
       <div className="section-head">
         <div>
           <h1>이적 시장</h1>
-          <p className="muted">전 세계 9개 리그 + K리그 선수를 이적료로 사고팝니다 · 상대 구단은 핵심 선수를 비싸게 부릅니다</p>
+          <p className="muted">유럽 5대 리그 선수를 이적료로 사고팝니다 · 몸값은 실제 시장가치(2025년 8월)에서 출발하고, 상대 구단은 핵심 선수를 비싸게 부릅니다</p>
         </div>
         <span className={`pill ${transferWindow.open ? 'ok' : 'bad'}`}>{transferWindow.open ? `🟢 ${transferWindow.label}` : '🔒 닫힘'}</span>
       </div>

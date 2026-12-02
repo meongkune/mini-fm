@@ -15,6 +15,7 @@ const { effectiveTeams } = await imp('game/roster.js')
 const { nextSeason, newBoard } = await imp('game/career.js')
 const { runMarket, strengthOf } = await imp('game/market.js')
 const F = await imp('game/finance.js')
+const { mergeTeams } = await imp('game/merge.js')
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'))
 const CHECK = process.argv.includes('--check')
@@ -25,10 +26,8 @@ const readJson = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8'
 const load = (lid) => {
   const l = index.leagues.find((x) => x.id === lid)
   const d = readJson(path.join(FE, 'public/data', l.seasons[0].file))
-  const r = readJson(path.join(FE, 'public/data/ratings', `${lid}.json`))?.players || {}
-  const w = readJson(path.join(FE, 'public/data/wages', `${lid}.json`))?.players || {}
-  const at = readJson(path.join(FE, 'public/data/attrs', `${lid}.json`))?.players || {} // 실제 기록 기반 세부 능력치
-  return { ...d, name: l.name, teams: d.teams.map((t) => ({ ...t, players: t.players.map((p) => ({ ...p, ...(r[p.id] || {}), ...(w[p.id]?.w ? { realWage: w[p.id].w } : {}), ...(at[p.id] ? { det: at[p.id].o, detE: at[p.id].e || 0, ...(at[p.id].r && !r[p.id]?.rad ? { rad: at[p.id].r } : {}) } : {}) })) })) }
+  const src = Object.fromEntries(['ratings', 'wages', 'attrs', 'market'].map((k) => [k, readJson(path.join(FE, 'public/data', k, `${lid}.json`))])) // 게임과 같은 방식으로 붙인다 (game/merge.js)
+  return { ...d, name: l.name, teams: mergeTeams(d, src) }
 }
 const data = load(LID)
 const MY = args[1] || data.teams[Math.floor(data.teams.length / 2)].id

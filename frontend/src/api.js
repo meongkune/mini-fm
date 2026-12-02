@@ -2,6 +2,7 @@
 // 서버 없이 동작한다: 리그·시즌 데이터는 정적 JSON(public/data)에서 읽고, 경기는 브라우저의 엔진이 계산한다.
 // (Docker/ECS 버전처럼 Flask가 함께 있으면 /api/meta로 서버 정보도 보여준다.)
 import { autoLineup as engineAutoLineup, roundRobin } from './engine/engine.js'
+import { mergeTeams } from './game/merge.js'
 import { PRESETS } from './engine/formation.js'
 
 const BASE = import.meta.env.BASE_URL // GitHub Pages면 '/mini-fm/', Docker면 '/'
@@ -22,42 +23,18 @@ async function getSeason(file) {
   const league = file.split('/')[0]
   if (!data.teams || file.startsWith('fa/')) return data
   // 능력치(SportsAPI)와 실제 사진(위키미디어 공용, data/photos/{리그}.json)을 함께 읽어 선수에 붙인다
-  const [ratings, photos, wages, faces, attrs] = await Promise.all([
+  const [ratings, photos, wages, faces, attrs, market] = await Promise.all([
     getJson(dataUrl(`ratings/${league}.json`)).catch(() => null),
     getJson(dataUrl(`photos/${league}.json`)).catch(() => null),
     getJson(dataUrl(`wages/${league}.json`)).catch(() => null), // 실제 보도 연봉·키·등번호 (TheSportsDB)
     getJson(dataUrl(`faces/${league}.json`)).catch(() => null), // 통일 사진(얼굴 기준 자르기·배경 제거)이 있는 선수
     getJson(dataUrl(`attrs/${league}.json`)).catch(() => null), // 실제 경기 기록으로 계산한 세부 능력치 (tools/kaggle_attrs.mjs)
+    getJson(dataUrl(`market/${league}.json`)).catch(() => null), // Transfermarkt 시장가치·키·주발·생년월일·계약 (tools/tm_market.mjs)
   ])
-  const ap = attrs?.players || {}
-  const rp = ratings?.players || {}
-  const ph = photos?.players || {}
-  const wg = wages?.players || {}
-  const fc = faces?.players || {}
   return {
     ...data,
     ratingsAt: ratings?.updatedAt,
-    teams: data.teams.map((t) => {
-      // 실제 등번호: 같은 구단 안에서 겹치지 않을 때만 (football-data는 등번호가 없어 관례 번호를 붙여 두었다)
-      const real = t.players.map((p) => wg[p.id]?.n).filter(Boolean)
-      const dup = new Set(real.filter((n, i) => real.indexOf(n) !== i))
-      const taken = new Set(real)
-      return {
-        ...t,
-        players: t.players.map((p) => {
-          const w = wg[p.id]
-          const number = w?.n && !dup.has(w.n) ? w.n : taken.has(p.number) ? null : p.number
-          return {
-            ...p,
-            ...(rp[p.id] ? { ...rp[p.id], rated: true } : {}),
-            ...(ph[p.id] ? { img: ph[p.id].img, imgPage: ph[p.id].page } : {}),
-            ...(fc[p.id] ? { face: dataUrl(`faces/${p.id}.webp`) } : {}),
-            ...(ap[p.id] ? { det: ap[p.id].o, detE: ap[p.id].e || 0, ...(ap[p.id].r && !rp[p.id]?.rad ? { rad: ap[p.id].r } : {}) } : {}), // r: SportsAPI 레이더가 없는 선수의 기록 기반 레이더
-            ...(w ? { number, ...(w.w ? { realWage: w.w } : {}), ...(w.h ? { height: w.h } : {}) } : {}),
-          }
-        }),
-      }
-    }),
+    teams: mergeTeams(data, { ratings, photos, wages, faces, attrs, market }, (id) => dataUrl(`faces/${id}.webp`)),
   }
 }
 

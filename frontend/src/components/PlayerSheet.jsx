@@ -49,6 +49,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
           <div className="ps-status">
             <div className="ps-row ps-stars"><AbilityStars player={player} /></div>
             {(player.height || profile?.height) && <div className="ps-row"><span>키</span><b>{player.height || profile.height}cm</b></div>}
+            {player.foot && <div className="ps-row"><span>주발</span><b>{{ right: '오른발', left: '왼발', both: '양발' }[player.foot] || player.foot}</b></div>}
             <div className="ps-row"><span>나이 · 국적</span><b>{player.age}세 <Flag nation={player.nation} size={16} /> {nationName(player.nation)}</b></div>
             <div className="ps-row"><span>컨디션</span><b><CondBar value={st.cond} /> {Math.round(st.cond ?? 100)}%</b></div>
             <div className="ps-row"><span>사기</span><b className={`mood ${mTone}`}>{face} {mLabel}</b></div>
