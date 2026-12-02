@@ -212,7 +212,7 @@ export default function Match() {
   const openPress = (kind) => {
     const base = { kind, key: kind === 'pre' ? fixtureKey : doneKey, team: myTeam, opp: oppTeam }
     if (kind === 'pre') {
-      setPress({ ctx: { ...base, headline: `vs ${oppTeam.name} · ${isHome ? '홈' : '원정'}` }, questions: preQuestions({ ...base, oppGap, home: isHome, save }) })
+      setPress({ ctx: { ...base, headline: `vs ${oppTeam.name} · ${isHome ? '홈' : '원정'}` }, questions: preQuestions({ ...base, oppGap, home: isHome, save, standings, totalRounds }) })
     } else {
       const [gf, ga] = [match.score[myIdx], match.score[1 - myIdx]]
       setPress({ ctx: { ...base, headline: `${short(myTeam)} ${gf}-${ga} ${short(oppTeam)}` }, questions: postQuestions({ ...base, res: Math.sign(gf - ga), gf, ga, oppGap, summary: summarize(match, ctx), myIdx, save, standings, totalRounds }) })

@@ -117,6 +117,9 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
                 <div>
                   <div className="rq-who"><b>{q.reporter.name} 기자</b> <span>{q.reporter.outlet}</span> <em>{q.topic}</em></div>
                   <p className="rq-text">{typed}{!typedAll && <span className="caret" />}</p>
+                  {q.why && (
+                    <p className="rq-why">📌 {q.why}{q.link && <> · <button type="button" className="linkish" onClick={(e) => { e.stopPropagation(); finish(false); navigate(q.link[0]) }}>{q.link[1]} →</button></>}</p>
+                  )}
                 </div>
               </div>
               {!cur && typedAll && (
@@ -126,6 +129,7 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
                       <span className="po-tone">{TONE[o.tone][0]}</span>
                       <b>{o.label}</b>
                       <span className="po-line">"{o.line}"</span>
+                      {o.impact?.length > 0 && <span className="po-impact">영향: {o.impact.join(' · ')}</span>}
                     </button>
                   ))}
                   {!writing ? (

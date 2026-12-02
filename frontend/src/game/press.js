@@ -5,6 +5,7 @@
 import { analyzeSpeech, personality } from './speech.js'
 import { news } from './season.js'
 import { playerOvrOf } from '../engine/engine.js'
+import { windowState } from './trade.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -133,7 +134,31 @@ export function preQuestions(c) {
       ],
     })
   }
-  return qs.map((q, i) => ({ ...q, reporter: reporterOf(`${key}-pre`, i) }))
+  // 세 번째 질문: 이적 시장이 열려 있으면 보강 계획 / 아니면 선발 피로
+  const win = windowState(save.round || 0, c.totalRounds || 38)
+  const xi = (save.lineup || []).filter(Boolean)
+  const cond = xi.length ? Math.round(xi.reduce((a, id) => a + (st[id]?.cond ?? 100), 0) / xi.length) : 100
+  if (win.open) {
+    qs.push({
+      id: 'window', topic: '이적 시장',
+      text: `${win.label}이 열려 있습니다. 보강 계획이 있습니까?`,
+      options: [
+        { key: 'sign', tone: 'bold', label: '영입 예고', line: '보강이 필요한 자리가 있습니다. 구단과 함께 움직이고 있어요.', fx: { fans: 2, board: -1 }, react: 'sign' },
+        { key: 'trust_squad', tone: 'soft', label: '지금 선수단 믿음', line: '지금 선수들로 충분합니다. 이 선수단을 믿어요.', fx: { team: 2, fans: -1 }, react: 'credit_players' },
+        { key: 'budget', tone: 'calm', label: '구단 사정 존중', line: '구단의 재정 상황 안에서 할 수 있는 걸 하겠습니다.', fx: { board: 2 }, react: 'one_game' },
+      ],
+    })
+  } else if (cond < 85) {
+    qs.push({
+      id: 'fatigue', topic: '체력', data: { cond },
+      text: `선발 선수들의 체력이 떨어져 있습니다(평균 컨디션 ${cond}%). 걱정되지 않습니까?`,
+      options: [
+        { key: 'push', tone: 'bold', label: '정신력으로', line: '피로는 핑계입니다. 정신력으로 이겨낼 겁니다.', fx: { boost: 0.008, team: -1 }, react: 'confident' },
+        { key: 'protect', tone: 'soft', label: '선수 보호', line: '선수들 몸이 먼저입니다. 무리하게 몰아붙이지 않겠습니다.', fx: { team: 2, boost: -0.004 }, react: 'credit_players' },
+      ],
+    })
+  }
+  return qs.map((q, i) => explain({ ...q, reporter: reporterOf(`${key}-pre`, i) }, c))
 }
 
 /**
@@ -215,8 +240,55 @@ export function postQuestions(c) {
   if (red) ask(red[0], 'red')
   else if (res <= 0 && worst && worst[1].r < 6.0) ask(worst[0], 'poor')
   else if (star && (star[1].g >= 2 || summary.mom === star[0])) ask(star[0], 'star')
-  // 3. 팀 상황: 이적 원하는 스타 > 성난 팬 > 이사회 압박 > 연승·연패 > 순위 경쟁
+  // 2-2. 경기에서 생긴 일: 부상 > 페널티 실점 판정 > 유스 활약 > 주전 미기용
   const st = save.status || {}
+  const hurt = (summary?.injuries || []).filter((x) => x.team === myIdx && byId[x.id]).sort((a, b) => b.games - a.games)[0]
+  const pen = (summary?.scorers || []).find((x) => x.team !== myIdx && x.how === 'pen')
+  const young = mine.filter(([id, s]) => (byId[id]?.age ?? 99) <= 20 && s.min >= 30 && s.r >= 7).sort((a, b) => b[1].r - a[1].r)[0]
+  const stars = [...team.players].sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).slice(0, 3)
+  const rested = stars.find((p) => !summary?.players?.[p.id] && !(st[p.id]?.inj > 0) && !(st[p.id]?.susp > 0))
+  if (hurt) {
+    const p = byId[hurt.id]
+    qs.push({
+      id: 'hurt', topic: '부상', playerId: p.id, data: { games: hurt.games, kind: hurt.kind },
+      text: `${p.name} 선수가 다쳐서 나갔습니다. 상태는 어떻습니까?`,
+      options: [
+        { key: 'back_soon', tone: 'soft', label: '곧 돌아온다', line: `${last(p.name)} 선수는 강한 선수입니다. 빨리 돌아올 거예요.`, fx: { players: { [p.id]: 3 }, fans: 1 }, react: 'protect_player' },
+        { key: 'next_man', tone: 'calm', label: '다른 선수에게 기회', line: '안타깝지만 다른 선수들에게는 기회입니다.', fx: 'compete', react: 'one_game' },
+      ],
+    })
+  } else if (pen && res <= 0) {
+    qs.push({
+      id: 'penalty', topic: '판정',
+      text: `${pen.minute}분 페널티 판정이 결과를 갈랐습니다. 어떻게 보셨습니까?`,
+      options: [
+        { key: 'accept', tone: 'calm', label: '판정 존중', line: '심판도 어려운 결정을 했을 겁니다. 받아들입니다.', fx: { media: 2, board: 1 }, react: 'respect' },
+        { key: 'blame_ref', tone: 'harsh', label: '판정 비판', line: '그건 페널티가 아니었습니다. 다들 화면을 보셨잖아요.', fx: { fans: 2, media: -4, fine: 0.02 }, react: 'blame_ref' },
+        { key: 'none', tone: 'calm', label: '노코멘트', line: '판정에 대해서는 말하지 않겠습니다.', fx: { media: -1 }, react: 'no_comment' },
+      ],
+    })
+  } else if (young) {
+    const p = byId[young[0]]
+    qs.push({
+      id: 'youth', topic: '어린 선수', playerId: p.id, data: { r: young[1].r },
+      text: `${p.age}살 ${p.name} 선수가 인상적인 활약을 했습니다.`,
+      options: [
+        { key: 'hype', tone: 'bold', label: '대형 유망주', line: `${last(p.name)} 선수는 앞으로 이 팀의 얼굴이 될 겁니다.`, fx: { players: { [p.id]: 6 }, fans: 2 }, react: 'praise_player' },
+        { key: 'patience', tone: 'calm', label: '천천히 키운다', line: '재능은 있지만 부담을 주고 싶지 않습니다. 천천히 키우겠습니다.', fx: { players: { [p.id]: 2 }, trust: { [p.id]: 4 } }, react: 'protect_player' },
+      ],
+    })
+  } else if (rested && hash(`${key}-rest`) % 2 === 0) {
+    qs.push({
+      id: 'rested', topic: '선발 선택', playerId: rested.id,
+      text: `${rested.name} 선수가 오늘 뛰지 않았습니다. 이유가 뭡니까?`,
+      options: [
+        { key: 'manage', tone: 'soft', label: '체력 관리', line: '시즌은 깁니다. 핵심 선수는 관리가 필요해요.', fx: { trust: { [rested.id]: 2 }, players: { [rested.id]: -1 } }, react: 'protect_player' },
+        { key: 'tactic', tone: 'calm', label: '전술적 선택', line: '오늘 경기 계획에 다른 선수가 더 맞았을 뿐입니다.', fx: { players: { [rested.id]: -3 }, board: 1 }, react: 'one_game' },
+        { key: 'compete', tone: 'bold', label: '경쟁', line: '이름값으로 뛰는 팀이 아닙니다. 누구든 경쟁해야 해요.', fx: 'compete', react: 'one_game' },
+      ],
+    })
+  }
+  // 3. 팀 상황: 이적 원하는 스타 > 성난 팬 > 이사회 압박 > 연승·연패 > 순위 경쟁
   const out = team.players.filter((p) => st[p.id]?.wantsOut).sort((a, b) => playerOvrOf(b) - playerOvrOf(a))[0]
   const fans = save.fans ?? 60
   const conf = save.board?.confidence ?? 60
@@ -284,7 +356,55 @@ export function postQuestions(c) {
       ],
     })
   }
-  return qs.map((q, i) => ({ ...q, reporter: reporterOf(`${key}-post`, i) }))
+  return qs.slice(0, 4).map((q, i) => explain({ ...q, reporter: reporterOf(`${key}-post`, i) }, c))
+}
+
+// ───────────────────────── 질문 설명 ─────────────────────────
+// 플레이어가 바로 알 수 있게: 왜 이 질문이 나왔는지(게임 데이터), 어디서 확인·조정하는지, 답마다 무엇에 영향을 주는지
+
+const IMPACT = { team: '팀 사기', players: '선수 사기', trust: '선수 신뢰', fans: '팬 민심', board: '이사회 신뢰', media: '언론 관계', boost: '이번 경기 기세', oppBoost: '상대 기세', fine: '벌금', pledge: '공약(결과로 판정)' }
+const NAMED = { criticize: ['players', 'trust', 'fans'], praise: ['players', 'trust', 'fans'], demand: ['players'], compete: ['players', 'board'], pro_team: ['players', 'board'], blame_team: ['players', 'fans'] }
+export function impactOf(fx) {
+  const keys = typeof fx === 'string' ? NAMED[fx] || [] : Object.keys(fx || {}).filter((k) => IMPACT[k] && fx[k])
+  return [...new Set(keys.map((k) => IMPACT[k]))]
+}
+
+function explain(q, c) {
+  const { team, save, oppGap = 0, standings = [] } = c
+  const st = save.status?.[q.playerId] || {}
+  const p = q.playerId ? team.players.find((x) => x.id === q.playerId) : null
+  const pos = standings.findIndex((x) => x.id === team.id) + 1
+  const s = c.summary?.players?.[q.playerId]
+  const gap = Math.abs(Math.round(oppGap * 10) / 10)
+  const why = {
+    opp: `상대 전력: ${oppGap >= 0.5 ? `우리보다 ${gap} 높음` : oppGap <= -0.5 ? `우리보다 ${gap} 낮음` : '비슷함'} (선발 11명 평균 능력치)`,
+    unhappy: p && `${p.name}: 사기 ${Math.round(st.morale ?? 60)} · 벤치 ${st.benched || 0}경기${st.wantsOut ? ' · 이적 요청 중' : ''}`,
+    injury: p && `${p.name}: ${st.injKind || '부상'} · ${st.inj}경기 결장`,
+    form: p && `${p.name}: 최근 폼 ${(st.form ?? 6.6).toFixed(1)}`,
+    window: '이적 시장이 열려 있음',
+    fatigue: q.data?.cond != null && `선발 평균 컨디션 ${q.data.cond}%`,
+    plan: '다음 경기 준비',
+    result: `${c.gf}-${c.ga} ${c.res > 0 ? '승리' : c.res < 0 ? '패배' : '무승부'}`,
+    red: p && `${p.name}: 퇴장`,
+    poor: p && s && `${p.name}: 평점 ${s.r.toFixed(1)}`,
+    star: p && s && `${p.name}: 평점 ${s.r.toFixed(1)}${s.g ? ` · ${s.g}골` : ''}`,
+    hurt: p && q.data?.games != null && `${p.name}: ${q.data.kind || '부상'} · ${q.data.games}경기 결장 예상`,
+    penalty: '페널티로 실점',
+    youth: p && q.data?.r != null && `${p.age}살 · 평점 ${q.data.r.toFixed(1)}`,
+    rested: p && `${p.name}: 팀 최고 선수 3명 중 한 명인데 오늘 안 뜀`,
+    transfer: p && `${p.name}: 이적 요청 중 · 감독 신뢰 ${Math.round(st.trust ?? 52)}`,
+    fans: `팬 민심 ${Math.round(save.fans ?? 60)}/100`,
+    board: `이사회 신뢰 ${Math.round(save.board?.confidence ?? 60)}/100`,
+    streak: `리그 ${save.streak?.n || 0}${save.streak?.kind === 'w' ? '연승' : '연패'}`,
+    title: pos && `현재 ${pos}위`,
+    drop: pos && `현재 ${pos}위 (강등권)`,
+  }[q.id]
+  const link = {
+    unhappy: ['/squad', '스쿼드에서 보기'], injury: ['/squad', '스쿼드에서 보기'], form: ['/squad', '스쿼드에서 보기'], hurt: ['/squad', '부상 기간 보기'],
+    rested: ['/tactics', '선발 바꾸기'], fatigue: ['/tactics', '선발 바꾸기'], window: ['/transfer', '이적 시장 가기'], transfer: ['/squad', '선수 보기'],
+    fans: ['/club', '민심 보기'], board: ['/club', '이사회 목표 보기'], title: ['/league', '순위 보기'], drop: ['/league', '순위 보기'], streak: ['/league', '순위 보기'],
+  }[q.id]
+  return { ...q, why: why || '', link: link || null, options: q.options.map((o) => ({ ...o, impact: impactOf(o.fx) })) }
 }
 
 // ───────────────────────── 직접 답변 ─────────────────────────
@@ -442,11 +562,11 @@ export function makePost(seed, round, who, text, mood = 0, heat = 1, extra = {})
 
 // 반응 문구: 기자 헤드라인 · 팬 반응(좋음/나쁨) · 해설가 · 상대 팬
 const RX = {
-  respect: { head: ['{mgr} "{oppEun} 좋은 팀, 준비한 걸 보여주겠다"'], good: ['품격 있는 인터뷰 👏', '말보다 경기력으로. 이런 태도 좋다'], bad: ['또 무난한 인터뷰… 재미없다', '좀 더 자신감을 보여줘요'], heat: 0.7 },
-  confident: { head: ['{mgr} "우리는 이기러 간다" 자신감', '{mgr}, 자신감 넘치는 출사표'], good: ['이게 우리 감독이지 🔥', '말한 대로만 하자!! #{tag}', '자신감 미쳤다 ㅋㅋ 믿는다'], bad: ['큰소리는 이기고 치세요', '이러다 지면 어쩌려고…'], heat: 1.2 },
+  respect: { head: ['{mgr}, 차분한 기자회견'], good: ['품격 있는 인터뷰 👏', '말보다 경기력으로. 이런 태도 좋다'], bad: ['또 무난한 인터뷰… 재미없다', '좀 더 자신감을 보여줘요'], heat: 0.7 },
+  confident: { head: ['{mgr}, 자신감 넘치는 발언', '{mgr}, 거침없는 기자회견'], good: ['이게 우리 감독이지 🔥', '말한 대로만 하자!! #{tag}', '자신감 미쳤다 ㅋㅋ 믿는다'], bad: ['큰소리는 이기고 치세요', '이러다 지면 어쩌려고…'], heat: 1.2 },
   taunt: { head: ['[단독] {mgr}, {opp} 도발 "왜 높게 평가받는지 모르겠다"', '{mgr} 발언에 {opp} 팬들 격분'], good: ['ㅋㅋㅋㅋ 감독님 사이다', '이 맛에 축구 본다 🍿 #{tag}'], bad: ['굳이 저런 말을…', '이러고 지면 평생 조롱각'], rival: ['너네 감독 입 조심해라 경기장에서 보자', '스크린샷 저장했다 ㅋ 경기 끝나고 보자', '말은 누구나 하지 ㅋㅋ'], heat: 2 },
-  credit_players: { head: ['{mgr} "모든 공은 선수들에게"'], good: ['선수 감싸는 감독 최고 💙', '분위기 좋다 이 팀'], bad: ['겸손도 좋지만 전술 얘기도 좀'], player: ['감독님과 팀 동료들 모두 고맙습니다 🙏 #{tag}', '다 같이 만든 승리 💪'], heat: 0.9 },
-  one_game: { head: ['{mgr} "한 경기씩, 아직 멀었다"'], good: ['냉정해서 좋다', '들뜨지 않는 게 맞지'], bad: ['매번 같은 말…', '복붙 인터뷰 ㅋㅋ'], heat: 0.6 },
+  credit_players: { head: ['{mgr}, 선수들에게 힘 실어줘'], good: ['선수 감싸는 감독 최고 💙', '분위기 좋다 이 팀'], bad: ['겸손도 좋지만 전술 얘기도 좀'], player: ['감독님과 팀 동료들 모두 고맙습니다 🙏 #{tag}', '다 같이 만든 승리 💪'], heat: 0.9 },
+  one_game: { head: ['{mgr}, 담담한 기자회견'], good: ['냉정해서 좋다', '들뜨지 않는 게 맞지'], bad: ['매번 같은 말…', '복붙 인터뷰 ㅋㅋ'], heat: 0.6 },
   self_blame: { head: ['{mgr} "패배는 내 책임"'], good: ['책임지는 모습 좋다', '선수 탓 안 하는 건 인정'], bad: ['책임진다면서 계속 지잖아요', '말로만 책임… 행동으로 보여줘'], heat: 1 },
   blame_players: { head: ['[속보] {mgr}, 선수단 공개 질책 "정신력 받아들일 수 없다"', '라커룸 균열? {mgr} 작심 발언'], good: ['맞는 말 했다. 오늘은 정신 나간 경기', '누군가는 말해야 했음'], bad: ['선수 탓하는 감독은 오래 못 간다', '라커룸 잃는 소리 들린다…'], pundit: ['공개 질책은 양날의 검입니다. 다음 경기 반응을 봐야죠.'], heat: 1.6 },
   blame_ref: { head: ['{mgr}, 판정 작심 비판… 징계 가능성', '"납득하기 어렵다" {mgr} 판정 불만'], good: ['감독님 말 맞음 오늘 심판 진짜…', '할 말은 했다 👍'], bad: ['또 심판 탓', '변명은 그만'], pundit: ['판정 비판은 리그 징계로 이어질 수 있습니다.'], heat: 1.4 },
@@ -459,6 +579,7 @@ const RX = {
   open_sale: { head: ['{mgr}, {player} 이적 가능성 열어 둬'], good: ['돈 잘 받고 보내자'], bad: ['핵심 선수를 판다고?? 😡', '보드진 또 장사하네 #{tag}OUT'], heat: 1.5 },
   apology_fans: { head: ['{mgr}, 팬들에게 공개 사과'], good: ['사과는 받아들인다. 이제 결과로', '진심은 느껴짐'], bad: ['사과 말고 승리를 원한다'], heat: 1.1 },
   defy_fans: { head: ['{mgr} "SNS 여론에 흔들리지 않는다"… 팬심 역풍'], good: ['소신 있네'], bad: ['우리가 그냥 SNS 여론이냐? #{tag}OUT', '팬을 무시하는 감독은 필요 없다', '시즌권 환불 각'], heat: 1.8 },
+  sign: { head: ['{mgr}, 영입 예고 "보강 필요한 자리 있다"'], good: ['드디어 영입!! 👀', '누구 데려올지 기대된다'], bad: ['말만 하지 말고 데려와요', '예산은 있긴 한가…'], heat: 1.3 },
   title_talk: { head: ['{mgr}, 우승 도전 공식 선언'], good: ['가자 우승!!! 🏆', '이 시즌 뭔가 된다 #{tag}'], bad: ['설레발은 필패…'], heat: 1.6 },
 }
 
