@@ -602,11 +602,14 @@ export function stepLive(L, dt = LIVE.dt) {
         for (const o of L.players) if (o.side !== owner.side) { const dx = (o.x - owner.x) * dir; if (dx > 0 && dx < 8 && Math.abs(o.y - owner.y) < 5) ay += (owner.y - o.y > 0 ? 1 : -1) * (8 - dx) }
         const gy = uOf(owner.side, owner.x) > 70 ? (g.y - owner.y) * 0.6 : 0
         owner.drib = { x: clamp(owner.x + dir * 9, 2, W - 2), y: clamp(owner.y + clamp(ay, -6, 6) + gy, 2, H - 2) }
+        // 바깥으로 돌아 뛰는 동료가 있으면 속도를 늦추고 안쪽으로 몰아 바깥 길을 열어 준다 (그래야 동료가 앞질러 나간다)
+        const lapper = L.players.find((m) => m.side === owner.side && m.lap && m.lap.for === owner.id && L.t < m.lap.until && dist(m, owner) < 16)
+        if (lapper) { owner.drib = { x: clamp(owner.x + dir * 3, 2, W - 2), y: clamp(owner.y + Math.sign(owner.y - lapper.y || H / 2 - owner.y) * 4, 2, H - 2) }; owner.hold = L.t + 0.3 }
       } else if (c.kind === 'takeon') act(L, owner, c)
       else { owner.drib = null; act(L, owner, c) }
     }
     if (b.owner === owner.id) {
-      if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = pressure > 3 || (owner.burst ?? 0) > L.t }
+      if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = (pressure > 3 || (owner.burst ?? 0) > L.t) && !((owner.hold ?? 0) > L.t) }
       else { owner.tx = owner.x + dir * 1.5; owner.ty = owner.y }
       // 압박: 가까운 수비가 붙고, 붙으면 태클을 시도한다
       const gside = (o) => dist(o, owner) + ((o.x - owner.x) * dir < -1.5 ? 6 : 0)
@@ -614,11 +617,17 @@ export function stepLive(L, dt = LIVE.dt) {
       const T2 = TT(L, 1 - owner.side)
       const press = T2.press ?? 50
       const uo = uOf(owner.side, owner.x)
+      // 측면으로 공이 오면 그쪽 풀백이 나가서 막는다 (가까이 있던 동료는 커버로 돈다). 풀백이 이미 제쳐졌으면 가까운 선수가 맡는다
+      if (uo > 48 && Math.abs(owner.y - H / 2) > 14) {
+        const sgn = Math.sign(owner.y - H / 2)
+        const k = dfn.findIndex((o) => (o.slot === 'LB' || o.slot === 'RB' || o.slot === 'LWB' || o.slot === 'RWB') && Math.sign((A[o.id]?.y ?? o.y) - H / 2) === sgn && (o.x - owner.x) * dir > -2 && dist(o, owner) < 28)
+        if (k > 0) { const fb = dfn[k]; dfn.splice(k, 1); dfn.unshift(fb); L.wideFb = fb.id } else L.wideFb = k === 0 ? dfn[0].id : null
+      } else L.wideFb = null
       // 블록 높이와 압박 강도는 별개다: 블록 높이 = 어디서부터 압박을 시작하나 (하이 블록은 상대 박스 앞부터, 로우 블록은 자기 진영에 들어와야)
       const engageU = clamp(68 - (T2.line ?? 50) * 0.6, 14, 60)
       const trig = !!L.trig && L.trig.side === 1 - owner.side && L.t < L.trig.until // 압박 신호(백패스·불안한 첫 터치) 또는 역압박
-      const engaged = uo >= engageU || trig
-      const n = !engaged ? 1 : (trig ? 1 : 0) + (uo > 62 || press >= 65 ? 2 : 1)
+      const engaged = uo >= engageU || trig || (!!L.wideFb && uo > 55)
+      const n = !engaged ? 1 : Math.max(L.wideFb && uo > 55 ? 2 : 1, (trig ? 1 : 0) + (uo > 62 || press >= 65 ? 2 : 1))
       const inside = Math.sign(H / 2 - owner.y) || 1
       dfn.slice(0, n).forEach((o, i) => {
         if (!engaged) { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * 1.6 } // 지켜본다: 중앙 패스 길을 등 뒤로 가리며 선다 (커버 섀도)
@@ -715,7 +724,7 @@ export function stepLive(L, dt = LIVE.dt) {
             const out = Math.sign(ow.y - H / 2)
             const hug = Math.abs(ow.y - H / 2) > 28
             p.tx = clamp(ow.x + dir * 10, 2, W - 2); p.ty = clamp(ow.y + out * (hug ? -7 : 6), 2, H - 2); p.sprint = true
-            p.lap = { for: ow.id, until: L.t + (TT(L, side).fullbacks === 'attack' ? 4 : 2) }
+            p.lap = { for: ow.id, until: L.t + (TT(L, side).fullbacks === 'attack' ? 4 : 3) }
           } else if (k >= 0) {
             // 삼각형: 한 명은 앞쪽 대각선, 한 명은 뒤쪽 대각선 9~11m. 패스 길에 상대가 있으면 옆으로 비켜 선다
             const open = Math.sign(H / 2 - ow.y) || 1
@@ -736,10 +745,17 @@ export function stepLive(L, dt = LIVE.dt) {
         // 수비: 자기 구역에 들어온 공격수를 골문 쪽에서 막아선다
         let m = null
         const wideD = p.slot === 'LB' || p.slot === 'RB' || p.slot === 'LWB' || p.slot === 'RWB'
-        let md = p.pos === 'DF' ? (wideD && Math.sign(b.y - H / 2) === Math.sign(p.ty - H / 2) ? 13 : 9) : 6
+        const ballSide = wideD && Math.sign(b.y - H / 2) === Math.sign(p.ty - H / 2)
+        let md = p.pos === 'DF' ? (ballSide ? 20 : 9) : 6
         for (const a of L.players) if (a.side === side && !a.gk && a.id !== b.owner && !marked.has(a.id)) { const d = dist(a, { x: p.tx, y: p.ty }); if (d < md) { md = d; m = a } }
         if (m) marked.add(m.id) // 한 공격수는 한 명만 맡는다 (여럿이 한 명에게 몰리지 않게)
-        if (m) { const k = (p.pos === 'DF' ? 0.55 : 0.35) * (0.7 + (p.posn ?? 70) / 230); p.tx = lerp(p.tx, m.x + dir * 1.8, k); p.ty = lerp(p.ty, m.y, k) }
+        if (m) {
+          // 공이 온 쪽 풀백은 자기 쪽 측면 공격수에게 미리 붙어 선다 (공을 받은 뒤에야 멀리서 뛰어나오지 않게). 골문 쪽으로 3m, 안쪽으로 반 발 — 뒷공간과 안쪽 길을 먼저 지운다
+          const tight = ballSide && Math.abs(m.y - H / 2) > 12
+          const k = (tight ? 0.8 : p.pos === 'DF' ? 0.55 : 0.35) * (0.7 + (p.posn ?? 70) / 230)
+          p.tx = lerp(p.tx, m.x + dir * (tight ? 3 : 1.8), k); p.ty = lerp(p.ty, tight ? m.y + Math.sign(H / 2 - m.y) * 1.2 : m.y, k)
+          if (tight && dist(p, { x: p.tx, y: p.ty }) > 7) p.sprint = true
+        }
       }
     }
     {

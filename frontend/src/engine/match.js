@@ -410,6 +410,39 @@ function aiAdapt(match, ctx, idx, ai, withEvents) {
   if (withEvents) match.events.push({ minute: match.minute, type: 'info', team: idx, text: `🧠 ${sd.name} 벤치: 상대 전술에 맞춰 ${best.text}.` })
 }
 
+/**
+ * 경기를 보고 고친다 (실시간 엔진): 지난번 점검 이후 실제로 벌어진 일 — 패스 성공률·점유·슛 — 을 보고 지시를 하나 바꾼다.
+ * 이론상 상성(edges)이 아니라 경기장에서 일어난 일로 판단한다. 같은 처방은 경기당 한 번
+ */
+function aiLive(match, idx, ai, say) {
+  const L = match.live
+  if (!L?.stats) return
+  const me = L.stats[idx]
+  const op = L.stats[1 - idx]
+  const prev = ai.snap || { me: {}, op: {} }
+  const d = (now, old, k) => (now[k] || 0) - (old[k] || 0)
+  const pass = d(me, prev.me, 'passes'), ok = d(me, prev.me, 'passOk'), shots = d(me, prev.me, 'shots'), oshots = d(op, prev.op, 'shots')
+  const poss = d(me, prev.me, 'possT'), oposs = d(op, prev.op, 'possT')
+  ai.snap = { me: { ...me }, op: { ...op } }
+  const lead = match.score[idx] - match.score[1 - idx]
+  const fl = ai.flags
+  const set = (patch) => { ai.base = { ...ai.base, ...patch } }
+  if (match.minute >= 78 && !fl.late && lead !== 0) {
+    fl.late = 1
+    if (lead > 0) { set({ afterWin: 'keep', fullbacks: 'stay' }); say('리드를 지킵니다 — 풀백을 붙잡아 두고 뺏은 공은 서두르지 않습니다.') }
+    else { set({ afterWin: 'go', fullbacks: 'attack', dribbling: 'more' }); say('시간이 없습니다 — 풀백까지 올리고 과감하게 1대1을 겁니다.') }
+  }
+  if (pass < 25) return
+  const share = poss / Math.max(1, poss + oposs)
+  const acc = ok / Math.max(1, pass)
+  const ot = tacOf(match.sides[1 - idx].tactics)
+  const b = tacOf(ai.base)
+  if (!fl.long && acc < 0.6 && ot.press >= 60) { fl.long = 1; set({ goalKick: 'long', passing: clamp(b.passing + 25, 0, 100) }); say('상대 압박에 걸려 공을 못 돌립니다 — 골킥과 패스를 길게 가져갑니다.') }
+  else if (!fl.open && share > 0.55 && shots <= 3 && ot.line <= 45) { fl.open = 1; set({ focus: 'wings', fullbacks: 'attack', longShots: 'more' }); say('공은 갖는데 내려선 수비를 뚫지 못합니다 — 풀백을 올리고 측면으로 벌립니다.') }
+  else if (!fl.drop && oshots >= shots + 4 && b.line >= 55) { fl.drop = 1; set({ line: clamp(b.line - 18, 10, 90), afterLoss: 'drop' }); say('수비 뒤를 계속 내줍니다 — 수비 위치를 내리고, 뺏기면 물러나 자리부터 잡습니다.') }
+  else if (!fl.press && share < 0.43 && b.press < 60 && lead <= 0 && match.minute <= 70) { fl.press = 1; set({ pressing: clamp(b.press + 20, 10, 95), afterLoss: 'press' }); say('상대가 공을 너무 편하게 돌립니다 — 더 달려들어 뺏습니다.') }
+}
+
 function aiManage(match, ctx, idx, withEvents) {
   const sd = match.sides[idx]
   const team = ctx.teams[idx]
@@ -451,10 +484,13 @@ function aiManage(match, ctx, idx, withEvents) {
     else if (ROLE_POS[role] === 'MF') { sd.slots = sd.slots.map((r, j) => (j === out.i ? role : r)); say(`퇴장에 대응해 ${out.p.name}을(를) 중원으로 내립니다.`) }
   }
 
+  // 전반 30분: 실시간 엔진 경기에서만 한 번 경기 내용을 보고 고친다 (다른 팀끼리의 빠른 계산은 건드리지 않는다)
+  if (!match.plus && match.minute === 30 && match.live) { const b0 = ai.base; aiLive(match, idx, ai, say); if (ai.base !== b0) sd.tactics = { ...sd.tactics, ...ai.base, formation: sd.tactics.formation } }
   if (match.plus || !AI_MINUTES.includes(match.minute)) return
   const m = match.minute
   // 2) 상대 전술 대응: 하프타임과 70분에 한 번씩 다시 본다
   if (m === 46 || m === 70) aiAdapt(match, ctx, idx, ai, withEvents)
+  aiLive(match, idx, ai, say)
   // 3) 점수·시간에 따른 운영: 기본 전술(base)에서 단계만큼 옮긴다
   const s = aiStance(match, ctx, idx, style)
   const b = tacOf(ai.base)
