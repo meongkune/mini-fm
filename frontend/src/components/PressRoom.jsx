@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Crest } from './Badges.jsx'
 import SocialPost from './SocialPost.jsx'
-import { OUTLETS, fxChips, mediaLabel } from '../game/press.js'
+import { OUTLETS, classifyAnswer, fxChips, mediaLabel } from '../game/press.js'
 
 const TONE = { calm: ['차분', '#60a5fa'], soft: ['온화', '#22c55e'], bold: ['강경', '#f59e0b'], harsh: ['도발·비판', '#ef4444'] }
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -42,6 +42,8 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
   const [answers, setAnswers] = useState([]) // { q, opt, fx, posts }
   const [feed, setFeed] = useState([])
   const [flash, setFlash] = useState(0)
+  const [mine, setMine] = useState('') // 직접 답변 입력
+  const [writing, setWriting] = useState(false)
   const q = questions[idx]
   const cur = answers[idx]
   const done = idx >= questions.length
@@ -56,6 +58,13 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
     if (reduced()) { setFeed((f) => [...posts.map((p) => ({ ...p, fresh: true })), ...f]); return }
     posts.forEach((p, i) => setTimeout(() => setFeed((f) => [{ ...p, fresh: true }, ...f.map((x) => ({ ...x, fresh: false }))]), 350 + i * 520))
   }
+  const answerMine = () => {
+    const text = mine.trim()
+    if (!text || cur) return
+    const r = classifyAnswer(q, text)
+    answer({ ...r.opt, why: r.why })
+    setMine(''); setWriting(false)
+  }
   const answer = (opt) => {
     if (cur) return
     const r = onAnswer(q, opt)
@@ -69,7 +78,7 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
   }
   // Esc로 닫기
   useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape') finish(false) }
+    const h = (e) => { if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') finish(false) }
     addEventListener('keydown', h)
     return () => removeEventListener('keydown', h)
   })
@@ -119,12 +128,30 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
                       <span className="po-line">"{o.line}"</span>
                     </button>
                   ))}
+                  {!writing ? (
+                    <button className="press-opt press-own" style={{ '--t': '#e5e7eb', '--i': q.options.length }} onClick={() => setWriting(true)}>
+                      <span className="po-tone">직접</span>
+                      <b>✍️ 내 말로 답하기</b>
+                      <span className="po-line">쓴 문장의 내용·말투를 보고 기자들이 해석합니다</span>
+                    </button>
+                  ) : (
+                    <div className="press-write">
+                      <textarea autoFocus maxLength={200} rows={3} value={mine} placeholder="예: 오늘 판정은 납득하기 어렵습니다. 그래도 선수들은 끝까지 싸웠어요." onChange={(e) => setMine(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); answerMine() } if (e.key === 'Escape') { e.stopPropagation(); setWriting(false) } }} />
+                      <div className="pw-row">
+                        <span className="muted small">{mine.length}/200 · Enter로 답변</span>
+                        <button className="btn ghost small" onClick={() => setWriting(false)}>취소</button>
+                        <button className="btn small" disabled={!mine.trim()} onClick={answerMine}>답변</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {cur && (
                 <div className="press-a">
                   <div className="pa-bubble">
                     <span className="pa-who"><Crest team={ctx.team} size={16} /> {ctx.team.short || ctx.team.name} 감독</span>
+                    {cur.opt.custom && <span className="pa-read">기자들의 해석: <b>{cur.opt.as}</b>{cur.opt.rude ? ' + 막말 논란' : ''} <small>({cur.opt.why})</small></span>}
                     "{cur.opt.line}"
                   </div>
                   <div className="pa-fx">

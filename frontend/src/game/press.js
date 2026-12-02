@@ -2,7 +2,7 @@
 //   경기 전 회견: 상대에 대한 발언 → 그 경기 기세(talk 보정)와 '공약' (경기 결과로 판정)
 //   경기 후 회견: 결과·선수·팀 상황 질문 → 즉시 효과
 //   답할 때마다 SNS(팬·기자·선수·상대 팬·해설가) 반응이 쌓인다 → save.social
-import { personality } from './speech.js'
+import { analyzeSpeech, personality } from './speech.js'
 import { news } from './season.js'
 import { playerOvrOf } from '../engine/engine.js'
 
@@ -287,6 +287,57 @@ export function postQuestions(c) {
   return qs.map((q, i) => ({ ...q, reporter: reporterOf(`${key}-post`, i) }))
 }
 
+// ───────────────────────── 직접 답변 ─────────────────────────
+// 감독이 직접 친 문장을 읽어 그 질문의 답변 중 가장 가까운 것으로 해석한다 (효과는 그 답변 것, 인용은 내 문장)
+const PRESS_LEX = {
+  ref: ['심판', '판정', 'var', '오심', '휘슬', '주심'],
+  self: ['내 책임', '제 책임', '내 잘못', '제 잘못', '책임은 나', '책임은 저', '책임지'],
+  title: ['우승', '트로피', '정상'],
+  keep: ['안 판다', '안 팔', '팔지 않', '팔 생각 없', '남을 것', '남는다', '못 보내'],
+  sell: ['제안이 오면', '팔 수도', '보낼 수', '협상', '이적료'],
+  hush: ['노코멘트', '말하지 않', '말씀드릴 수 없', '따로 얘기', '따로 이야기', '내부에서', '안에서 해결'],
+  luck: ['운이', '불운', '운 탓', '운도'],
+  fair: ['공정', '비길 만', '무승부가 맞'],
+  team: ['팀 전체', '모두가', '다 같이', '팀으로'],
+  attack: ['공격', '골을 많이', '많이 넣'],
+  solid: ['실점', '수비', '안정', '실리'],
+  depth: ['선수층', '대체', '다른 선수'],
+  apology: ['죄송', '사과', '미안'],
+}
+// 단어 묶음 → 그 단어가 가리키는 답변 키
+const LEX_TO_KEY = { ref: ['blame_ref'], self: ['blame_self'], title: ['title'], keep: ['not_for_sale'], sell: ['open'], hush: ['none', 'private'], luck: ['unlucky'], fair: ['fair'], team: ['team_win', 'credit'], attack: ['attack'], solid: ['solid'], depth: ['depth'], apology: ['apology', 'blame_self'] }
+const RUDE = ['시발', '씨발', '병신', '존나', '닥쳐', '꺼져', '쓰레기', '개새']
+
+/** 직접 답변 → { opt(그 질문의 답변 하나 + 내 문장), why, rude } */
+export function classifyAnswer(q, text) {
+  const t = String(text || '').trim()
+  const low = t.toLowerCase()
+  const has = (k) => q.options.find((o) => o.key === k)
+  let opt = null
+  let why = ''
+  // 1) 주제 단어가 있으면 그 답변
+  for (const [lex, words] of Object.entries(PRESS_LEX)) {
+    if (!words.some((w) => low.includes(w))) continue
+    const k = LEX_TO_KEY[lex].find(has)
+    if (k) { opt = has(k); why = '말한 내용'; break }
+  }
+  // 2) 아니면 말투로: 비난·조롱·위협 → 도발·비판 / 칭찬·사과 → 온화 / 약속·자신감 → 강경 / 설득 → 차분
+  const a = analyzeSpeech(t)
+  const sc = a.score
+  const tone = { harsh: (sc.hostile || 0) + (sc.mock || 0) + (sc.threat || 0) + (sc.leave || 0), soft: (sc.praise || 0) + (sc.sorry || 0), bold: (sc.promise || 0) + (/이긴다|이길|자신|반드시|무조건/.test(t) ? 2 : 0), calm: (sc.reason || 0) }
+  const rude = RUDE.some((w) => low.includes(w))
+  // 막말은 선수가 아니라 기자를 향한 것 — 선수 질책으로 읽지 않고 덤 벌점만
+  if (!opt && rude) { opt = q.options.find((o) => o.tone === 'calm') || q.options.find((o) => o.tone === 'bold') || q.options[0]; why = '막말' }
+  if (!opt) {
+    const order = Object.entries(tone).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]).map(([k]) => k)
+    for (const k of order) { const o = q.options.find((x) => x.tone === k); if (o) { opt = o; why = '말투'; break } }
+  }
+  if (!opt) { opt = q.options.find((o) => o.tone === 'calm') || q.options[0]; why = '특별한 뉘앙스 없음' }
+  const loud = (t.match(/!/g) || []).length >= 3
+  const extra = { ...(rude ? { media: -8, fans: -3, board: -2 } : {}), ...(loud && !rude ? { media: -1 } : {}) }
+  return { opt: { ...opt, line: t, custom: true, rude, extra, as: opt.label }, why, rude }
+}
+
 // ───────────────────────── 답변 효과 ─────────────────────────
 
 /** 이름만 정해 둔 효과(문자열)를 선수 성격에 맞춰 숫자로 */
@@ -331,7 +382,9 @@ export function resolveFx(fx, q, team) {
  */
 export function applyAnswer(save, q, opt, ctx) {
   const { team, kind, key } = ctx
-  const fx = resolveFx(opt.fx, q, team)
+  const fx = { ...resolveFx(opt.fx, q, team) }
+  // 직접 답변의 덤 효과 (막말·고성)
+  for (const [k, v] of Object.entries(opt.extra || {})) fx[k] = (fx[k] || 0) + v
   const status = { ...(save.status || {}) }
   const touch = (id, patch) => { status[id] = { ...(status[id] || {}), ...patch(status[id] || {}) } }
   if (fx.team) for (const p of team.players) touch(p.id, (s) => ({ morale: clamp((s.morale ?? 60) + fx.team, 0, 100) }))
@@ -424,7 +477,8 @@ export function reactions(save, q, opt, ctx, fx = {}) {
   const fans = save.fans ?? 60
   const posts = []
   const heat = rx.heat * (0.7 + fans / 120)
-  posts.push(makePost(`${seed}-h`, round, { k: 'press', name: q.reporter.outlet, handle: `@${OUTLETS.find((o) => o.name === q.reporter.outlet)?.id || 'press'}_news`, verified: true, color: q.reporter.color }, fill(pick(rx.head, seed), v), 0, heat, { quote: opt.line }))
+  if (opt.rude) posts.push(makePost(`${seed}-rude`, round, { k: 'press', name: '그라운드 뉴스', handle: '@ground_news', verified: true, color: '#a855f7' }, `[논란] ${v.mgr}, 기자회견서 막말… 리그 징계 검토`, -1, heat * 2.2, { quote: opt.line }))
+  posts.push(makePost(`${seed}-h`, round, { k: 'press', name: q.reporter.outlet, handle: `@${OUTLETS.find((o) => o.name === q.reporter.outlet)?.id || 'press'}_news`, verified: true, color: q.reporter.color }, opt.custom ? `${v.mgr} "${opt.line.length > 40 ? `${opt.line.slice(0, 38)}…` : opt.line}"` : fill(pick(rx.head, seed), v), 0, heat, opt.custom && opt.line.length <= 40 ? {} : { quote: opt.line }))
   // 팬 반응 2~3개: 좋은 반응 비율은 답변 성향과 민심에 따라
   const goodShare = clamp(0.35 + (fans - 50) / 120 + (fx.fans || 0) * 0.08 + (fx.team || 0) * 0.04, 0.1, 0.9)
   const n = 2 + (hash(`${seed}-n`) % 2)

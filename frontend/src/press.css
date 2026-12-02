@@ -1,7 +1,7 @@
 /* 기자회견장 · SNS 게시물 · SNS 화면 */
 
 /* ───────── 기자회견장 ───────── */
-.press { position: fixed; inset: 0; z-index: 300; background: #06050b; color: #f5f3ff; overflow-y: auto; animation: pressIn .35s ease-out; }
+.press { position: fixed; inset: 0; z-index: 300; background: #06050b; color: #f5f3ff; overflow-y: auto; overflow-x: hidden; animation: pressIn .35s ease-out; }
 @keyframes pressIn { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
 .press-stage { position: relative; min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; isolation: isolate; }
 @media (min-width: 900px) {
@@ -20,7 +20,7 @@
 .press-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 55% 45% at 50% 30%, rgba(255,255,255,.16), transparent 70%), radial-gradient(ellipse 30% 60% at 15% 0%, rgba(255,240,200,.10), transparent 70%), radial-gradient(ellipse 30% 60% at 85% 0%, rgba(200,220,255,.10), transparent 70%); animation: sway 7s ease-in-out infinite alternate; }
 @keyframes sway { from { opacity: .8; } to { opacity: 1; } }
 /* 카메라 플래시 */
-.press-flashes { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.press-flashes { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
 .press-flashes i { position: absolute; left: var(--x); top: var(--y); width: 180px; height: 180px; margin: -90px; border-radius: 50%; background: radial-gradient(circle, #fff 0%, rgba(255,255,255,.75) 12%, rgba(255,255,255,0) 60%); opacity: 0; animation: flash .5s var(--d) ease-out; }
 .press-flashes i::after { content: ""; position: absolute; inset: 40% -60%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); filter: blur(2px); }
 @keyframes flash { 0% { opacity: 0; transform: scale(.4); } 12% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.2); } }
@@ -133,3 +133,13 @@
 .trend-tag { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 10px; border-radius: 99px; background: rgba(96,165,250,.12); color: #93c5fd; font-weight: 800; font-size: .78rem; }
 .trend-tag small { color: var(--muted); font-size: .62rem; }
 .feed-card { padding: 0; overflow: hidden; }
+
+/* 직접 답변 */
+.press-own { border-style: dashed; border-left-style: solid; background: rgba(255,255,255,.04); }
+.press-write { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(16,14,28,.92); border: 1px solid rgba(255,255,255,.2); animation: rise .25s ease-out; }
+.press-write textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 70px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.35); color: #fff; font: inherit; font-size: .92rem; line-height: 1.5; }
+.press-write textarea:focus { outline: 2px solid var(--c); outline-offset: 1px; }
+.pw-row { display: flex; align-items: center; gap: 8px; }
+.pw-row .muted { margin-right: auto; color: rgba(255,255,255,.5); }
+.pa-read { display: block; margin-top: 6px; font-size: .72rem; font-weight: 700; opacity: .85; }
+.pa-read small { opacity: .7; }
