@@ -21,10 +21,10 @@ const num = (v, key) => (typeof v === 'number' ? v : OLD[key]?.[v] ?? 50)
 //   경기 중 터치라인 지시는 adj(잠깐 더하는 값)에 따로 쌓인다 → 무엇이 바뀌었는지 보여 주고 한 번에 되돌릴 수 있다
 // 엔진이 읽는 값(tacOf 결과)은 예전과 같다. 값이 명시돼 있으면(AI 구단 프리셋·예전 세이브·세부 조정) 그대로, 없으면 철학의 기본값.
 export const PHILS = [
-  ['possession', '점유', '짧은 패스로 공을 지키며 상대를 끌어낸다. 중원을 잡지만 찬스는 천천히 난다', { approach: 'possession', mentality: 55, tempo: 35, passing: 20, line: 62 }],
-  ['balanced', '균형', '상황에 맞춰 짧게도 길게도 푼다', { approach: 'balanced', mentality: 50, tempo: 50, passing: 50, line: 50 }],
-  ['counter', '역습', '내려앉아 버티다가 공을 잡으면 빠르게 뒷공간을 찌른다. 공은 덜 갖는다', { approach: 'counter', mentality: 40, tempo: 75, passing: 65, line: 35 }],
-  ['direct', '직선', '길게 넘겨 최전방 타깃과 2선 침투로 마무리한다. 공중볼 싸움이 중요하다', { approach: 'balanced', mentality: 55, tempo: 70, passing: 90, line: 45 }],
+  ['possession', '점유', '짧은 패스로 공을 지키며 상대를 끌어냅니다. 공을 오래 갖지만 찬스는 천천히 납니다', { approach: 'possession', mentality: 55, tempo: 35, passing: 20, line: 62 }],
+  ['balanced', '균형', '상황에 맞춰 짧게도 길게도 풉니다. 가장 무난합니다', { approach: 'balanced', mentality: 50, tempo: 50, passing: 50, line: 50 }],
+  ['counter', '역습', '내려서 버티다가 공을 잡으면 빠르게 수비 뒤를 노립니다. 공은 덜 갖습니다', { approach: 'counter', mentality: 40, tempo: 75, passing: 65, line: 35 }],
+  ['direct', '직선', '최전방으로 길게 넘겨 떨어지는 공을 노립니다. 키 크고 공중볼 좋은 공격수가 있어야 통합니다', { approach: 'balanced', mentality: 55, tempo: 70, passing: 90, line: 45 }],
 ]
 const PHIL_BASE = Object.fromEntries(PHILS.map(([k, , , v]) => [k, v]))
 const has = (v) => v !== undefined && v !== null
@@ -32,6 +32,63 @@ const has = (v) => v !== undefined && v !== null
 export const philOf = (t = {}) => (PHIL_BASE[t.phil] ? t.phil : t.approach === 'possession' ? 'possession' : t.approach === 'counter' ? 'counter' : typeof t.passing === 'number' && t.passing >= 80 ? 'direct' : 'balanced')
 /** 세부 조정을 지우는 patch (철학·빠른 설정을 고를 때 같이 쓴다) */
 export const TAC_CLEAR = { mentality: null, tempo: null, passing: null, approach: null, line: null, width: null, adj: null }
+
+// ── 쉬운 말로 고르는 지시 ──
+// 감독에게 질문 하나씩 던지고, 답을 서너 개 중에서 고르게 한다. 고르지 않으면 '알아서'(철학·압박을 따른다)로 돌아간다.
+// 각 항목: [값, 이름, 이렇게 뜁니다(좋은 점 — 조심할 점)]
+export const BLOCK_OPTS = [
+  [25, '깊이 내려서', '우리 골문 앞을 촘촘히 막습니다. 뒷공간은 안전하지만 상대가 공을 오래 갖습니다'],
+  [50, '중간에서', '하프라인 근처에서 기다렸다가 넘어오면 막습니다. 가장 무난합니다'],
+  [75, '앞에서부터', '상대 진영에서부터 막습니다. 뺏으면 골문이 가깝지만 우리 수비 뒤가 넓게 빕니다'],
+]
+export const PRESS_OPTS = [
+  [30, '기다리기', '자리를 지키며 상대 실수를 기다립니다. 체력을 아끼지만 상대가 편하게 공을 돌립니다'],
+  [50, '보통', '가까이 오면 한두 명이 붙습니다'],
+  [80, '몰아붙이기', '여럿이 달려들어 뺏습니다. 높은 곳에서 뺏지만 빨리 지치고, 뚫리면 크게 열립니다'],
+]
+export const AFTER_LOSS_OPTS = [
+  ['auto', '알아서', '압박 강도를 따릅니다 (보통 이상이면 주변에 수가 맞을 때 바로 달려듭니다)'],
+  ['press', '바로 되찾기', '뺏긴 자리에서 곧바로 달려듭니다. 다시 뺏으면 좋은 기회지만, 벗겨지면 복귀가 늦습니다'],
+  ['drop', '물러나 정비', '쫓지 않고 자리부터 잡습니다. 안전하지만 상대가 여유 있게 올라옵니다'],
+]
+export const AFTER_WIN_OPTS = [
+  ['auto', '알아서', '공격 방식(철학)을 따릅니다'],
+  ['go', '바로 앞으로', '뺏자마자 앞으로 뛰고 앞으로 찹니다. 역습이 날카롭지만 공을 다시 잃기 쉽습니다'],
+  ['keep', '일단 지키기', '서두르지 않고 공부터 지킵니다. 덜 잃지만 상대 수비가 자리를 잡습니다'],
+]
+export const DRIBBLE_OPTS = [
+  ['less', '패스 먼저', '수비가 앞에 서면 무리하지 않고 동료를 찾습니다'],
+  ['normal', '선수 판단', '기술·속도가 앞설 때만 제치려 합니다'],
+  ['more', '과감하게', '1대1을 자주 겁니다. 제치면 크게 열리지만 자주 뺏깁니다'],
+]
+export const FULLBACK_OPTS = [
+  ['stay', '자리 지키기', '풀백이 올라가지 않습니다. 측면 뒤가 안전하지만 공격 숫자가 줄어듭니다'],
+  ['normal', '상황 봐서', '측면에 공이 가면 가끔 돌아 뜁니다'],
+  ['attack', '적극 가담', '윙어 바깥으로 자주 돌아 뜁니다. 측면에서 수가 남지만 뺏기면 그 뒤가 빕니다'],
+]
+export const LONGSHOT_OPTS = [
+  ['less', '아끼기', '박스 밖에서는 거의 쏘지 않고 더 좋은 자리를 만듭니다'],
+  ['normal', '선수 판단', '슈팅이 좋은 선수는 열리면 때립니다'],
+  ['more', '보이면 쏘기', '멀어도 자주 때립니다. 슛은 늘지만 들어갈 확률이 낮은 슛이 많아집니다'],
+]
+export const GOALKICK_OPTS = [
+  ['auto', '알아서', '상대가 앞에서 압박하면 길게, 아니면 짧게 풉니다'],
+  ['short', '짧게', '수비수에게 주고 풀어 나옵니다. 공을 지키지만 압박에 걸리면 위험합니다'],
+  ['long', '길게', '공중볼 좋은 선수에게 멀리 찹니다. 안전하지만 공을 자주 내줍니다'],
+]
+/** 가장 가까운 선택지 (슬라이더 값 → 버튼) */
+export const nearOpt = (opts, v) => opts.reduce((a, o) => (Math.abs(o[0] - v) < Math.abs(a[0] - v) ? o : a))
+/** 지금 우리 팀이 어떻게 뛰는지 쉬운 말 한 문단 */
+export function tacSummary(t = {}, formation = t.formation) {
+  const x = tacOf(t)
+  const s = shapeOf(t, formation)
+  const atk = { possession: '짧은 패스로 공을 지키며 천천히 풀어 나가고', balanced: '상황에 맞춰 짧게도 길게도 풀고', counter: '내려서 버티다가 공을 잡으면 빠르게 뒷공간을 노리고', direct: '길게 넘겨 최전방에서 싸우게 하고' }[x.phil]
+  const dir = x.focus === 'wings' ? ' 주로 측면으로 공격합니다' : x.focus === 'center' ? ' 주로 중앙으로 공격합니다' : ' 좌우·중앙을 골고루 씁니다'
+  const blk = nearOpt(BLOCK_OPTS, s.line)[1]
+  const prs = x.press >= 65 ? '여럿이 달려들어' : x.press >= 40 ? '가까이 오면 붙어서' : '자리를 지키며 기다렸다가'
+  const loss = x.afterLoss === 'press' || (x.afterLoss === 'auto' && x.press >= 50) ? '뺏기면 바로 되찾으러 달려듭니다' : '뺏기면 물러나 자리부터 잡습니다'
+  return `공을 잡으면 ${atk}${dir}. 수비는 ${blk} 막고, ${prs} 뺏습니다. ${loss}.`
+}
 
 /** 엔진이 읽는 전술 값 (0~100, 50 = 보통). 예전 저장값(문자열: 'attacking', 'high' …)도 그대로 읽는다 */
 export function tacOf(t = {}) {
@@ -50,10 +107,17 @@ export function tacOf(t = {}) {
     approach: t.approach || P.approach, // possession | balanced | counter
     focus: adj.focus || t.focus || 'mixed', // mixed | wings | center
     press: c(press, 'pressing'),
-    // 수비 라인: 명시된 값이 없으면 철학 기본 + 압박 강도 (전방 압박을 하면 블록 전체가 올라간다). 드래그 배치의 높이는 edges에서 더해진다
-    line: c(has(t.line) ? num(t.line, 'line') : clamp(P.line + (press - 50) * 0.5, 5, 95), 'line'),
+    // 수비 라인: 감독이 고른 수비 위치(block)가 있으면 그 높이. 없으면 철학 기본 + 압박 강도 (전방 압박을 하면 블록 전체가 올라간다). 드래그 배치의 높이는 edges에서 더해진다
+    line: c(has(t.block) ? t.block : has(t.line) ? num(t.line, 'line') : clamp(P.line + (press - 50) * 0.5, 5, 95), 'line'),
     trap: !!t.trap, // 오프사이드 트랩
     tackling: t.tackling || 'normal', // soft | normal | hard
+    // 쉬운 말 지시 (실시간 엔진이 읽는다). 고르지 않으면 알아서·선수 판단
+    afterLoss: t.afterLoss || 'auto', // auto | press | drop — 공을 뺏긴 직후
+    afterWin: t.afterWin || 'auto', // auto | go | keep — 공을 뺏은 직후
+    dribbling: t.dribbling || 'normal', // less | normal | more — 1대1 돌파
+    fullbacks: t.fullbacks || 'normal', // stay | normal | attack — 풀백 공격 가담
+    longShots: t.longShots || 'normal', // less | normal | more — 중거리 슛
+    goalKick: t.goalKick || 'auto', // auto | short | long
   }
 }
 
@@ -82,16 +146,21 @@ export function tacWarnings(t = {}, formation = t.formation) {
   const x = tacOf(t)
   const s = shapeOf(t, formation)
   const out = []
-  if (x.approach === 'counter' && s.line >= 65) out.push('역습인데 수비 라인이 높습니다 — 내려앉아야 뒷공간이 생기고, 지금은 우리 뒷공간만 내줍니다')
+  if (x.approach === 'counter' && s.line >= 65) out.push('역습인데 앞에서부터 막습니다 — 내려서야 상대 뒤에 공간이 생기고, 지금은 우리 뒤만 내줍니다')
   if (x.approach === 'counter' && x.tempo <= 35) out.push('역습인데 템포가 느립니다 — 공을 잡은 뒤 빨리 나가지 못하면 역습이 되지 않습니다')
   if (x.approach === 'counter' && x.mentality >= 75) out.push('역습인데 공격 가담이 너무 많습니다 — 다 올라가면 버틸 사람이 없습니다')
   if (x.approach === 'possession' && x.passing >= 70) out.push('점유인데 패스가 깁니다 — 롱볼은 공을 자주 잃어 점유가 되지 않습니다')
   if (x.approach === 'possession' && x.tempo >= 75) out.push('점유인데 템포가 아주 빠릅니다 — 서두르면 패스 실수가 늘어납니다')
-  if (x.press >= 75 && s.line <= 35) out.push('전방 압박인데 수비 라인이 낮습니다 — 앞과 뒤 사이가 벌어져 중원이 뚫립니다')
-  if (x.press <= 35 && s.line >= 70) out.push('라인은 높은데 압박이 약합니다 — 상대가 편하게 뒷공간으로 공을 넣습니다')
-  if (x.trap && s.line <= 40) out.push('오프사이드 트랩은 라인이 높아야 통합니다 — 지금 높이에서는 효과가 거의 없습니다')
+  if (x.press >= 75 && s.line <= 35) out.push('몰아붙이는데 수비는 깊이 내려서 있습니다 — 앞과 뒤 사이가 벌어져 가운데가 뚫립니다')
+  if (x.press <= 35 && s.line >= 70) out.push('앞에서부터 막는데 달려들지 않습니다 — 상대가 편하게 우리 수비 뒤로 공을 넣습니다')
+  if (x.trap && s.line <= 40) out.push('오프사이드 트랩은 높은 곳에서 막을 때 통합니다 — 지금 높이에서는 효과가 거의 없습니다')
   if (x.focus === 'wings' && s.width <= 35) out.push('측면 공격인데 배치가 좁습니다 — 윙어·풀백을 바깥으로 벌려 세우세요')
   if (x.focus === 'center' && s.width >= 75) out.push('중앙 공격인데 배치가 아주 넓습니다 — 중앙에 숫자가 부족합니다')
+  if (x.afterLoss === 'press' && s.line <= 35) out.push('깊이 내려서 막는데 뺏기면 바로 되찾으려 합니다 — 뒤에 있는 선수들이 멀어 혼자 달려들게 됩니다')
+  if (x.afterWin === 'keep' && x.approach === 'counter') out.push('역습인데 뺏은 뒤 공부터 지킵니다 — 상대가 자리를 잡으면 뒷공간이 사라집니다')
+  if (x.afterWin === 'go' && x.approach === 'possession') out.push('점유인데 뺏자마자 앞으로 찹니다 — 공을 자주 잃어 점유가 되지 않습니다')
+  if (x.goalKick === 'short' && x.passing >= 80) out.push('롱볼인데 골킥은 짧게 풉니다 — 앞에서 기다리는 타깃이 쓰이지 않습니다')
+  if (x.fullbacks === 'attack' && x.approach === 'counter' && s.line <= 35) out.push('내려서 지키는데 풀백이 적극적으로 올라갑니다 — 뺏겼을 때 측면 뒤가 빕니다')
   if (x.mentality <= 20 && x.press >= 75) out.push('잠그는 운영인데 압박이 아주 강합니다 — 체력만 쓰고 자리를 비우게 됩니다')
   return out
 }

@@ -1352,7 +1352,13 @@ html.desktop .tabs-line { position: static; margin: 0 0 12px; padding: 0; backgr
 /* 세트피스 지시 */
 .tp-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: 13px; }
 .tp-select select { flex: 1; max-width: 62%; background: var(--card2, #1e1b2e); color: inherit; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 5px 6px; font: inherit; }
-.tp-cols > section:nth-child(4) { grid-column: 1 / -1; }
+.tp-now { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: rgba(124, 92, 255, .1); border: 1px solid rgba(124, 92, 255, .3); display: grid; gap: 4px; }
+.tp-now b { font-size: .74rem; color: var(--accent); }
+.tp-now p { margin: 0; font-size: .88rem; line-height: 1.55; font-weight: 600; }
+.tp-ask { display: grid; gap: 4px; margin-bottom: 12px; font-size: .8rem; }
+.tp-ask .seg { margin: 0; }
+.tp-say { margin: 0; line-height: 1.5; color: var(--text); opacity: .85; }
+.tp-say .linkish { margin-left: 4px; }
 .sp-note { margin: 4px 0 8px; line-height: 1.5; }
 
 /* 터치라인 지시 */
