@@ -92,7 +92,8 @@ export default function Match() {
 
   // 다른 탭에 다녀왔으면 보관해 둔 경기를 다시 꺼낸다 (같은 경기일 때만)
   if (!matchRef.current && LIVE.match && LIVE.match.key === fixtureKey) matchRef.current = LIVE.match
-  const match = matchRef.current
+  // 다음 경기로 넘어가는 순간에는 이전 경기(홈·원정이 다를 수 있음)를 그리지 않는다 — 새 경기는 바로 아래 효과에서 만들어진다
+  const match = matchRef.current && matchRef.current.key === fixtureKey ? matchRef.current : null
   if (import.meta.env.DEV) window.__match = match // 개발 중 디버깅용
   const lastTick = match && shown >= 0 ? match.timeline[shown] : null
   const delay = tickDelay(lastTick, SPEEDS[speed])
