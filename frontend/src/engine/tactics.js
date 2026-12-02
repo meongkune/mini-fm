@@ -196,12 +196,12 @@ export function adjText(t = {}) {
 
 /** 전술 프리셋 (AI 구단용 — 값이 모두 명시돼 있다. 내 구단 화면은 QUICK_SETUPS를 쓴다) */
 export const TAC_PRESETS = [
-  ['gegen', '게겐프레싱', { mentality: 65, tempo: 75, width: 55, passing: 40, approach: 'balanced', focus: 'mixed', pressing: 90, line: 80, trap: true, tackling: 'hard' }],
-  ['tiki', '점유율 축구', { mentality: 55, tempo: 30, width: 60, passing: 15, approach: 'possession', focus: 'center', pressing: 65, line: 70, trap: false, tackling: 'normal' }],
-  ['counter', '역습', { mentality: 40, tempo: 80, width: 50, passing: 75, approach: 'counter', focus: 'mixed', pressing: 35, line: 30, trap: false, tackling: 'normal' }],
-  ['wing', '측면 공격', { mentality: 60, tempo: 60, width: 90, passing: 55, approach: 'balanced', focus: 'wings', pressing: 55, line: 55, trap: false, tackling: 'normal' }],
-  ['route1', '롱볼', { mentality: 55, tempo: 70, width: 60, passing: 95, approach: 'balanced', focus: 'center', pressing: 45, line: 45, trap: false, tackling: 'hard' }],
-  ['bus', '버스 세우기', { mentality: 12, tempo: 30, width: 25, passing: 70, approach: 'counter', focus: 'mixed', pressing: 20, line: 15, trap: false, tackling: 'hard' }],
+  ['gegen', '게겐프레싱', { mentality: 65, tempo: 75, width: 55, passing: 40, approach: 'balanced', focus: 'mixed', pressing: 90, line: 80, trap: true, tackling: 'hard', afterLoss: 'press', afterWin: 'go', fullbacks: 'attack' }],
+  ['tiki', '점유율 축구', { mentality: 55, tempo: 30, width: 60, passing: 15, approach: 'possession', focus: 'center', pressing: 65, line: 70, trap: false, tackling: 'normal', afterWin: 'keep', longShots: 'less', goalKick: 'short', dribbling: 'less' }],
+  ['counter', '역습', { mentality: 40, tempo: 80, width: 50, passing: 75, approach: 'counter', focus: 'mixed', pressing: 35, line: 30, trap: false, tackling: 'normal', afterLoss: 'drop', afterWin: 'go' }],
+  ['wing', '측면 공격', { mentality: 60, tempo: 60, width: 90, passing: 55, approach: 'balanced', focus: 'wings', pressing: 55, line: 55, trap: false, tackling: 'normal', fullbacks: 'attack', dribbling: 'more' }],
+  ['route1', '롱볼', { mentality: 55, tempo: 70, width: 60, passing: 95, approach: 'balanced', focus: 'center', pressing: 45, line: 45, trap: false, tackling: 'hard', goalKick: 'long', longShots: 'more' }],
+  ['bus', '버스 세우기', { mentality: 12, tempo: 30, width: 25, passing: 70, approach: 'counter', focus: 'mixed', pressing: 20, line: 15, trap: false, tackling: 'hard', afterLoss: 'drop', fullbacks: 'stay', goalKick: 'long' }],
 ]
 export const presetOf = (key) => TAC_PRESETS.find((p) => p[0] === key)
 

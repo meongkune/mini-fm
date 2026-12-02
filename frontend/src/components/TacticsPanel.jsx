@@ -62,12 +62,12 @@ export default function TacticsPanel({ value, onChange, compact = false, players
         <p>{tacSummary(value)}</p>
         <span className="muted small">잘 모르겠으면 그대로 두세요 — 기본값만으로도 무난하게 뜁니다. 아래 버튼을 누르면 이 문장이 바로 바뀝니다.</span>
       </div>
-      <div className="tp-presets">
+      {!compact && <div className="tp-presets">
         <span className="muted small">한 번에 고르기 <em>· 유명한 스타일로 전부 맞춥니다</em></span>
         <div className="chips-scroll">
           {QUICK_SETUPS.map(([k, label, p]) => <button key={k} className={`chip ${quick === k ? 'on' : ''}`} onClick={() => onChange({ ...p, block: null, afterLoss: null, afterWin: null, dribbling: null, fullbacks: null, longShots: null, goalKick: null })}>{label}</button>)}
         </div>
-      </div>
+      </div>}
       {warns.length > 0 && (
         <ul className="tp-warn">
           {warns.map((w) => <li key={w}>⚠️ {w}</li>)}
@@ -96,10 +96,10 @@ export default function TacticsPanel({ value, onChange, compact = false, players
           <h4>🛡️ 공이 없을 때</h4>
           <Ask q="어디서부터 막나" value={block} onChange={(v) => onChange({ block: v })} options={BLOCK_OPTS} note={set(value.block) ? <button type="button" className="linkish small" onClick={() => onChange({ block: null })}>↺ 알아서</button> : <span className="muted">(직접 고르지 않아 공격 방식과 압박에 맞춰진 높이입니다)</span>} />
           <Ask q="얼마나 달려드나" value={press} onChange={(v) => onChange({ pressing: v })} options={PRESS_OPTS} />
+          <details className="tp-fine" open={t.trap || t.afterLoss !== 'auto' || t.tackling !== 'normal'}>
+            <summary>더 자세히 정하기 <span className="muted small">{t.trap || t.afterLoss !== 'auto' || t.tackling !== 'normal' ? '직접 고른 것이 있습니다' : '안 건드려도 됩니다'}</span></summary>
           <Ask q="공을 뺏긴 직후" value={t.afterLoss} onChange={(v) => onChange({ afterLoss: v })} options={AFTER_LOSS_OPTS} />
           <Ask q="태클" value={t.tackling} onChange={(v) => onChange({ tackling: v })} options={[['soft', '조심', '발을 덜 뻗습니다. 파울·카드가 줄지만 공을 덜 뺏습니다'], ['normal', '보통', '상황에 맞게 들어갑니다'], ['hard', '거칠게', '과감하게 들어갑니다. 더 뺏지만 파울·카드·프리킥을 내줍니다']]} />
-          <details className="tp-fine" open={t.trap || shape.dragged}>
-            <summary>더 자세히 정하기 <span className="muted small">{t.trap ? '오프사이드 트랩 사용 중' : '안 건드려도 됩니다'}</span></summary>
             <Ask q="오프사이드 트랩" value={t.trap ? 'on' : 'off'} onChange={(v) => onChange({ trap: v === 'on' })} options={[['off', '안 씀', '수비수가 뛰어드는 공격수를 따라갑니다'], ['on', '씀', '수비 라인이 한꺼번에 올라가 공격수를 오프사이드에 빠뜨립니다. 높은 곳에서 막을 때 통하고, 타이밍이 어긋나면 1대1을 내줍니다']]} />
             <Slider label="압박 세기 (세밀하게)" value={t.press} onChange={(v) => onChange({ pressing: v })} left="기다리기" right="몰아붙이기" hint={word(t.press, ['거의 안 함', '약하게', '보통', '강하게', '극단적'])} />
             <Readout label="수비 높이" value={shape.line} words={['아주 깊이', '깊이', '중간', '높이', '아주 높이']} />
