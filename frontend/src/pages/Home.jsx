@@ -145,7 +145,7 @@ export default function Home() {
         <InboxPanel inbox={save.inbox || []} unread={unread} />
       </div>
       <div className="dash-col">
-      {!played && <StartGuide board={save.board} />}
+      {!played && (save.seasonNo || 1) === 1 && <StartGuide board={save.board} />}
       <div className="team-hero" style={{ '--c': myTeam.color, '--ink': ink(myTeam.color) }}>
         <span className="th-crest"><Crest team={myTeam} size={54} /></span>
         <div className="th-text">
@@ -169,7 +169,7 @@ export default function Home() {
 
       <div className="card next-match">
         {seasonOver ? (
-          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} />
+          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} team={myTeam} save={save} onPick={setDetail} />
         ) : (
           <>
             <div className="row between">
@@ -361,8 +361,12 @@ function BoardCard({ board, rank }) {
   )
 }
 
-function SeasonEnd({ review, rank, history, onNext }) {
+function SeasonEnd({ review, rank, history, onNext, team, save, onPick }) {
   if (!review) return null
+  // 다음 시즌 시작을 누르기 전에 할 수 있는 일: 계약이 끝나는 선수(누르면 떠남)·은퇴할 수 있는 선수
+  const no = save.seasonNo || 1
+  const leaving = team.players.filter((p) => (save.contracts?.[p.id]?.until ?? 99) < no + 1)
+  const retiring = team.players.filter((p) => !p.youth && p.age + 1 >= 35).sort((a, b) => b.age - a.age)
   return (
     <div className="season-end">
       <h2>🏁 시즌 종료 · 최종 {rank}위{rank === 1 ? ' 🏆' : ''}</h2>
@@ -371,6 +375,23 @@ function SeasonEnd({ review, rank, history, onNext }) {
         <span>{review.target.label}</span>
         {!review.success && <em>이사회 신뢰 −20 · 다음 시즌 이적 자금과 매출 전망이 줄어듭니다.</em>}
       </div>
+      {(leaving.length > 0 || retiring.length > 0) && (
+        <div className="se-todo">
+          <b>📋 다음 시즌 시작 전에</b>
+          {leaving.length > 0 && (
+            <div className="se-row bad">
+              <span>📄 계약 만료 {leaving.length}명 — <b>지금 재계약하지 않으면 시즌 시작과 함께 떠납니다</b></span>
+              <span className="se-chips">{leaving.map((p) => <button key={p.id} className="chip" onClick={() => onPick(p)}>{p.name} <small>{p.age}세 · 재계약 ›</small></button>)}</span>
+            </div>
+          )}
+          {retiring.length > 0 && (
+            <div className="se-row warn">
+              <span>👴 은퇴할 수 있는 선수 {retiring.length}명 — 다음 시즌 35세 이상 (37세 이상은 반드시 은퇴, 35~36세는 확률)</span>
+              <span className="se-chips">{retiring.map((p) => <button key={p.id} className="chip" onClick={() => onPick(p)}>{p.name} <small>{p.age + 1}세{p.age + 1 >= 37 ? ' · 은퇴 확정' : ''}</small></button>)}</span>
+            </div>
+          )}
+        </div>
+      )}
       <p className="small muted">다음 시즌에는 모든 선수가 한 살 많아지고, 출전 시간과 잠재력에 따라 성장하거나 하락합니다. 35세 이상은 은퇴할 수 있고 유스 선수 2명이 올라옵니다.</p>
       <div className="row">
         <Link className="btn ghost" to="/league">최종 순위</Link>

@@ -576,6 +576,8 @@ export function applyAnswer(save, q, opt, ctx) {
   }
   // 경기 후 회견의 '다음 경기 승리' 공약은 다음 경기 결과로 판정
   if (kind === 'post' && fx.pledge) next.pressNext = { pledge: fx.pledge, made: save.round }
+  // 첫 답을 하는 순간 '이 경기 회견은 함'으로 기록 (답하다 새로고침해서 같은 회견을 다시 열면 효과가 두 번 들어갔다)
+  if (key) next.pressDone = { ...(save.pressDone || {}), [kind]: key }
   const posts = reactions(next, q, opt, ctx, fx)
   next.social = [...posts, ...(save.social || [])].slice(0, 80)
   return { save: next, fx, posts }
@@ -633,7 +635,7 @@ const RX = {
   apology_fans: { head: ['{mgr}, 팬들에게 공개 사과'], good: ['사과는 받아들인다. 이제 결과로', '진심은 느껴짐'], bad: ['사과 말고 승리를 원한다'], heat: 1.1 },
   defy_fans: { head: ['{mgr} "SNS 여론에 흔들리지 않는다"… 팬심 역풍'], good: ['소신 있네'], bad: ['우리가 그냥 SNS 여론이냐? #{tag}OUT', '팬을 무시하는 감독은 필요 없다', '시즌권 환불 각'], heat: 1.8 },
   sign: { head: ['{mgr}, 영입 예고 "보강 필요한 자리 있다"'], good: ['드디어 영입!! 👀', '누구 데려올지 기대된다'], bad: ['말만 하지 말고 데려와요', '예산은 있긴 한가…'], heat: 1.3 },
-  exit_hint: { head: ['[단독] {mgr}, {player} 결별 암시', '{player} 이적설 점화… {mgr} 발언 파장'], good: ['좋은 값 받고 보내면 나쁘지 않지', '대체자만 확실하면 OK'], bad: ['오늘 제일 잘한 선수한테 이런 말을?? 😡', '{player} 팔면 시즌권 환불한다', '보드진 또 장사하네 #{tag}OUT', '선수를 언론 앞에서 내보내다니…'], pundit: ['경기 직후 선수 거취를 공개적으로 언급하는 건 라커룸에 좋은 신호가 아닙니다.'], playerAngry: ['처음 듣는 이야기네요.', '…🤐', '기자회견으로 알게 되다니 씁쓸합니다.'], lean: -0.25, heat: 2 },
+  exit_hint: { head: ['[단독] {mgr}, {player} 결별 암시', '{player} 이적설 점화… {mgr} 발언 파장'], good: ['좋은 값 받고 보내면 나쁘지 않지', '대체자만 확실하면 OK'], bad: ['선수를 언론 앞에서 이렇게 다뤄도 되나?? 😡', '{player} 팔면 시즌권 환불한다', '보드진 또 장사하네 #{tag}OUT', '선수를 언론 앞에서 내보내다니…'], pundit: ['경기 직후 선수 거취를 공개적으로 언급하는 건 라커룸에 좋은 신호가 아닙니다.'], playerAngry: ['처음 듣는 이야기네요.', '…🤐', '기자회견으로 알게 되다니 씁쓸합니다.'], lean: -0.25, heat: 2 },
   exit_true: { head: ['{mgr}, {player} 판매 공식 인정', '{player} 이별 수순… {mgr} 직접 언급'], good: ['솔직해서 좋네', '이미 나온 얘기였지 뭐', '좋은 값만 받자'], bad: ['결국 파는구나…', '대체자부터 데려와라'], pundit: ['이미 판매 목록에 오른 선수라 놀랍지는 않습니다. 이제 관건은 이적료입니다.'], lean: 0.1, heat: 1 },
   vague: { head: ['{mgr}, 알쏭달쏭한 답변'], good: ['무슨 뜻인지는 모르겠지만 ㅋㅋ', '여유는 있어 보임'], lean: -0.2, bad: ['그래서 무슨 말이에요?', '질문이랑 답이 따로 노네'], heat: 0.6 },
   title_talk: { head: ['{mgr}, 우승 도전 공식 선언'], good: ['가자 우승!!! 🏆', '이 시즌 뭔가 된다 #{tag}'], bad: ['설레발은 필패…'], heat: 1.6 },

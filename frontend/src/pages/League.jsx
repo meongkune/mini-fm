@@ -43,11 +43,45 @@ export default function League() {
       {tab === 'table' && save.pointsPenalty?.seasonNo === (save.seasonNo || 1) && save.pointsPenalty.teamId === myTeam?.id && (
         <p className="notice bad">⚖️ FFP 위반이 두 번째라 이번 시즌 승점 <b>{save.pointsPenalty.points}점 감점</b>이 반영돼 있습니다. 다시 위반하지 않으려면 <Link className="link" to="/club">구단 운영</Link>에서 매출 대비 연봉과 3시즌 손익을 확인하세요.</p>
       )}
+      {tab === 'table' && myTeam && <MyRace standings={standings} myTeam={myTeam} save={save} left={Math.max(0, totalRounds - save.round)} zones={leagueZones(data.leagueId, data.zones)} />}
       {tab === 'table' && <StandingsTable standings={standings} teamsById={teamsById} myTeam={myTeam} zones={leagueZones(data.leagueId, data.zones)} />}
       {tab === 'players' && <PlayerRanks pstats={save.pstats || {}} teamsById={teamsById} myTeam={myTeam} roundsPlayed={save.round} />}
       {tab === 'cup' && <CupView />}
       {tab === 'fixtures' && <Fixtures schedule={data.schedule} results={save.results} teamsById={teamsById} myTeam={myTeam} current={save.round} />}
     </section>
+  )
+}
+
+// ── 내 위치 한 줄: 지금 순위 · 이사회 목표까지 승점 차 · 대항전 진출권까지 · 남은 경기 (최대로 더 얻을 승점과 비교) ──
+function MyRace({ standings, myTeam, save, left, zones }) {
+  const i = standings.findIndex((s) => s.id === myTeam.id)
+  if (i < 0) return null
+  const me = standings[i]
+  const rank = i + 1
+  const maxGain = left * 3
+  const gapTo = (pos) => {
+    const t = standings[Math.min(pos, standings.length) - 1]
+    return t ? t.pts - me.pts : 0
+  }
+  const goal = save.board?.pos
+  const rows = []
+  if (goal) {
+    if (rank <= goal) rows.push(['ok', `🏛️ 이사회 목표 ${save.board.label}`, `달성 중 — ${goal + 1}위와 승점 ${me.pts - (standings[goal]?.pts ?? me.pts)}점 차`])
+    else {
+      const g = gapTo(goal)
+      rows.push([g > maxGain ? 'bad' : g > maxGain / 2 ? 'warn' : 'info', `🏛️ 이사회 목표 ${save.board.label}`, `${goal}위까지 승점 ${g}점 부족${left ? ` · 남은 ${left}경기 최대 +${maxGain}점${g > maxGain ? ' — 수학적으로 불가능' : ''}` : ''}`])
+    }
+  }
+  const euro = zones[zones.length - 1]
+  if (euro && rank > euro.to) {
+    const g = gapTo(euro.to)
+    rows.push([g > maxGain ? 'bad' : 'info', '🌍 대항전 진출권', `${euro.to}위(${euro.label})까지 승점 ${g}점`])
+  }
+  return (
+    <div className="my-race">
+      <div className="mr-main"><b>{rank}위</b><small>승점 {me.pts} · 남은 {left}경기</small></div>
+      <div className="mr-rows">{rows.map(([tone, k, v]) => <div key={k} className={`mr-row ${tone}`}><span>{k}</span><b>{v}</b></div>)}</div>
+    </div>
   )
 }
 

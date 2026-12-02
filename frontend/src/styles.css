@@ -1964,3 +1964,24 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .tr-fail span { display: flex; gap: 6px; flex-wrap: wrap; }
 .talk-fail { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); }
 .dev-only { opacity: .6; font-style: normal; }
+
+/* 시즌 마감: 다음 시즌 시작 전에 할 일 */
+.se-todo { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); display: grid; gap: 8px; }
+.se-row { display: grid; gap: 6px; font-size: 13px; padding-left: 8px; border-left: 3px solid var(--muted, #888); }
+.se-row.bad { border-left-color: #ef4444; }
+.se-row.warn { border-left-color: #f59e0b; }
+.se-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.se-chips .chip small { opacity: .75; margin-left: 4px; }
+
+/* 리그: 내 위치 요약 */
+.my-race { display: flex; gap: 12px; align-items: stretch; margin: 8px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); flex-wrap: wrap; }
+.mr-main { display: grid; align-content: center; min-width: 74px; }
+.mr-main b { font-size: 26px; line-height: 1; }
+.mr-main small { opacity: .7; font-size: 11px; }
+.mr-rows { display: grid; gap: 4px; flex: 1; min-width: 200px; }
+.mr-row { display: grid; gap: 1px; font-size: 12px; padding-left: 8px; border-left: 3px solid #64748b; }
+.mr-row b { font-size: 13px; }
+.mr-row.ok { border-left-color: #22c55e; }
+.mr-row.warn { border-left-color: #f59e0b; }
+.mr-row.bad { border-left-color: #ef4444; }
+.mr-row.info { border-left-color: #3b82f6; }

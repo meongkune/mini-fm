@@ -88,6 +88,7 @@ export default function Inbox() {
                 {myTeam.players.some((p) => p.id === m.playerId) && <button className="btn small ghost" onClick={() => setBattle(m)}>지금이라도 면담</button>}
               </div>
             )}
+            {m.resolved === 'expired' && <p className="small muted">⌛ 시즌이 끝나 지나간 요청입니다 — 답하지 않았지만 새 시즌에 사기 감점은 없습니다.</p>}
             {m.said && !t && <p className="small muted">내가 한 말: "{m.said}"</p>}
             {m.resolved && m.resolved !== 'ignored' && m.reply && !t && <p className="notice">{(m.actions || TALK_ACTIONS).find((a) => a[0] === m.resolved)?.[1] ?? '답변'} → {m.reply}</p>}
           </div>
