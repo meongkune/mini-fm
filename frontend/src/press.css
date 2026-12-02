@@ -148,3 +148,5 @@
 .rq-why { margin: 8px 0 0; font-size: .74rem; color: rgba(255,255,255,.62); font-weight: 700; }
 .rq-why .linkish { color: #a5b4fc; font-weight: 800; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .po-impact { margin-top: 3px; font-size: .66rem; font-weight: 800; color: rgba(255,255,255,.5); }
+
+.sh-why { margin: 8px 0 0; line-height: 1.5; }

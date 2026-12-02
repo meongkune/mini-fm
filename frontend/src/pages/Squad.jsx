@@ -81,7 +81,7 @@ export default function Squad() {
           </ul>
         )}
         {blocked.length > 0 && <span className="small bad-text">출전 불가 {blocked.length}명 포함</span>}
-        {!blocked.length && tired.length > 0 && <span className="small">지친 선수 {tired.length}명 (컨디션 70% 미만)</span>}
+        {!blocked.length && tired.length > 0 && <span className="small">지친 선수 {tired.length}명 (컨디션 70% 미만): {tired.slice(0, 4).map((id) => `${byId[id]?.name} ${Math.round(status[id]?.cond ?? 0)}%`).join(", ")}{tired.length > 4 ? " 외" : ""} — <Link className="link" to="/tactics">전술</Link>에서 쉬게 하세요</span>}
         {!blocked.length && !tired.length && !misfits.length && <span className="small">{selected.size === 11 ? '모든 선수가 맞는 자리에 있습니다' : `${11 - selected.size}자리가 비어 있습니다`}</span>}
       </div>
       {msg && <p className="toast" onAnimationEnd={() => setMsg('')}>{msg}</p>}

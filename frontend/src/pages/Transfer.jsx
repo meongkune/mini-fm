@@ -5,7 +5,7 @@ import Avatar from '../components/Avatar.jsx'
 import Stars, { abilityStars, potentialStarsOf, starText } from '../components/Stars.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { inDeficit } from '../game/market.js'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import FreeAgents from './FreeAgents.jsx'
 import { Crest, Flag } from '../components/Badges.jsx'
 import NeedTeam from './NeedTeam.jsx'
@@ -95,6 +95,7 @@ export default function Transfer() {
         <div><span>임금 예산 여유</span><b className={room <= 0 ? 'bad-text' : ''}>{eur(room)}/년</b></div>
         <div><span>판매 목록</span><b>{(save.forSale || []).length}명</b></div>
       </div>
+      <p className="small muted budget-why">이적 자금은 이사회 신뢰·구단 현금에서 정해지고, 선수를 팔면 늘어납니다. 임금 예산 여유는 새 선수 연봉을 감당할 수 있는 정도입니다. 늘리려면 <Link className="link" to="/club">구단 운영</Link>에서 이적·임금 예산 비율을 조정하거나 판매 목록에 선수를 올리세요.</p>
       {banned && <p className="notice bad">⚖️ FFP 위반 징계로 이번 시즌 영입이 금지돼 있습니다. 판매는 가능합니다.</p>}
       {!transferWindow.open && (
         <p className="notice">지금은 이적 시장이 닫혀 있습니다. {transferWindow.next !== null ? `${transferWindow.next + 1}라운드부터 겨울 이적 시장이 열립니다.` : '시즌이 끝나고 다음 시즌 초반에 다시 열립니다.'} 선수 탐색과 판매 목록 등록은 할 수 있습니다.</p>
@@ -163,7 +164,7 @@ export default function Transfer() {
                   <span className="mkc-side">
                     <span className="mkc-stars"><Stars value={abilityStars(p)} /><Stars value={potentialStarsOf(p)} tone="pot" /></span>
                     <b className="mkc-val">{money(v)}</b>
-                    <small className={ok ? 'good-text' : canPay(p, v) ? 'warn-text' : 'muted'}>{ok ? '✔ 영입 가능' : canPay(p, v) ? `연봉 예산 초과 · ${eur(wage)}` : `연봉 ${eur(wage)}`}</small>
+                    <small className={ok ? 'good-text' : canPay(p, v) ? 'warn-text' : 'muted'}>{ok ? '✔ 영입 가능' : canPay(p, v) ? `연봉 예산 초과 · ${eur(wage)}` : `이적 자금 부족 · 연봉 ${eur(wage)}`}</small>
                   </span>
                 </button>
               )
@@ -328,6 +329,8 @@ function BidSheet({ p, t, lid, onClose }) {
                   {talkCut > 0 && <span className="small good-text">단장 양보 −{Math.round(talkCut * 100)}%</span>}
                   <button className="btn" disabled={!transferWindow.open || reply?.verdict === 'accept'} onClick={offer}>제안하기</button>
                 </div>
+                {!transferWindow.open && <p className="small bad-text">🔒 이적 시장이 닫혀 있어 제안할 수 없습니다. {transferWindow.next !== null ? `${transferWindow.next + 1}라운드에 겨울 시장이 열립니다.` : '다음 시즌 초반에 열립니다.'}</p>}
+                {reply?.verdict === 'accept' && <p className="small good-text">✔ 이미 합의된 제안입니다.</p>}
               </>
             ) : (
               <>
@@ -341,6 +344,8 @@ function BidSheet({ p, t, lid, onClose }) {
                   <select value={share} onChange={(e) => { setShare(Number(e.target.value)); reset() }}>{[1, 0.75, 0.5].map((x) => <option key={x} value={x}>{Math.round(x * 100)}% ({eur(r1(fullWage * x))}/년)</option>)}</select>
                   <button className="btn" disabled={!transferWindow.open || reply?.verdict === 'accept'} onClick={offer}>제안하기</button>
                 </div>
+                {!transferWindow.open && <p className="small bad-text">🔒 이적 시장이 닫혀 있어 제안할 수 없습니다. {transferWindow.next !== null ? `${transferWindow.next + 1}라운드에 겨울 시장이 열립니다.` : '다음 시즌 초반에 열립니다.'}</p>}
+                {reply?.verdict === 'accept' && <p className="small good-text">✔ 이미 합의된 제안입니다.</p>}
                 <label className="small clause-opt"><input type="checkbox" checked={opt} onChange={(e) => { setOpt(e.target.checked); reset() }} /> ✍️ 완전 영입 옵션 붙이기 — 임대료를 20% 더 요구하지만, 시즌 중 언제든 <b>{money(optionFee(v, 'in'))}</b>에 완전히 데려올 수 있습니다 (선수 상세에서 행사)</label>
                 <p className="small muted">임대 선수는 시즌이 끝나면 원래 구단으로 돌아갑니다. 연봉을 적게 부담할수록 임대료를 더 요구합니다. 핵심·주전 선수는 임대해 주지 않습니다.</p>
               </>

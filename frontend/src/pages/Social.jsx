@@ -36,6 +36,7 @@ export default function Social() {
           <div><small>최근 팬 반응</small><b>{buzz == null ? '—' : `${buzz}%`}</b><span>{buzz == null ? '아직 없음' : '긍정'}</span><i className="meter"><i style={{ width: `${buzz ?? 0}%`, background: 'var(--win)' }} /></i></div>
           <div><small>언론 관계</small><b>{mIcon} {Math.round(save.media ?? 50)}</b><span>{mText}</span><i className="meter"><i style={{ width: `${save.media ?? 50}%`, background: '#60a5fa' }} /></i></div>
         </div>
+        <p className="small muted sh-why">언론 관계는 기자회견 답변으로 오르내립니다(차분·존중하면 +, 도발·판정 탓·막말은 −). 30 아래로 떨어지면 기자들이 더 날카로운 질문을 합니다. 팬 민심은 경기 결과·티켓 가격·기자회견에 따라 바뀌고 홈 응원과 스폰서·상품 매출에 영향을 줍니다 — <Link className="link" to="/club">구단 운영</Link>에서 확인.</p>
         {tags.length > 0 && (
           <div className="trend"><span className="muted small">🔥 지금 뜨는</span>{tags.map(([t, why]) => <span key={t} className="trend-tag">{t}<small>{why}</small></span>)}</div>
         )}
@@ -44,7 +45,7 @@ export default function Social() {
       {shown.length === 0 ? (
         <div className="card muted small">아직 반응이 없습니다. 경기를 치르거나 <Link className="link" to="/match">경기 화면</Link>에서 기자회견을 열어 보세요.</div>
       ) : (
-        <div className="card feed-card">{shown.slice(0, 60).map((p) => <SocialPost key={p.id} post={p} team={myTeam} ago={agoOf(p.r, save.round)} />)}</div>
+        <div className="card feed-card">{shown.slice(0, 60).map((p, i) => <SocialPost key={`${p.id}-${i}`} post={p} team={myTeam} ago={agoOf(p.r, save.round)} />)}</div>
       )}
     </section>
   )

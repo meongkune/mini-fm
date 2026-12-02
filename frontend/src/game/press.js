@@ -557,7 +557,7 @@ function reach(seed, kind, heat = 1) {
 }
 
 export function makePost(seed, round, who, text, mood = 0, heat = 1, extra = {}) {
-  return { id: `${round}-${hash(seed).toString(36)}-${postSeq++}`, r: round, ...who, text, mood, ...reach(seed, who.k, heat), ...extra }
+  return { id: `${round}-${hash(seed).toString(36)}-${(Date.now() % 1e6).toString(36)}${postSeq++}`, r: round, ...who, text, mood, ...reach(seed, who.k, heat), ...extra }
 }
 
 // 반응 문구: 기자 헤드라인 · 팬 반응(좋음/나쁨) · 해설가 · 상대 팬

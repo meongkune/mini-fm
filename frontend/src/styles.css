@@ -1798,3 +1798,20 @@ a.dt-chip { color: inherit; text-decoration: none; }
 .import-code .cloud-msg { flex-basis: 100%; margin: 0; }
 .title-import { display: block; margin: 2px auto 0; font-size: .85rem; }
 .center { text-align: center; }
+
+/* 홈 팀 상태: 숫자를 누르면 원인·영향·바꾸는 곳 */
+.ts-explain { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: .8rem; line-height: 1.55; }
+.ts-explain p { margin: 0 0 6px; }
+.ts-explain p:last-child { margin-bottom: 0; }
+.ts-explain .ts-list { margin: 4px 0 8px; }
+
+.board-why { margin-top: 10px; font-size: .78rem; line-height: 1.55; }
+.board-why summary { cursor: pointer; color: var(--muted); font-weight: 800; }
+.board-why p { margin: 6px 0 0; }
+
+/* 선수 상세: 지금 상태가 경기력에 주는 영향 */
+.ps-fx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 6px; padding: 7px 9px; border-radius: 9px; background: var(--panel-2); font-size: .74rem; }
+.ps-fx span { color: var(--muted); font-weight: 800; }
+
+.tp-help { display: block; margin-top: 4px; color: var(--muted); font-size: .7rem; line-height: 1.4; }
+.budget-why { margin: 6px 0 10px; line-height: 1.5; }

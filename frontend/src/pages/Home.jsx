@@ -165,6 +165,7 @@ export default function Home() {
       <RecentMatches save={save} teamId={myTeam.id} teamsById={teamsById} />
 
       <TeamStatus team={myTeam} status={status} lineup={save.lineup} inbox={save.inbox || []} unread={unread} onPick={setDetail} streak={save.streak} />
+      {played && save.board?.label && <BoardCard board={save.board} rank={rank || null} />}
 
       <div className="card next-match">
         {seasonOver ? (
@@ -181,7 +182,7 @@ export default function Home() {
               <em>VS</em>
               <div><Crest team={isHome ? opp : myTeam} size={46} /><strong>{short(isHome ? opp : myTeam)}</strong></div>
             </div>
-            <p className="muted small center">상대 OVR {teamOvr(opp)}</p>
+            <p className="muted small center">전력 비교: 상대 <b>{teamOvr(opp)}</b> · 내 라인업 <b className={lineupOvr(myTeam, save.formation, save.lineup) < teamOvr(opp) ? 'bad-text' : 'good-text'}>{lineupOvr(myTeam, save.formation, save.lineup)}</b></p>
             <Link className="btn wide" to="/match">경기장으로 ▶</Link>
             <div className="row" style={{ marginTop: 8 }}>
               <Link className="btn ghost small" to="/squad">스쿼드</Link>
@@ -222,7 +223,7 @@ function StartGuide({ board }) {
   return (
     <div className="card start-guide">
       <div className="sg-head"><strong>👋 감독 첫날</strong><button className="btn ghost small" onClick={close}>닫기</button></div>
-      {board?.label && <p className="small">이사회 목표: <b>{board.label}</b> — 시즌 중간·끝에 평가합니다. 두 시즌 연속 못 채우면 경질될 수 있습니다.</p>}
+      {board?.label && <p className="small">이사회 목표: <b>{board.label}</b> — 시즌 중간·끝에 평가합니다. 못 채우면 이사회 신뢰가 떨어져 다음 시즌 이적 자금과 매출 전망이 줄어듭니다.</p>}
       <ol className="sg-steps">
         <li><Link to="/squad">스쿼드</Link>에서 선발 11명을 확인하세요. 선수를 누르면 능력치·플레이 스타일·계약이 보입니다.</li>
         <li><Link to="/tactics">전술</Link>에서 전형과 팀 지시를 정합니다. 처음이면 추천 스타일 하나를 고르면 됩니다.</li>
@@ -254,6 +255,12 @@ function TeamStatus({ team, status, lineup, inbox, unread, onPick, streak }) {
   }).sort((a, b) => (a.st.morale ?? 60) - (b.st.morale ?? 60))
   const cond = Math.round(lineup.reduce((s, id) => s + (status[id]?.cond ?? 100), 0) / (lineup.length || 1))
   const morale = Math.round(ids.reduce((s, id) => s + (status[id]?.morale ?? 60), 0) / (ids.length || 1))
+  const tired = lineup.map((id) => team.players.find((p) => p.id === id)).filter(Boolean).map((p) => ({ p, c: Math.round(status[p.id]?.cond ?? 100) })).filter((x) => x.c < 75).sort((a, b) => a.c - b.c)
+  const moraleWhy = [
+    streak?.kind === 'l' && streak.n >= 3 && `리그 ${streak.n}연패 (경기마다 사기가 더 떨어짐)`,
+    streak?.kind === 'w' && streak.n >= 3 && `리그 ${streak.n}연승 (경기마다 사기가 더 오름)`,
+    upset.length > 0 && `불만 선수 ${upset.length}명`,
+  ].filter(Boolean)
   const latest = inbox[0]
   const Tile = ({ k, label, value, tone }) => (
     <button className={`ts-tile ${open === k ? 'on' : ''} ${value ? 'has' : ''}`} disabled={!value} onClick={() => setOpen(open === k ? null : k)}>
@@ -263,13 +270,43 @@ function TeamStatus({ team, status, lineup, inbox, unread, onPick, streak }) {
   return (
     <div className="card team-status">
       <div className="ts-grid">
-        <div><span>선발 컨디션</span><strong className={cond >= 80 ? 'good' : cond >= 65 ? 'ok' : 'bad'}>{cond}%</strong></div>
-        <div><span>팀 사기</span><strong className={morale >= 60 ? 'good' : morale >= 45 ? 'ok' : 'bad'}>{morale}</strong>
-          {streak?.n >= 2 && streak.kind && <small className={streak.kind === 'w' ? 'good-text' : 'bad-text'} title="리그 연승·연패: 3경기부터 사기가 경기마다 추가로 오르내립니다">{streak.kind === 'w' ? `🔥 ${streak.n}연승` : `📉 ${streak.n}연패`}</small>}
-        </div>
+        <button className={`ts-tile has ${open === 'cond' ? 'on' : ''}`} onClick={() => setOpen(open === 'cond' ? null : 'cond')}>
+          <span>선발 컨디션</span><strong className={cond >= 80 ? 'good' : cond >= 65 ? 'ok' : 'bad'}>{cond}%</strong><small>{open === 'cond' ? '접기 ▲' : '왜? ▼'}</small>
+        </button>
+        <button className={`ts-tile has ${open === 'morale' ? 'on' : ''}`} onClick={() => setOpen(open === 'morale' ? null : 'morale')}>
+          <span>팀 사기</span><strong className={morale >= 60 ? 'good' : morale >= 45 ? 'ok' : 'bad'}>{morale}</strong>
+          {streak?.n >= 2 && streak.kind ? <small className={streak.kind === 'w' ? 'good-text' : 'bad-text'}>{streak.kind === 'w' ? `🔥 ${streak.n}연승` : `📉 ${streak.n}연패`}</small> : <small>{open === 'morale' ? '접기 ▲' : '왜? ▼'}</small>}
+        </button>
         <Tile k="out" label="부상·징계" value={out.length} tone={out.length ? 'bad' : 'good'} />
         <Tile k="upset" label="불만" value={upset.length} tone={upset.length ? 'bad' : 'good'} />
       </div>
+      {open === 'cond' && (
+        <div className="ts-explain">
+          <p><b>무엇에 영향?</b> 컨디션이 낮을수록 경기력이 떨어지고(100%보다 70%면 약 6% 약함) 부상 위험이 커집니다. 경기를 뛰면 줄고 쉬면 회복됩니다.</p>
+          {tired.length > 0 ? (
+            <>
+              <p><b>지친 선발</b> (75% 미만)</p>
+              <ul className="ts-list">
+                {tired.map(({ p, c }) => (
+                  <li key={p.id}><button onClick={() => onPick(p)}>
+                    <span className="ts-ico">🔋</span>
+                    <span className="ts-who"><strong>{p.name}</strong><small>{p.role || p.pos}</small></span>
+                    <b className="ts-games">{c}%</b>
+                  </button></li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="good-text">지친 선발이 없습니다.</p>}
+          <p><b>바꾸려면</b> <Link className="link" to="/tactics">전술</Link>에서 지친 선수를 벤치로 빼거나 '자동 배치'를 누르세요 (자동 배치는 컨디션을 반영합니다).</p>
+        </div>
+      )}
+      {open === 'morale' && (
+        <div className="ts-explain">
+          <p><b>무엇에 영향?</b> 사기가 높을수록 경기력이 좋아집니다(가장 낮을 때와 높을 때 약 16% 차이). 40 아래로 떨어진 선수는 '불만'으로 잡힙니다.</p>
+          <p><b>지금 왜?</b> {moraleWhy.join(' · ') || '특별한 이유 없음'}</p>
+          <p><b>올리려면</b> 이기기(3연승부터 경기마다 추가로 오름) · <Link className="link" to="/squad">스쿼드</Link>에서 선수를 눌러 면담 · 경기 중 하프타임 한마디 · 경기 전·후 기자회견에서 선수 감싸기 · <Link className="link" to="/club">구단 운영</Link>의 '승리 수당'.</p>
+        </div>
+      )}
       {open === 'out' && (
         <ul className="ts-list">
           {out.map(({ p, u }) => (
@@ -312,7 +349,14 @@ function BoardCard({ board, rank }) {
       </div>
       <strong className="board-goal">{board.label}</strong>
       <div className="conf"><span>보드 신뢰도</span><div className="conf-bar"><i style={{ width: `${board.confidence}%` }} className={board.confidence >= 60 ? 'hi' : board.confidence >= 35 ? 'mid' : 'lo'} /></div><b>{board.confidence}</b></div>
-      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번 시즌도 실패하면 경질됩니다.</p>}
+      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번에도 못 채우면 신뢰가 더 떨어집니다.</p>}
+      <details className="board-why">
+        <summary>이사회 신뢰는 무엇에 영향을 주고, 어떻게 바뀌나요?</summary>
+        <p><b>영향</b> 다음 시즌 이사회가 주는 이적 자금(신뢰가 높을수록 많이). 시즌 목표를 채우면 매출 전망이 오르고(+4%), 못 채우면 내려갑니다(−2%).</p>
+        <p><b>오르는 때</b> 시즌 중간 평가 순항 +5 · 시즌 목표 달성 +15 · 팬 민심 85 이상이면 경기마다 +1 · 기자회견 답변.</p>
+        <p><b>떨어지는 때</b> 시즌 중간 평가 미달 −15 · 시즌 목표 미달 −20 · 팬 민심 20 미만이면 경기마다 −2 · 기자회견 답변.</p>
+        <p className="muted">경질은 없습니다. 구단주 겸 감독이라 게임 오버는 <Link className="link" to="/club">구단 현금</Link>이 바닥나 파산할 때뿐입니다.</p>
+      </details>
     </div>
   )
 }
@@ -325,7 +369,7 @@ function SeasonEnd({ review, rank, history, onNext }) {
       <div className={`verdict ${review.success ? 'ok' : 'bad'}`}>
         <strong>{review.success ? '보드 목표 달성' : '보드 목표 미달'}</strong>
         <span>{review.target.label}</span>
-        {!review.success && <em>{review.sacked ? '두 시즌 연속 미달 — 다음 시즌으로 넘어가면 경질됩니다.' : '한 번 더 실패하면 경질됩니다.'}</em>}
+        {!review.success && <em>이사회 신뢰 −20 · 다음 시즌 이적 자금과 매출 전망이 줄어듭니다.</em>}
       </div>
       <p className="small muted">다음 시즌에는 모든 선수가 한 살 많아지고, 출전 시간과 잠재력에 따라 성장하거나 하락합니다. 35세 이상은 은퇴할 수 있고 유스 선수 2명이 올라옵니다.</p>
       <div className="row">

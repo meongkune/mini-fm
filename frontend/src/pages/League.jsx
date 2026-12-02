@@ -40,6 +40,9 @@ export default function League() {
         ))}
       </div>
 
+      {tab === 'table' && save.pointsPenalty?.seasonNo === (save.seasonNo || 1) && save.pointsPenalty.teamId === myTeam?.id && (
+        <p className="notice bad">⚖️ FFP 위반이 두 번째라 이번 시즌 승점 <b>{save.pointsPenalty.points}점 감점</b>이 반영돼 있습니다. 다시 위반하지 않으려면 <Link className="link" to="/club">구단 운영</Link>에서 매출 대비 연봉과 3시즌 손익을 확인하세요.</p>
+      )}
       {tab === 'table' && <StandingsTable standings={standings} teamsById={teamsById} myTeam={myTeam} zones={leagueZones(data.leagueId, data.zones)} />}
       {tab === 'players' && <PlayerRanks pstats={save.pstats || {}} teamsById={teamsById} myTeam={myTeam} roundsPlayed={save.round} />}
       {tab === 'cup' && <CupView />}
