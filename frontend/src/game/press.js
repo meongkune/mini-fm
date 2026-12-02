@@ -487,7 +487,7 @@ export function classifyAnswer(q, text) {
 // ───────────────────────── 답변 효과 ─────────────────────────
 
 /** 이름만 정해 둔 효과(문자열)를 선수 성격에 맞춰 숫자로 */
-export function resolveFx(fx, q, team) {
+export function resolveFx(fx, q, team, save = null) {
   if (typeof fx !== 'string') return fx || {}
   const id = q.playerId
   const p = team.players.find((x) => x.id === id)
@@ -508,6 +508,11 @@ export function resolveFx(fx, q, team) {
     const rank = [...team.players].sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).findIndex((x) => x.id === id)
     const star = rank >= 0 && rank < 5
     return { players: { [id]: -Math.round(7 + (t?.pride || 50) * 0.05) }, trust: { [id]: -10 }, team: -2, fans: star ? -5 : -1, media: 3, rumor: id }
+  }
+  if (fx === 'exit_true') {
+    // 이미 판매 목록에 있거나 선수가 떠나길 원하면: 공식 확인일 뿐이라 충격이 작다 (떠나고 싶은 선수는 오히려 반긴다)
+    const wants = save?.status?.[id]?.wantsOut
+    return { players: { [id]: wants ? 3 : -3 }, trust: { [id]: wants ? 2 : -2 }, team: -1, media: 2 }
   }
   if (fx === 'stay') return { players: { [id]: 3 }, trust: { [id]: 3 }, fans: 2 }
   if (fx === 'compete') {
@@ -535,7 +540,10 @@ export function resolveFx(fx, q, team) {
  */
 export function applyAnswer(save, q, opt, ctx) {
   const { team, kind, key } = ctx
-  const fx = { ...resolveFx(opt.fx, q, team) }
+  // 결별 발언의 사실 여부: 판매 목록에 올렸거나 선수가 이적을 요청했으면 '사실 인정', 아니면 근거 없는 발언(허위)
+  const exitTrue = opt.fx === 'exit' && q.playerId && ((save.forSale || []).includes(q.playerId) || save.status?.[q.playerId]?.wantsOut)
+  if (exitTrue) opt = { ...opt, label: '판매 인정', react: 'exit_true', fx: 'exit_true' }
+  const fx = { ...resolveFx(opt.fx, q, team, save) }
   // 직접 답변의 덤 효과 (막말·고성)
   for (const [k, v] of Object.entries(opt.extra || {})) fx[k] = (fx[k] || 0) + v
   const status = { ...(save.status || {}) }
@@ -551,8 +559,16 @@ export function applyAnswer(save, q, opt, ctx) {
     next.inbox = [news(save.round, 'owner', '⚖️ 판정 비판으로 벌금', `기자회견에서 심판 판정을 비판해 리그 사무국이 벌금 €${Math.round(fx.fine * 1000)}K를 부과했습니다.`), ...(next.inbox || [])].slice(0, 80)
   }
   if (fx.rumor) {
+    // 근거 없는 결별 발언: 이적설이 퍼지고 → 에이전트가 해명을 요구하고 → 다른 구단이 문의하고 → 몇 주 안에 실제로 안 팔면 '허언'으로 판정된다 (game/season.js applyRound)
     const rp = team.players.find((x) => x.id === fx.rumor)
-    if (rp) next.inbox = [news(save.round, 'press', `📰 ${rp.name} 이적설 확산`, `감독이 기자회견에서 "${opt.line}"라고 말해 ${rp.name} 선수의 이적설이 퍼지고 있습니다. 선수 사기와 감독 신뢰가 크게 떨어졌습니다 — 남길 생각이면 선수 상세에서 면담하세요.`, { playerId: rp.id }), ...(next.inbox || [])].slice(0, 80)
+    if (rp) {
+      next.rumors = { ...(save.rumors || {}), [rp.id]: { round: save.round, season: save.seasonNo || 1, line: String(opt.line || '').slice(0, 80) } }
+      next.inbox = [
+        news(save.round, 'talk', `${rp.name} 에이전트 · 거취 해명 요구`, `${rp.name} 선수의 에이전트가 "기자회견 발언이 사실입니까? 선수는 처음 듣는 이야기라 큰 충격을 받았습니다"라며 구단의 계획을 분명히 해 달라고 면담을 요청했습니다. 답하지 않고 경기를 치르면 사기가 더 떨어집니다.`, { playerId: rp.id, topic: 'general' }),
+        news(save.round, 'press', `📰 ${rp.name} 이적설 확산`, `감독이 기자회견에서 "${opt.line}"라고 말해 ${rp.name} 선수의 이적설이 퍼지고 있습니다. 판매 목록에 없는 선수라 언론은 '내부 갈등'을 의심합니다. 이적 시장이 열려 있으면 다른 구단의 문의가 들어올 수 있습니다. 6라운드 안에 팔거나 판매 목록에 올리지 않으면 '허언'으로 보도됩니다.`, { playerId: rp.id }),
+        ...(next.inbox || []),
+      ].slice(0, 80)
+    }
   }
   if (kind === 'pre' && (fx.boost || fx.oppBoost || fx.pledge)) {
     const prev = save.pressPre?.key === key ? save.pressPre : { key, boost: 0, oppBoost: 0, pledges: [] }
@@ -618,6 +634,7 @@ const RX = {
   defy_fans: { head: ['{mgr} "SNS 여론에 흔들리지 않는다"… 팬심 역풍'], good: ['소신 있네'], bad: ['우리가 그냥 SNS 여론이냐? #{tag}OUT', '팬을 무시하는 감독은 필요 없다', '시즌권 환불 각'], heat: 1.8 },
   sign: { head: ['{mgr}, 영입 예고 "보강 필요한 자리 있다"'], good: ['드디어 영입!! 👀', '누구 데려올지 기대된다'], bad: ['말만 하지 말고 데려와요', '예산은 있긴 한가…'], heat: 1.3 },
   exit_hint: { head: ['[단독] {mgr}, {player} 결별 암시', '{player} 이적설 점화… {mgr} 발언 파장'], good: ['좋은 값 받고 보내면 나쁘지 않지', '대체자만 확실하면 OK'], bad: ['오늘 제일 잘한 선수한테 이런 말을?? 😡', '{player} 팔면 시즌권 환불한다', '보드진 또 장사하네 #{tag}OUT', '선수를 언론 앞에서 내보내다니…'], pundit: ['경기 직후 선수 거취를 공개적으로 언급하는 건 라커룸에 좋은 신호가 아닙니다.'], playerAngry: ['처음 듣는 이야기네요.', '…🤐', '기자회견으로 알게 되다니 씁쓸합니다.'], lean: -0.25, heat: 2 },
+  exit_true: { head: ['{mgr}, {player} 판매 공식 인정', '{player} 이별 수순… {mgr} 직접 언급'], good: ['솔직해서 좋네', '이미 나온 얘기였지 뭐', '좋은 값만 받자'], bad: ['결국 파는구나…', '대체자부터 데려와라'], pundit: ['이미 판매 목록에 오른 선수라 놀랍지는 않습니다. 이제 관건은 이적료입니다.'], lean: 0.1, heat: 1 },
   vague: { head: ['{mgr}, 알쏭달쏭한 답변'], good: ['무슨 뜻인지는 모르겠지만 ㅋㅋ', '여유는 있어 보임'], lean: -0.2, bad: ['그래서 무슨 말이에요?', '질문이랑 답이 따로 노네'], heat: 0.6 },
   title_talk: { head: ['{mgr}, 우승 도전 공식 선언'], good: ['가자 우승!!! 🏆', '이 시즌 뭔가 된다 #{tag}'], bad: ['설레발은 필패…'], heat: 1.6 },
 }

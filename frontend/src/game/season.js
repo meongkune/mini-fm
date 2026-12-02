@@ -194,7 +194,8 @@ export function applyRound(save, { teamsById, schedule, myTeamId, mine, buyers =
         const s = st[p.id]
         const listed = (save.forSale || []).includes(p.id)
         const nfs = save.notForSale?.[p.id] === (save.seasonNo || 1) // 판매 불가 선언 (이번 시즌)
-        if (!nfs && (listed || s?.wantsOut) && (round + hash(p.id)) % (listed ? 1 : 2) === 0) {
+        const rumored = !!save.rumors?.[p.id] // 감독이 기자회견에서 결별을 암시함 → 다른 구단이 문의
+        if (!nfs && (listed || s?.wantsOut || rumored) && (round + hash(p.id)) % (listed ? 1 : 2) === 0) {
           inbox.push(...aiBidFor({ ...save, status: st }, teams, myTeamId, p.id, round, save.league, buyers))
         }
       }
@@ -223,6 +224,23 @@ export function applyRound(save, { teamsById, schedule, myTeamId, mine, buyers =
     if (m.playerId && st[m.playerId]) st[m.playerId] = { ...st[m.playerId], morale: Math.max(0, (st[m.playerId].morale ?? 60) - 4) }
     return { ...m, resolved: 'ignored', read: true, ignoredAt: round }
   })
+  // 기자회견 결별 발언 뒤처리: 팔았거나 판매 목록에 올렸으면 '사실'이 돼 끝. 6라운드가 지나도 그대로면 '허언' 보도
+  let rumors = save.rumors
+  let media = save.media
+  let board = save.board
+  if (rumors && my) {
+    rumors = { ...rumors }
+    for (const [id, r] of Object.entries(rumors)) {
+      const p = my.players.find((x) => x.id === id)
+      if (!p || (save.forSale || []).includes(id) || st[id]?.wantsOut || r.season !== (save.seasonNo || 1)) { delete rumors[id]; continue }
+      if (round - r.round < 6) continue
+      delete rumors[id]
+      media = clamp((media ?? 50) - 4, 0, 100)
+      if (board) board = { ...board, confidence: clamp((board.confidence ?? 60) - 2, 0, 100) }
+      st[id] = { ...(st[id] || {}), trust: clamp((st[id]?.trust ?? 52) + 3, 0, 100) }
+      inbox.push(news(round, 'press', `📰 '${p.name} 결별' 발언, 결국 없던 일?`, `감독이 ${r.round + 1}라운드 기자회견에서 "${r.line}"라고 했지만, ${p.name} 선수는 6라운드가 지나도록 팔리지도 판매 목록에 오르지도 않았습니다. 언론은 "감독 말을 그대로 믿기 어렵다"고 보도했습니다 — 언론 관계 −4 · 이사회 신뢰 −2. 선수는 일단 안도했습니다(신뢰 +3).`, { playerId: id }))
+    }
+  }
   // 시즌 기세(리그 연승·연패) 기록 — 내 경기가 있는 라운드만
   let streak = save.streak
   if (my && mine) {
@@ -233,6 +251,7 @@ export function applyRound(save, { teamsById, schedule, myTeamId, mine, buyers =
   return {
     ...save,
     streak,
+    ...(rumors !== save.rumors ? { rumors, media, board } : {}),
     round: round + 1,
     results: [...save.results, ...results],
     status: st,
