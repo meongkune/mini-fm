@@ -4,6 +4,12 @@ name = "mini-fm-talk"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 
+# 실행 위치 고정: 가까운 Cloudflare 서버가 Gemini 미지원 지역(예: 홍콩)이면 Google이 "User location is not supported"로 거절한다
+#   한국 요청도 무료 요금제에선 홍콩·도쿄 등 다른 서버로 가는 일이 많아 가끔 대화가 끊겼다 → 미국 서버에서만 실행
+[placement]
+mode = "targeted"
+region = "gcp:us-central1"
+
 # 기록 옮기기 (코드로 다른 기기에 게임 옮기기, 24시간 보관) — 표 구조는 schema.sql
 [[d1_databases]]
 binding = "DB"

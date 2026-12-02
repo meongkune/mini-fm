@@ -12,7 +12,7 @@ import NeedTeam from './NeedTeam.jsx'
 import { CondBar } from '../components/Rating.jsx'
 import { PATIENCE, SELL_ON, buyoutOf, money, optionFee, potentialStars, valueOf } from '../game/trade.js'
 import { eur, eurBrief, transferFunds, wageBill, wageBudget, yearsLeft } from '../game/finance.js'
-import { sayToClub } from '../game/aiTalk.js'
+import { sayToClub, talkFailText } from '../game/aiTalk.js'
 import { playerOvr, short, useGame } from '../store.jsx'
 import { keyAttrs20 } from '../game/attributes.js'
 import { roleOf } from '../engine/formation.js'
@@ -132,7 +132,7 @@ export default function Transfer() {
             ['✔ 영입 가능', '이적료를 이적 자금으로 낼 수 있는 선수 (이적 자금·임금 예산은 구단 운영에서 맞바꿀 수 있다)'],
             ['🔄 스왑딜', '우리 선수를 거래에 포함하면 상대가 매긴 평가액만큼 현금을 덜 낸다. 그 포지션이 부족한 구단일수록 높게 평가한다 (협상 창에서 선택)'],
             ['🔁 임대', '시즌 끝까지 빌려 온다. 임대료 + 연봉 일부 부담. 핵심·주전 선수는 빌려주지 않는다. 내 선수 임대 보내기는 선수 상세 → 계약'],
-            ['🗣️ 단장과 협상', '상대 단장(AI)에게 근거를 들어 말하면 다음 제안 때 금액을 조금(최대 8%) 낮춰 준다'],
+            ['🗣️ 단장과 협상', '상대 단장에게 근거를 들어 말하면 다음 제안 때 금액을 조금(최대 8%) 낮춰 준다'],
           ]} />
           <div className="mk-filters">
             <div className="chips-scroll">
@@ -422,6 +422,7 @@ function DirectorTalk({ t, facts, ask, onReply, onCut }) {
   const [attach, setAttach] = useState(false) // 기본은 대화만 (조건을 정식으로 내밀 때만 협상 횟수를 쓴다)
   const [busy, setBusy] = useState(false)
   const [walked, setWalked] = useState(false)
+  const [fail, setFail] = useState(null) // 대답을 못 받았을 때 안내
   const turns = lines.filter((l) => l.role === 'manager').length
   const MAX = 8
   async function send() {
@@ -433,12 +434,14 @@ function DirectorTalk({ t, facts, ask, onReply, onCut }) {
     const r = attach ? ask() : null // 조건을 함께 내밀면 협상 1회로 센다
     if (r) onReply(r)
     const res = await sayToClub({ message, history: before.map(({ role, text }) => ({ role, text })), club: facts(r), fallback: r?.reason })
+    if (res.failed) { setLines(before); setInput(message); setFail(talkFailText(res.reason)); setBusy(false); return } // 말은 돌려놓고, 대화 횟수는 안 쓴다
+    setFail(null)
     if (res.concession > 0) onCut(res.concession / 100)
     if (res.walk) setWalked(true)
     setLines((ls) => [...ls, { role: 'club', text: res.reply, mood: res.mood, cut: res.concession, ai: res.ai }])
     setBusy(false)
   }
-  if (!open) return <button className="btn wide ghost talk-start" onClick={() => setOpen(true)}>🗣️ {t.name} 단장과 직접 협상 (AI)</button>
+  if (!open) return <button className="btn wide ghost talk-start" onClick={() => setOpen(true)}>🗣️ {t.name} 단장과 직접 협상</button>
   return (
     <div className="director">
       <div className="dr-head"><Crest team={t} size={18} /> <b>{t.name} 단장</b><span className="muted small"> · {turns}/{MAX}</span></div>
@@ -452,6 +455,7 @@ function DirectorTalk({ t, facts, ask, onReply, onCut }) {
         ))}
         {busy && <p className="dr-line club muted">…</p>}
         {walked && <p className="small bad-text">단장이 대화를 접었습니다.</p>}
+        {fail && <p className="talk-fail small">📶 {fail}. 보낸 말은 입력칸에 돌려놨습니다 — 다시 보내세요 (대화 횟수는 쓰지 않았습니다).</p>}
       </div>
       <div className="dr-input">
         <input value={input} maxLength={250} placeholder="단장에게 할 말" disabled={walked || turns >= MAX} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />

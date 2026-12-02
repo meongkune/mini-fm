@@ -5,7 +5,7 @@ import { abilityStars, starText } from './Stars.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Kit, Flag } from './Badges.jsx'
 import { fetchProfile } from '../game/wiki.js'
-import { MAX_TURNS, OUTCOME_LABEL, contextOf, dealFloor, parseOffer, rankOf, sayToPlayer, startTrust } from '../game/aiTalk.js'
+import { MAX_TURNS, OUTCOME_LABEL, contextOf, dealFloor, parseOffer, rankOf, sayToPlayer, startTrust, talkFailText } from '../game/aiTalk.js'
 import { TOPICS, relOf } from '../game/relations.js'
 import { personality, personalityText } from '../game/speech.js'
 import { moraleLabel } from '../game/season.js'
@@ -34,22 +34,33 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
   // 연봉 협상: 내가 내미는 조건 · 선수 역제안
   const [offer, setOffer] = useState(deal ? { wage: Math.round(deal.ask * 0.9 * 10) / 10, years: Math.min(3, deal.maxYears), raise: false } : null)
   const [counter, setCounter] = useState(null)
+  const [fail, setFail] = useState(null) // 대답을 못 받은 말 { message, intent, withOffer, reason, count }
   const [dealOpen, setDealOpen] = useState(true) // 조건 입력칸 펼침 — 제안을 보내면 접어서 대화가 보이게
   const maxTurns = deal ? MAX_TURNS + 4 : MAX_TURNS
   const rank = rankOf(player, team)
   const [face, mLabel] = moraleLabel(st.morale)
 
   useEffect(() => { fetchProfile(player).then((p) => p?.photo && setPhoto(p.photo)).catch(() => {}) }, [player.id])
-  useEffect(() => { talk('(면담이 시작됐다. 네가 먼저 하고 싶은 말을 꺼내라)', null, true) }, [])
+  const opened = useRef(false) // 첫인사는 한 번만 (개발 모드에서 효과가 두 번 돌면 서버에 두 번 묻고 첫인사가 두 줄 나왔다)
+  useEffect(() => { if (opened.current) return; opened.current = true; talk('(면담이 시작됐다. 네가 먼저 하고 싶은 말을 꺼내라)', null, true) }, [])
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }) }, [lines.length, busy])
 
-  async function talk(message, intent, opening = false, withOffer = null) {
+  async function talk(message, intent, opening = false, withOffer = null, simple = false) {
     if (outcome) return
     setBusy(true)
     const before = lines
     const withMine = opening ? before : [...before, { role: 'manager', text: message }]
     setLines(withMine)
-    let r = await sayToPlayer({ player, team, status: st, message, intent, history: before.filter((l) => l.role !== 'system').map(({ role, text }) => ({ role, text })), trust, reason, situation, context, topic, wage, deal, offer: withOffer })
+    let r = await sayToPlayer({ player, team, status: st, message, intent, history: before.filter((l) => l.role !== 'system').map(({ role, text }) => ({ role, text })), trust, reason, situation, context, topic, wage, deal, offer: withOffer, simple })
+    if (r.failed) {
+      // 대답을 못 받음: 내 말은 지우고 입력칸에 돌려놓는다 — 발언 횟수·신뢰는 그대로
+      setLines(before)
+      setInput(message.startsWith('제안: ') ? '' : message)
+      setFail((f) => ({ message, intent, withOffer, reason: r.reason, count: (f?.message === message ? f.count : 0) + 1 }))
+      setBusy(false)
+      return
+    }
+    if (!opening) setFail(null) // 늦게 도착한 첫인사가 실패 안내를 지우지 않게
     // 계약 수락은 게임이 다시 확인: 하한 밑이면 '수락'을 역제안으로 바꾼다 (말로 연봉을 후려치는 것 방지)
     //   예전엔 이 안내를 선수 대사 끝에 붙여서 "긍정적으로 검토하겠다 …다만 12.7M 밑으론 안 된다"처럼 앞뒤가 안 맞았다 → 안내 줄로 따로
     let note = null
@@ -71,7 +82,8 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
     const delta = opening ? 0 : r.trustDelta
     const nextTrust = Math.max(0, Math.min(100, trust + delta))
     setTrust(nextTrust)
-    const said = String(r.reply).trim().replace(/^["“”']+|["“”']+$/g, '')
+    // 따옴표 벗기기: '"…네." (별 감흥 없음)'처럼 뒤에 괄호 설명이 붙어도 가운데 따옴표가 남지 않게
+    const said = String(r.reply).trim().replace(/^["“”']+/, '').replace(/["“”']+(\s*\([^)]*\))?\s*$/, '$1')
     const next = [...withMine, { role: 'player', text: said, mood: r.mood, delta: opening ? null : delta }, ...(note ? [{ role: 'system', text: `📋 ${note}` }] : [])]
     setLines(next)
     const mTurns = next.filter((l) => l.role === 'manager').length
@@ -103,7 +115,7 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
       <div className="tr-panel">
         <header className="tr-head">
           <span className="tr-topic">{T.icon} {T.label} 면담</span>
-          <span className="muted small">{ai ? 'AI 대화' : '규칙 기반 대화'} · 남은 발언 {Math.max(0, maxTurns - turns)}</span>
+          <span className="muted small">남은 발언 {Math.max(0, maxTurns - turns)}{import.meta.env.DEV && <em className="dev-only"> · {ai ? 'AI' : '규칙'}</em>}</span>
           {!turns && !outcome && <button className="tr-x" onClick={onClose} aria-label="닫기">✕</button>}
         </header>
 
@@ -136,6 +148,15 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
                   {l.delta !== null && l.delta !== undefined && l.delta !== 0 && <span className={`tr-delta ${l.delta > 0 ? 'up' : 'down'}`}>신뢰 {l.delta > 0 ? '+' : ''}{l.delta}</span>}
                 </div>
               ))}
+              {fail && !busy && (
+                <div className="tr-fail">
+                  <p>📶 {talkFailText(fail.reason)}. 보낸 말은 입력칸에 돌려놨습니다 — <b>발언 횟수·신뢰는 그대로</b>입니다.</p>
+                  <span>
+                    <button className="btn small" onClick={() => { setInput(''); talk(fail.message, fail.intent, false, fail.withOffer) }}>↻ 다시 보내기</button>
+                    {fail.count >= 2 && <button className="btn small ghost" onClick={() => { setInput(''); talk(fail.message, fail.intent, false, fail.withOffer, true) }}>짧게 대답 듣기</button>}
+                  </span>
+                </div>
+              )}
               {busy && <div className="tr-msg player typing"><span className="tr-who">{player.name.split(' ').at(-1)}</span><p><i /><i /><i /></p></div>}
             </div>
 

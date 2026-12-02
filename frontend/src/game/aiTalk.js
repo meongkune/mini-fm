@@ -168,17 +168,44 @@ function ruleDeal(player, deal, offer, trust) {
   return { reply: `그 금액은 어렵습니다. €${counterWage}M이면 생각해 보겠습니다.`, mood: '신중', trustDelta: r < 0.75 ? -3 : 0, outcome: 'counter', counterWage, counterYears: offer.years, end: false }
 }
 
-export async function sayToPlayer({ player, team, status, message, intent = null, history, trust, reason, situation, context = '', topic = 'general', wage = null, deal = null, offer = null }) {
+/**
+ * 대화 서버 호출. 일시적인 실패(서버 위치 거절·혼잡·시간 초과·네트워크)는 한 번 더 시도한다.
+ * 성공: 서버 답 / 실패: { failed: true, reason } — reason: quota(오늘 한도 소진)·region·busy·timeout·network…
+ */
+async function callTalk(payload, timeout = 28000) {
+  let reason = 'network'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(TALK_API, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && !data.fallback && data.reply) return data
+      reason = data.error || `HTTP ${res.status}`
+      if (reason === 'quota' || res.status === 400 || res.status === 403) break // 한도 소진·잘못된 요청은 다시 해도 같다
+    } catch (e) {
+      reason = e?.name === 'TimeoutError' ? 'timeout' : 'network'
+      if (reason === 'timeout') break // 이미 오래 기다렸다
+    }
+    await new Promise((ok) => setTimeout(ok, 700))
+  }
+  return { failed: true, reason }
+}
+
+/** 실패 이유 → 플레이어에게 보이는 말 (게임 안 표현) */
+export function talkFailText(reason) {
+  if (reason === 'quota') return '지금은 대화가 몰려 상대가 대답하기 어렵습니다. 잠시 후 다시 보내 보세요'
+  if (reason === 'timeout') return '상대가 대답을 너무 오래 고민했습니다'
+  return '연결이 불안정해 상대의 대답을 받지 못했습니다'
+}
+
+export async function sayToPlayer({ player, team, status, message, intent = null, history, trust, reason, situation, context = '', topic = 'general', wage = null, deal = null, offer = null, simple = false }) {
   const st = status || {}
   const T = TOPICS[topic] || TOPICS.general
   const rank = rankOf(player, team)
   const opening = message.startsWith('(면담이 시작')
+  // simple: 서버 없이 간단한 답 (연결이 계속 안 될 때 플레이어가 고른다)
   try {
-    const res = await fetch(TALK_API, {
-      method: 'POST',
-      signal: AbortSignal.timeout(28000), // 28초 안에 답이 없으면 규칙 기반으로 (중요한 대화는 더 큰 모델을 먼저 써서 조금 느릴 수 있다)
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    if (simple) throw new Error('simple')
+    const data = await callTalk({
         message,
         history,
         player: {
@@ -189,10 +216,10 @@ export async function sayToPlayer({ player, team, status, message, intent = null
           important: !!deal || ['contract', 'transfer', 'wage'].includes(topic), // 중요한 대화는 더 좋은 모델로
           ...(deal ? { deal: { ...deal, offer } } : {}),
         },
-      }),
-    })
-    const data = await res.json()
-    if (!res.ok || data.fallback || !data.reply) throw new Error(data.error || `HTTP ${res.status}`)
+      })
+    // 대화 중 실패: 엉뚱한 규칙 답 대신 '못 받음'을 알린다 (화면이 보낸 말을 돌려놓고 발언 횟수·신뢰를 건드리지 않는다)
+    if (data.failed && !opening) return { failed: true, reason: data.reason }
+    if (data.failed) throw new Error(data.reason)
     return { ...data, ai: true }
   } catch (e) {
     if (opening) {
@@ -279,17 +306,9 @@ export function applyDeal({ player, deal, renew, addPromise, round }) {
 
 /** 이적 협상: 상대 구단 단장(AI)에게 말하기. 서버가 안 되면 게임 판단 문구를 그대로 쓴다 */
 export async function sayToClub({ message, history, club, fallback = null }) {
-  try {
-    const res = await fetch(TALK_API, {
-      method: 'POST',
-      signal: AbortSignal.timeout(28000), // 구단 협상도 더 큰 모델을 먼저 쓴다
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'club', message, history, club }),
-    })
-    const data = await res.json()
-    if (!res.ok || data.fallback || !data.reply) throw new Error(data.error || `HTTP ${res.status}`)
-    return { ...data, ai: true }
-  } catch {
-    return { reply: fallback || '"구체적인 조건을 말씀해 주시죠."', mood: '신중', concession: 0, walk: false, ai: false }
-  }
+  const data = await callTalk({ mode: 'club', message, history, club })
+  if (!data.failed) return { ...data, ai: true }
+  // 정식 제안을 함께 냈으면 게임이 정한 답(수락·역제안·거절)을 그대로 전한다. 말만 했으면 '못 받음'
+  if (fallback) return { reply: fallback, mood: '신중', concession: 0, walk: false, ai: false }
+  return { failed: true, reason: data.reason }
 }

@@ -139,8 +139,16 @@ async function askGemini(env, body) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(15000), // 15초 넘게 걸리면 다음 모델로
       })
-    } catch { last = 504; console.log(`[talk] ${model} 시간 초과`); continue }
-    if (res.status === 429 || res.status === 503 || res.status === 400) { last = res.status; console.log(`[talk] ${model} ${res.status} ${(await res.text()).replace(/s+/g, " ").slice(0, 300)}`); continue } // 한도 초과·혼잡·모델 미지원 → 다음 모델
+    } catch { last = 'timeout'; console.log(`[talk] ${model} 시간 초과`); continue }
+    if (res.status === 429 || res.status === 503 || res.status === 400) {
+      // 실패 이유를 구분해 돌려준다 (예전엔 전부 'quota'라 한도 문제로 오해했다)
+      //   region: Google이 이 Cloudflare 서버 위치를 지원하지 않음 — wrangler.toml [placement]로 실행 위치를 고정해 막는다
+      const msg = (await res.text()).replace(/\s+/g, ' ').slice(0, 300)
+      last = res.status === 429 ? 'quota' : res.status === 503 ? 'busy' : /location is not supported/i.test(msg) ? 'region' : 'bad_request'
+      console.log(`[talk] ${model} ${res.status} ${last} ${msg}`)
+      if (last === 'region') break // 지역 거절은 다른 모델도 똑같이 거절한다
+      continue
+    }
     if (!res.ok) throw Object.assign(new Error(`gemini ${res.status}`), { status: res.status })
     const data = await res.json()
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text
@@ -157,7 +165,7 @@ async function askGemini(env, body) {
       model,
     }
   }
-  throw Object.assign(new Error('quota'), { status: last || 429 })
+  throw Object.assign(new Error(last || 'quota'), { status: last === 'quota' ? 429 : 502 })
 }
 
 export default {
@@ -165,7 +173,7 @@ export default {
     const origin = req.headers.get('Origin') || ''
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) })
     const url = new URL(req.url)
-    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB }, 200, origin)
+    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB, colo: req.cf?.colo || null }, 200, origin)
     if (!ALLOWED.includes(origin)) return json({ error: 'forbidden origin' }, 403, origin)
     // 기록 옮기기
     try {
@@ -183,7 +191,7 @@ export default {
       return json(await askGemini(env, body), 200, origin)
     } catch (e) {
       // 한도 초과·오류면 게임이 규칙 기반 대화로 바꿔 진행한다
-      return json({ error: e.message, fallback: true }, e.status === 429 ? 429 : 502, origin)
+      return json({ error: e.message, fallback: true, colo: req.cf?.colo || null }, e.status === 429 ? 429 : 502, origin)
     }
   },
 }

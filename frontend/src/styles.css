@@ -1957,3 +1957,10 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .dp-toggle > small { font-size: .7rem; color: var(--muted); } .dp-toggle b { color: var(--text); } .dp-toggle .dp-cnt { color: #c4b5fd; }
 .dp-toggle > em { margin-left: auto; font-style: normal; font-size: .68rem; font-weight: 800; color: #a5b4fc; }
 .deal-panel.folded { gap: 6px; }
+
+/* 대화 서버가 대답을 못 줬을 때: 말은 입력칸에 돌려놓고 다시 보내기 */
+.tr-fail { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); font-size: 13px; }
+.tr-fail p { margin: 0 0 8px; }
+.tr-fail span { display: flex; gap: 6px; flex-wrap: wrap; }
+.talk-fail { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); }
+.dev-only { opacity: .6; font-style: normal; }
