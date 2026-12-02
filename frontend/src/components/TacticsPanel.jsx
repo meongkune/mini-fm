@@ -56,7 +56,8 @@ export default function TacticsPanel({ value, onChange, compact = false, players
       <div className="tp-cols">
         <section>
           <h4>📍 어디에 서나 <span className="muted small">배치에서 계산</span></h4>
-          <Readout label="수비 라인" value={shape.line} words={['아주 깊게', '깊게', '보통', '높게', '아주 높게']} />
+          <Readout label="수비 블록" value={shape.line} words={['로우 블록', '로우 블록', '미들 블록', '하이 블록', '하이 블록']} />
+          <p className="tp-tip small muted">{shape.line >= 60 ? '하이 블록: 상대 진영 높은 곳부터 압박합니다. 뺏으면 골문이 가깝지만 수비 뒷공간이 넓습니다.' : shape.line >= 40 ? '미들 블록: 하프라인 근처에서 기다렸다가 넘어오면 압박합니다. 균형이 좋습니다.' : '로우 블록: 자기 진영 깊이 내려서 공간을 지웁니다. 뒷공간은 안전하지만 상대가 공을 오래 갖습니다.'} 압박 강도(몇 명이 얼마나 자주 달려드나)는 아래 "어떻게 뺏나"에서 따로 정합니다.</p>
           <Readout label="공격 폭" value={shape.width} words={['아주 좁게', '좁게', '보통', '넓게', '아주 넓게']} />
           <p className="tp-tip small muted">{shape.dragged ? '자리 조정(드래그)한 배치가 반영된 값입니다.' : '수비 라인은 철학과 압박 강도를 따릅니다.'} 더 올리거나 벌리려면 전술 화면의 <b>📐 자리 조정</b>에서 수비수·윙어 자리를 옮기세요.</p>
         </section>

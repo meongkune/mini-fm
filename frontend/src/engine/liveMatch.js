@@ -5,12 +5,20 @@
 import { H, W } from './positions.js'
 import { LIVE, createLive, resolvePen, secondHalf, stepLive, syncLive } from './live.js'
 import { buildSlots } from './formation.js'
-import { tacOf } from './tactics.js'
+import { shapeOf, tacOf } from './tactics.js'
+import { detailOf } from '../game/attributes.js'
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const DEAD = { kickoff: '킥오프', goalkick: '골킥', corner: '코너킥', fk: '프리킥', fkx: '프리킥', throw: '스로인', pen: '페널티킥' }
 
-/** 지금 뛰는 선수들에 포메이션 자리 좌표(sx·sy)를 붙인다 */
+const DM = new WeakMap()
+/** 세부 능력치(결정력·패스·태클 …)를 이름 → 값으로 */
+function detailMap(p) {
+  let m = DM.get(p)
+  if (!m) { const d = detailOf(p); m = Object.fromEntries(d.labels.map((l, i) => [l, d.values[i]])); DM.set(p, m) }
+  return m
+}
+/** 지금 뛰는 선수들에 포메이션 자리 좌표(sx·sy)와 세부 능력치를 붙인다 */
 export function liveLineups(match, ctx) {
   return match.sides.map((sd, i) => {
     const all = buildSlots(sd.tactics.formation)
@@ -19,7 +27,7 @@ export function liveLineups(match, ctx) {
       const j = all.findIndex((s, x) => !used.has(x) && s.role === sd.slots[k])
       if (j >= 0) used.add(j)
       const p = ctx.teams[i].players.find((x) => x.id === id)
-      return p && { ...p, sx: all[j]?.x, sy: all[j]?.y, slot: sd.slots[k] }
+      return p && { ...p, sx: all[j]?.x, sy: all[j]?.y, slot: sd.slots[k], D: p.D || detailMap(p) }
     }).filter(Boolean)
   })
 }
@@ -28,9 +36,10 @@ export function playLive(env) {
   const { match, ctx, rng, minute, withEvents, names } = env
   const S = match.stats
   let lineups = liveLineups(match, ctx)
-  const tactics = match.sides.map((s) => { const t = tacOf(s.tactics); return { ...s.tactics, phil: t.phil, press: t.press } })
+  // T = 엔진이 읽는 전술 값(공격 가담·템포·패스 길이·압박·수비 라인·공격 방향·태클·오프사이드 트랩). 수비 라인은 드래그 배치까지 더한 값
+  const tactics = match.sides.map((s) => { const t = tacOf(s.tactics); return { ...s.tactics, phil: t.phil, press: t.press, T: { ...t, line: shapeOf(s.tactics, s.tactics.formation).line } } })
   // 체력이 떨어지면 능력이 조금 내려간다 · 홈 이점 · 감독의 한마디
-  const mult = (p, side) => (0.9 + (0.1 * (match.sides[side].energy[p.id] ?? 100)) / 100) * (side === 0 ? 1.03 : 1) * (1 + (match.talk?.[side] ?? 0) * 0.6)
+  const mult = (p, side) => (0.8 + (0.2 * (match.sides[side].energy[p.id] ?? 100)) / 100) * (side === 0 ? 1.03 : 1) * (1 + (match.talk?.[side] ?? 0) * 0.6)
   let L = match.live
   if (!L) L = match.live = createLive({ lineups, tactics, rng })
   L.rng = rng
@@ -67,6 +76,8 @@ export function playLive(env) {
     else if (e.type === 'cross') cue(`${names[e.side]} · 크로스`)
     else if (e.type === 'clear') cue(`${names[e.side]} · 걷어냅니다`)
     else if (e.type === 'half') cue('후반 시작')
+    else if (e.type === 'counterpress') cue(`${names[e.side]} · 역압박!`)
+    else if (e.type === 'heavy') cue(`${names[e.side]} · ${nm(e.p)} 첫 터치가 깁니다`)
     else if (e.type === 'shot' && !e.pen) cue(`${names[e.side]} · ${nm(e.p)}${e.head ? ' 헤더!' : e.sp === 'fk' ? ' 직접 프리킥!' : ' 슛!'}`)
     else if (e.type === 'foul') {
       const fouler = obj(e.p)
@@ -109,7 +120,7 @@ export function playLive(env) {
     const key = `${minute}-${match.plus || 0}-${d.side}`
     const answer = match.manualPen ? match.penAnswers?.[key] ?? null : null
     const gk = L.players.find((p) => p.side !== d.side && p.gk)
-    const p = clamp(0.76 + ((L.byId[d.taker]?.finish ?? 72) - 75) / 250 - ((gk?.keep ?? 72) - 75) / 300, 0.6, 0.9)
+    const p = clamp(0.76 + ((L.byId[d.taker]?.finish ?? 72) - 75) / 250 - ((gk?.pkSave ?? gk?.keep ?? 72) - 75) / 300, 0.6, 0.9)
     S[d.side].pens++
     match.stop += 0.5
     env.say({ type: 'pen', text: `⚠️ 페널티킥! 키커는 ${taker.name}(${names[d.side]}).` })
