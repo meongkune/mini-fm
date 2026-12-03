@@ -127,6 +127,9 @@ export function memoryText(st = {}) {
   const r = relOf(st)
   const out = [`감독 신뢰 ${r.trust}/100`, `지킨 약속 ${r.kept}번`, `어긴 약속 ${r.broken}번`]
   if (r.promises.length) out.push(`지금 걸려 있는 약속: ${r.promises.map((p) => p.text).join(', ')}`)
+  // 기자회견에서 감독이 나에 대해 한 말 (선수는 기사로 읽었다)
+  const said = (st.press || []).slice(-2)
+  if (said.length) out.push(`감독이 기자회견에서 나에 대해 한 말: ${said.map((x) => `${x.round + 1}R ${x.kind === 'pre' ? '경기 전' : '경기 후'} 회견 "${x.line}"${x.more ? ` → 재질문에 "${x.more}"` : ''} (언론은 '${x.label}'로 보도${x.truth === 'false' ? ', 사실과 다른 말' : x.truth === 'unverifiable' ? ', 확인 안 된 말' : ''})${x.talked ? ' — 이 일로 이미 면담함' : ' — 아직 감독과 직접 이야기하지 않음'}`).join(' / ')}`)
   if (r.talks.length) out.push(`지난 면담: ${r.talks.slice(-3).map((t) => `${t.round + 1}R ${t.topic} → ${t.outcome}${t.quote ? ` ("${t.quote}")` : ''}`).join(' / ')}`)
   return out.join(', ')
 }

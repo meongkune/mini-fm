@@ -85,6 +85,9 @@ export function contextOf(player, team, { save = {}, standings = [], totalRounds
   // 이 선수 관련 최근 소식 (메시지함)
   const newsAbout = (save.inbox || []).filter((m) => m.playerId === player.id && m.type !== 'talk-log').slice(0, 3).map((m) => m.title)
   if (newsAbout.length) out.push(`[최근 소식] ${newsAbout.join(' / ')}`)
+  // 감독이 경기 후 회견에서 팀 전체에 대해 한 말 (선수들도 기사를 읽는다)
+  const team_ = mine ? (save.pressTeam || []).filter((x) => x.season === (save.seasonNo || 1)) : []
+  if (team_.length) out.push(`[감독의 최근 회견 발언(팀 전체)] ${team_.map((x) => `${x.round + 1}R "${x.line}"(${x.label})`).join(' / ')}`)
   return out.join('\n')
 }
 
@@ -284,6 +287,7 @@ export function applyTalkResult(save, player, { trustStart, trustEnd, outcome, l
   }
   const [icon, label] = OUTCOME_LABEL[outcome] || OUTCOME_LABEL.none
   const quote = lines.filter((l) => l.role === 'player').at(-1)?.text?.slice(0, 40) || ''
+  if (s.press?.length) s.press = s.press.map((x) => ({ ...x, talked: true })) // 회견 발언은 이 면담으로 이야기한 셈 (다음 면담에선 '이미 면담함')
   s.talks = [...(s.talks || []), { round: save.round, topic: (TOPICS[topic] || TOPICS.general).label, outcome: label, quote }].slice(-6)
   const dealText = arguments[2]?.deal ? ` · 계약: 연봉 €${arguments[2].deal.wage}M × ${arguments[2].deal.years}년${arguments[2].deal.raise ? ' (활약 시 인상 약속)' : ''}` : ''
   const summary = `${icon} ${label} · 신뢰 ${trustStart}→${trustEnd} · 사기 ${dMorale >= 0 ? '+' : ''}${dMorale}${pr ? ` · 약속: ${pr.text}` : ''}${dealText}${ai ? '' : ' (규칙 기반 대화)'}`

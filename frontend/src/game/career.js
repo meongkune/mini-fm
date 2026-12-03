@@ -225,7 +225,7 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
   const nameOf = (id) => teams.flatMap((t) => t.players).find((p) => p.id === id)?.name || '선수'
   for (const [id, s] of Object.entries(save.status || {})) {
     // 감독과의 관계(신뢰·지킨/어긴 약속·면담 기록)는 시즌이 바뀌어도 이어진다
-    const keep = { trust: s.trust, kept: s.kept, broken: s.broken, talks: s.talks }
+    const keep = { trust: s.trust, kept: s.kept, broken: s.broken, talks: s.talks, press: s.press }
     const promises = []
     for (const pr of s.promises || []) {
       if (pr.kind !== 'raise') continue

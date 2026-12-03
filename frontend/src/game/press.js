@@ -626,7 +626,12 @@ export function applyAnswer(save, q, opt, ctx) {
   if (fx.team) for (const p of team.players) touch(p.id, (s) => ({ morale: clamp((s.morale ?? 60) + fx.team, 0, 100) }))
   for (const [id, d] of Object.entries(fx.players || {})) touch(id, (s) => ({ morale: clamp((s.morale ?? 60) + d, 0, 100) }))
   for (const [id, d] of Object.entries(fx.trust || {})) touch(id, (s) => ({ trust: clamp((s.trust ?? 52) + d, 0, 100) }))
+  // 회견에서 한 말을 기억한다: 그 선수에 대한 말은 선수 상태에(면담에서 선수가 꺼낸다), 경기 결과에 대한 말은 팀 전체 기록에
+  const said = { round: save.round, season: save.seasonNo || 1, kind, label: opt.label || '', line: String(opt.line || '').slice(0, 100), ...(opt.truth ? { truth: opt.truth } : {}) }
+  if (q.playerId && !q.followUp) touch(q.playerId, (s) => ({ press: [...(s.press || []), said].slice(-3) }))
+  else if (q.playerId && q.followUp) touch(q.playerId, (s) => ({ press: (s.press || []).map((x, i, a) => (i === a.length - 1 && x.round === save.round ? { ...x, more: said.line } : x)) }))
   let next = { ...save, status, fans: clamp(Math.round(((save.fans ?? 60) + (fx.fans || 0)) * 10) / 10, 0, 100), media: clamp((save.media ?? 50) + (fx.media || 0), 0, 100) }
+  if (!q.playerId && q.id === 'result' && kind === 'post') next.pressTeam = [...(save.pressTeam || []).filter((x) => x.season === said.season), said].slice(-2)
   if (fx.board && next.board) next.board = { ...next.board, confidence: clamp((next.board.confidence ?? 60) + fx.board, 0, 100) }
   if (fx.fine && next.finance) {
     const f = next.finance
