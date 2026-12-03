@@ -18,11 +18,11 @@ export const LIVE = {
   dt: 0.1,
   playSeconds: 600, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
   thinkMin: 0.55, thinkMax: 1.5, // 공 가진 선수가 다음 판단까지 걸리는 시간
-  tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.085,
+  tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.109,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
   shootBias: 1.0, // 슛을 고르는 정도
-  xgK: 1.08, // 전체 득점 확률 보정
+  xgK: 0.9, // 전체 득점 확률 보정
   tire: 0.0013, rest: 0.00012, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -260,7 +260,7 @@ function decide(L, p) {
     const giveGo = !!m.oneTwo && m.oneTwo.with === p.id && L.t < m.oneTwo.until && um > u - 2 // 나에게 주고 뛰어든 동료
     const third = !!m.third && m.third.for === p.id && L.t < m.third.until // 제3자: 내가 받는 사이 앞으로 뛰어든 동료
     const lap = !!m.lap && m.lap.for === p.id && L.t < m.lap.until // 바깥으로 돌아 뛰는 동료
-    const lk = giveGo || third || lap ? 1.2 : 0.7 // 뛰는 방향 앞으로 준다
+    const lk = giveGo || third || lap ? 1.2 : Math.min(0.7, 0.12 + len / 22) // 뛰는 방향 앞으로 준다 (가까우면 공이 금방 닿으니 발밑으로)
     const lead = { x: clamp(m.x + m.vx * lk, 1.5, W - 1.5), y: clamp(m.y + m.vy * lk, 1.5, H - 1.5) }
     const loft = len > 27
     let risk = 0
@@ -273,10 +273,12 @@ function decide(L, p) {
     }
     risk += loft ? clamp(0.38 - (T.passing ?? (phil === 'possession' ? 25 : 55)) / 300, 0.08, 0.38) : 0 // 패스 길이 지시: 길게 치는 팀은 긴 패스를 꺼리지 않는다
     const space = Math.min(7, nearOppDist(L, m, lead)) / 7
-    const gain = (um - u) / 20
-    const box = inBox(side, lead.x, lead.y) ? 0.45 : 0
+    if (loft && !dead) risk += (1 - space) * 0.45 // 띄운 공은 받는 자리에 상대가 붙어 있으면 따내기 어렵다
+    const gain0 = (um - u) / 20
+    const gain = gain0 > 1 ? 1 + (gain0 - 1) * 0.4 : gain0 // 멀리 보낸다고 그만큼 좋은 것은 아니다 (무작정 길게 차지 않는다)
+    const box = inBox(side, lead.x, lead.y) ? 0.26 : 0
     const mxg = xgOf(L, m, lead)
-    let v = gainW * gain * (gain < 0 ? 0.5 : 1) + 0.55 * space + box - riskW * risk + (mxg > xg * 1.6 ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
+    let v = gainW * gain * (gain < 0 ? 0.5 : 1) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !m.run ? 0.25 : 0) + box - riskW * risk + (mxg > xg * 1.6 ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
     // 긴 패스: 반대편으로 넓게 벌려 주거나, 뒷공간으로 뛰는 동료에게 넘겨 준다
     if (loft && space > 0.8 && Math.abs(m.y - p.y) > 22) v += 0.35
     // 박스 앞으로 올라온 2선에게 내준다 (공격수만 슛하지 않게)
@@ -300,6 +302,7 @@ function decide(L, p) {
     if (pressure < 2.2 && gain < 0.1) v += 0.3 // 압박받으면 안전하게 뒤로
     if (!dead && gain < -0.45 && pressure > 2.8 && u > 45) v -= 0.3 + (-gain - 0.45) * 0.8 // 압박도 없는데 상대 진영에서 10m 넘게 뒤로 돌리는 패스는 꺼린다
     if (phil === 'possession' && risk < 0.12 && len < 20) v += 0.22 // 점유: 확실한 짧은 패스를 먼저 본다
+    if (!dead && !loft && risk < 0.1 && space > 0.7 && u < 68) v += /*circ*/ 0.18 // 확실하게 비어 있는 동료에게 돌린다 (앞이 막혔으면 뒤·옆으로 돌리며 기다린다)
     if (m.gk) v -= 0.5
     if (m.id === b.from) v -= 0.3 + (p.gave === m.id ? 0.6 : 0) // 바로 되돌려 주는 패스는 덜 고른다 (방금 그 선수에게 줬다 받은 공이면 더)
     v += (rng.random() - 0.5) * 2 * (0.21 - (p.vision ?? 70) / 800) // 시야가 좋을수록 판단이 덜 흔들린다
@@ -373,7 +376,14 @@ function kickTo(L, p, target, speed, loft, head = false, acc = p.pass) {
   b.soft = false
   b.from = p.id
   b.q = acc // 패스의 질: 받는 선수가 받기 쉽고, 상대가 끊기 어렵다
+  b.kickT = L.t // 찬 시각: 상대는 공이 떠난 것을 보고 나서야 움직인다 (반응 시간)
   p.noTouch = 0.45
+  if (!head) for (const o of L.players) {
+    if (o.side === p.side || o.gk) continue
+    const ox = o.x - p.x, oy = o.y - p.y
+    const od = Math.hypot(ox, oy)
+    if (od < 2.6 && (ox * (tx - p.x) + oy * (ty - p.y)) / (Math.max(0.1, od) * dd) < 0.75) o.noTouch = Math.max(o.noTouch, 0.35)
+  }
 }
 
 function act(L, p, c) {
@@ -671,7 +681,9 @@ export function stepLive(L, dt = LIVE.dt) {
       for (let i = 1; i <= 14; i++) { for (let k = 0; k < 2; k++) { x += vx * 0.1; y += vy * 0.1; if (z > 0 || vz > 0) { vz -= 9.8 * 0.1; z = Math.max(0, z + vz * 0.1) } else { vx *= 0.94; vy *= 0.94 } } fut.push({ t: i * 0.2, x: clamp(x, 0, W), y: clamp(y, 0, H), z }) } }
     const eta = (p) => { for (const f of fut) if (f.z < (p.gk ? 2.5 : 1.9) && dist(p, f) <= p.pace * f.t * (p.id === b.to ? 1 : 0.86) + 0.45 + (p.posn ?? 70) / 220 - (p.id === b.to || !b.q ? 0 : (b.q - 72) / 90)) return f; return null } // 위치 선정이 좋으면 한 발 먼저 읽는다
     for (const side of [0, 1]) {
-      const c = L.players.filter((p) => p.side === side && p.stun <= 0 && p.noTouch <= 0 && (!p.gk || inBox(1 - side, b.x, b.y) || fut.some((f) => inBox(1 - side, f.x, f.y) && f.z < 2.4)))
+      const since = L.t - (b.kickT ?? -9)
+      const kicker = b.from ? L.byId[b.from] : null
+      const c = L.players.filter((p) => p.side === side && p.stun <= 0 && p.noTouch <= 0 && (p.id === b.to || !kicker || since >= (kicker.side === side ? 0.15 : inBox(kicker.side, p.x, p.y) ? 0.18 : clamp(0.42 - ((p.posn ?? 70) - 70) / 150, 0.25, 0.6))) && (!p.gk || inBox(1 - side, b.x, b.y) || fut.some((f) => inBox(1 - side, f.x, f.y) && f.z < 2.4)))
         .map((p) => ({ p, f: eta(p) })).filter((q) => q.f || q.p.id === b.to).sort((q, r) => (q.f?.t ?? 9) - (r.f?.t ?? 9)).slice(0, 2)
       for (const q of c) { const f = q.f || fut.at(-1); q.p.tx = f.x; q.p.ty = f.y; q.p.sprint = true }
       // 세컨드볼: 뜬 공이 떨어질 곳에서 자기 골문 쪽으로 6m — 경합에서 흐른 공을 받을 자리
@@ -845,8 +857,11 @@ export function stepLive(L, dt = LIVE.dt) {
     b.y = o.y + (sp > 0.5 ? (o.vy / sp) * 0.8 : 0)
     b.z = 0; b.vx = o.vx; b.vy = o.vy; b.vz = 0
   } else {
+    const bx0 = b.x, by0 = b.y
     b.x += b.vx * dt
     b.y += b.vy * dt
+    // 빠른 공이 한 틱 사이에 선수를 그냥 지나쳐 버리지 않게, 이번 틱에 공이 지나간 선분과의 거리로 닿았는지 본다
+    const swept = (p) => { const vx = b.x - bx0, vy = b.y - by0; const k = clamp(((p.x - bx0) * vx + (p.y - by0) * vy) / Math.max(1e-6, vx * vx + vy * vy), 0, 1); return Math.hypot(p.x - bx0 - vx * k, p.y - by0 - vy * k) }
     if (b.z > 0 || b.vz > 0) { b.vz -= 9.8 * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; b.vz = b.vz < -3 ? -b.vz * 0.35 : 0; const k = b.soft ? 0.42 : 0.75; b.vx *= k; b.vy *= k } }
     else { const f = Math.pow(0.55, dt); b.vx *= f; b.vy *= f }
     // 슛 결과
@@ -855,11 +870,11 @@ export function stepLive(L, dt = LIVE.dt) {
     if (L.pendingOff && L.t >= L.pendingOff.at) { const o = L.pendingOff; L.pendingOff = null; restart(L, 'fk', o.side, o.spot); return L }
     // 공 잡기: 닿은 선수들 가운데 한 명 (둘이 다투면 능력치로)
     if (!L.shot && !(L.outUntil && L.t < L.outUntil)) {
-      const near = L.players.filter((p) => p.noTouch <= 0 && p.stun <= 0 && b.z < (p.gk && inBox(1 - p.side, p.x, p.y) ? 2.5 : 1.9) && dist(p, b) < (p.gk ? 1.5 : 1.05))
+      const near = L.players.filter((p) => p.noTouch <= 0 && p.stun <= 0 && b.z < (p.gk && inBox(1 - p.side, p.x, p.y) ? 2.5 : 1.9) && swept(p) < (p.gk ? 1.5 : 1.05))
       if (near.length) {
         let win = near[0]
         if (near.length > 1) {
-          const ws = near.map((p) => Math.max(5, (b.z > 1 ? p.aerial ?? p.tackle : p.tech) - 40) * (p.id === b.to ? 1.5 * clamp(1 + ((b.q ?? 72) - 72) / 50, 0.6, 1.6) : 1) / (0.4 + dist(p, b)))
+          const ws = near.map((p) => Math.max(5, (b.z > 1 ? p.aerial ?? p.tackle : p.tech) - 40) * (p.id === b.to ? 1.5 * clamp(1 + ((b.q ?? 72) - 72) / 50, 0.6, 1.6) : 1) / (0.4 + swept(p)))
           let r = rng.random() * ws.reduce((a, c) => a + c, 0)
           for (let i = 0; i < near.length; i++) { r -= ws[i]; if (r <= 0) { win = near[i]; break } }
         }
