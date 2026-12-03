@@ -15,7 +15,7 @@ import Matchups from '../components/Matchups.jsx'
 import MatchPitch from './MatchPitch.jsx'
 import NeedTeam from './NeedTeam.jsx'
 import PressRoom from '../components/PressRoom.jsx'
-import { postQuestions, preQuestions } from '../game/press.js'
+import { postQuestions, preQuestions, pressFacts } from '../game/press.js'
 import { strengthOf } from '../game/market.js'
 import { FormationPicker, LINE_OPTS, MENTALITY, OptionGroup, PRESSING, TEMPO_OPTS } from './Tactics.jsx'
 
@@ -211,7 +211,7 @@ export default function Match() {
   const oppGap = Math.round((strengthOf(oppTeam) - strengthOf(myTeam)) * 10) / 10
   const doneKey = frozen.current?.key || match.key
   const openPress = (kind) => {
-    const base = { kind, key: kind === 'pre' ? fixtureKey : doneKey, team: myTeam, opp: oppTeam }
+    const base = { kind, key: kind === 'pre' ? fixtureKey : doneKey, team: myTeam, opp: oppTeam, facts: pressFacts({ team: myTeam, save, standings, totalRounds }) }
     if (kind === 'pre') {
       setPress({ ctx: { ...base, headline: `vs ${oppTeam.name} · ${isHome ? '홈' : '원정'}` }, questions: preQuestions({ ...base, oppGap, home: isHome, save, standings, totalRounds }) })
     } else {
@@ -294,7 +294,7 @@ export default function Match() {
 
   return (
     <section>
-      {press && <PressRoom ctx={press.ctx} questions={press.questions} media={save.media ?? 50} onAnswer={(q, o) => pressAnswer(q, o, press.ctx)} onClose={(answered) => { pressClose(press.ctx, answered); setPress(null) }} />}
+      {press && <PressRoom ctx={press.ctx} questions={press.questions} save={save} media={save.media ?? 50} onAnswer={(q, o) => pressAnswer(q, o, press.ctx)} onClose={(answered) => { pressClose(press.ctx, answered); setPress(null) }} />}
       <div className="bcast">
         <div className="bc-team" style={{ '--c': home.color, '--ink': ink(home.color) }}>
           <span className="bc-crest"><Crest team={home} size={24} /></span><span className="bc-name">{short(home)}</span>

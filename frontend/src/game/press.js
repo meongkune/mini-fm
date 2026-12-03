@@ -451,6 +451,81 @@ function intentOf(q, t) {
   return null
 }
 
+/**
+ * 기자단이 알고 있는 사실 (직접 답변을 해석할 때 대화 서버에 준다 — 진위를 맞춰 보는 근거)
+ * 팀 순위·승점·최근 결과·이사회 목표·민심·언론 관계. 게임 안 숫자만.
+ */
+export function pressFacts({ team, save, standings = [], totalRounds = 38 }) {
+  const out = []
+  const row = standings.findIndex((s) => s.id === team?.id)
+  if (row >= 0 && save.round > 0) {
+    const recent = (save.results || []).filter((r) => r.home === team.id || r.away === team.id).slice(-5)
+      .map((r) => { const [a, b] = r.home === team.id ? r.score : [...r.score].reverse(); return a > b ? '승' : a < b ? '패' : '무' }).join('')
+    out.push(`리그 ${row + 1}위/${standings.length}팀 · 승점 ${standings[row].pts} · ${save.round}/${totalRounds}라운드 · 최근 ${recent || '-'}`)
+  } else out.push('시즌 개막 전')
+  if (save.board?.label) out.push(`이사회 목표: ${save.board.label} (이사회 신뢰 ${Math.round(save.board.confidence ?? 60)}/100)`)
+  out.push(`팬 민심 ${Math.round(save.fans ?? 60)}/100 · 언론 관계 ${Math.round(save.media ?? 50)}/100`)
+  return out.join(' · ')
+}
+
+/** 질문 대상 선수에 대해 기자들이 아는 사실 */
+export function pressPlayerFacts(q, team, save) {
+  const p = q.playerId && team.players.find((x) => x.id === q.playerId)
+  if (!p) return ''
+  const st = save.status?.[p.id] || {}
+  const all = [...team.players].sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).findIndex((x) => x.id === p.id) + 1
+  const ps = save.pstats?.[p.id]
+  return [
+    `${p.name} · ${p.pos} · ${p.age}살 · 팀 내 능력 ${all}위/${team.players.length}명`,
+    ps?.apps ? `이번 시즌 ${ps.apps}경기 · 골 ${ps.g} · 도움 ${ps.a} · 평균 평점 ${(ps.rsum / ps.apps).toFixed(2)}` : '이번 시즌 출전 없음',
+    (save.forSale || []).includes(p.id) ? '판매 목록에 올라 있음' : '판매 목록에 없음',
+    st.wantsOut ? '본인이 이적을 요청한 상태' : '이적 요청 안 함',
+    st.inj > 0 ? `부상 중(${st.inj}경기 결장)` : '',
+  ].filter(Boolean).join(' · ')
+}
+
+// 대화 서버가 고른 유형(say_*) → 이 질문의 답변 (선택지에 같은 뜻이 있으면 그것, 없으면 INTENTS의 뜻으로)
+const SAY = { say_exit: 'exit', say_stay: 'stay', say_crit: 'crit', say_praise: 'praise' }
+
+/**
+ * 대화 서버의 해석 → 답변 하나 (효과는 여전히 게임 규칙: 고른 답변의 효과 + 말투 덤)
+ * ai: { pick, intensity, truth, reply(해석), headline, followUp, fans, pundit, playerLine }
+ */
+export function aiOption(q, text, ai, rule) {
+  const t = String(text || '').trim()
+  let opt = q.options.find((o) => o.key === ai.pick)
+  const k = SAY[ai.pick]
+  if (!opt && k && q.playerId) {
+    const [, , o] = INTENTS.find(([x]) => x === k)
+    const pre = o.prefer && q.options.find((x) => x.key === o.prefer || (o.prefer === 'criticize' && x.fx === 'criticize') || (o.prefer === 'praise' && x.fx === 'praise'))
+    opt = pre ? { ...pre } : { key: `say_${k}`, tone: o.tone, label: o.label, fx: o.fx, react: o.react }
+  }
+  if (!opt) opt = { key: 'vague', tone: 'calm', label: '애매한 답변', fx: {}, react: 'vague' }
+  const rude = rule?.rude || false
+  // 덤 효과: 막말(단어로 판단) · 고성/도발(세기 3) · 사실과 다른 말(언론이 바로 짚는다)
+  const extra = { ...(rude ? { media: -8, fans: -3, board: -2 } : {}) }
+  if (!rude && ai.intensity >= 3) extra.media = (extra.media || 0) - 1
+  if (ai.truth === 'false') extra.media = (extra.media || 0) - 2
+  return {
+    ...opt, line: t, custom: true, rude, extra, as: opt.label, why: ai.reply || '',
+    truth: ai.truth, intensity: ai.intensity,
+    ai: { headline: ai.headline || '', fans: ai.fans || [], pundit: ai.pundit || '', playerLine: ai.playerLine || '' },
+  }
+}
+
+/** 기자의 재질문 (직접 답변에 이어서). 선택지는 가볍게 — 같은 효과를 두 번 받지 않게 */
+export function followUpQuestion(q, text) {
+  return {
+    id: `${q.id}-re`, topic: '재질문', text, reporter: q.reporter, playerId: q.playerId || null, followUp: true,
+    why: '방금 답에 대해 같은 기자가 다시 묻습니다', link: null, data: q.data,
+    options: [
+      { key: 'clarify', tone: 'calm', label: '해명', line: '제 말의 뜻은 그게 아니었습니다. 오해가 없었으면 합니다.', fx: { media: 1 }, react: 'respect', impact: ['언론 관계'] },
+      { key: 'repeat', tone: 'bold', label: '같은 말 반복', line: '이미 말씀드린 그대로입니다. 더 보탤 말은 없습니다.', fx: {}, react: 'one_game', impact: [] },
+      { key: 'refuse', tone: 'harsh', label: '답변 거부', line: '그 질문에는 더 답하지 않겠습니다. 다음 질문 받겠습니다.', fx: { media: -2 }, react: 'no_comment', impact: ['언론 관계'] },
+    ],
+  }
+}
+
 /** 직접 답변 → { opt(그 질문의 답변 하나 + 내 문장), why, rude } */
 export function classifyAnswer(q, text) {
   const t = String(text || '').trim()
@@ -655,7 +730,7 @@ export function reactions(save, q, opt, ctx, fx = {}) {
   const seed = `${key}-${q.id}-${opt.key}`
   const fans = save.fans ?? 60
   const posts = []
-  const heat = rx.heat * (0.7 + fans / 120)
+  const heat = rx.heat * (0.7 + fans / 120) * (opt.ai ? 0.8 + (opt.intensity || 0) * 0.25 : 1)
   if (opt.rude) posts.push(makePost(`${seed}-rude`, round, { k: 'press', name: '그라운드 뉴스', handle: '@ground_news', verified: true, color: '#a855f7' }, `[논란] ${v.mgr}, 기자회견서 막말… 리그 징계 검토`, -1, heat * 2.2, { quote: opt.line }))
   posts.push(makePost(`${seed}-h`, round, { k: 'press', name: q.reporter.outlet, handle: `@${OUTLETS.find((o) => o.name === q.reporter.outlet)?.id || 'press'}_news`, verified: true, color: q.reporter.color }, opt.custom && opt.react !== 'exit_hint' ? `${v.mgr} "${opt.line.length > 40 ? `${opt.line.slice(0, 38)}…` : opt.line}"` : fill(pick(rx.head, seed), v), 0, heat, opt.custom && opt.react !== 'exit_hint' && opt.line.length <= 40 ? {} : { quote: opt.line }))
   // 팬 반응 2~3개: 좋은 반응 비율은 답변 성향과 민심에 따라
@@ -673,12 +748,30 @@ export function reactions(save, q, opt, ctx, fx = {}) {
     const line = used[k] < own.length ? own[(start + used[k]) % own.length] : gen[(used[k] - own.length + hash(seed)) % gen.length]
     posts.push(makePost(`${seed}-f${i}`, round, fanAuthor(`${seed}-${i}`, team, false, i), fill(line, v), good ? 1 : -1, 0.6 + (hash(`${seed}-x${i}`) % 10) / 8))
   }
+  if (opt.ai) return aiPosts(posts, { rx, seed, round, team, opp, p, v, fx, opt })
   if (rx.rival && opp) posts.push(makePost(`${seed}-rv`, round, fanAuthor(`${seed}-rv`, opp, true), `${fill(pick(rx.rival, seed), v)} #${tagOf(opp)}`, -1, 1.2, { club: opp.name }))
   if (rx.pundit) posts.push(makePost(`${seed}-pd`, round, { k: 'pundit', name: '축구 해설가 정우진', handle: '@woojin_tactics', verified: true }, fill(pick(rx.pundit, seed), v), 0, 1))
   if (p && (rx.player || rx.playerAngry)) {
     const angry = fx.leak || (fx.players?.[p.id] ?? 0) <= -6
     const pool = angry && rx.playerAngry ? rx.playerAngry : rx.player
     if (pool && (angry || (fx.players?.[p.id] ?? 0) > 0)) posts.push(makePost(`${seed}-pl`, round, { k: 'player', name: p.name, handle: `@${(p.name.split(' ').at(-1) || 'player').toLowerCase().replace(/[^a-z]/g, '') || 'player'}${p.number || ''}`, verified: true, playerId: p.id }, fill(pick(pool, seed), v), angry ? -1 : 1, angry ? 2 : 1.2))
+  }
+  return posts
+}
+
+/** 직접 답변을 기자단이 해석했을 때: 기사 제목·팬 반응·해설·선수 반응을 그 문장에 맞게 쓴 것으로 바꾼다 */
+function aiPosts(posts, { rx, seed, round, team, opp, p, v, fx, opt }) {
+  const a = opt.ai
+  const head = posts.findIndex((x) => x.k === 'press' && !String(x.text).startsWith('[논란]'))
+  if (head >= 0 && a.headline) posts[head] = { ...posts[head], text: a.headline, quote: opt.line }
+  if (a.fans.length) {
+    posts = [...posts.filter((x) => x.k !== 'fan'), ...a.fans.map((f, i) => makePost(`${seed}-af${i}`, round, fanAuthor(`${seed}-a-${i}`, team, false, i), f.text, f.good ? 1 : -1, 0.6 + (hash(`${seed}-ax${i}`) % 10) / 8))]
+  }
+  if (rx.rival && opp && (opt.intensity || 0) >= 2) posts.push(makePost(`${seed}-rv`, round, fanAuthor(`${seed}-rv`, opp, true), `${fill(pick(rx.rival, seed), v)} #${tagOf(opp)}`, -1, 1.2, { club: opp.name }))
+  if (a.pundit) posts.push(makePost(`${seed}-pd`, round, { k: 'pundit', name: '축구 해설가 정우진', handle: '@woojin_tactics', verified: true }, a.pundit, 0, 1))
+  if (p && a.playerLine) {
+    const d = fx.players?.[p.id] ?? 0
+    posts.push(makePost(`${seed}-pl`, round, { k: 'player', name: p.name, handle: `@${(p.name.split(' ').at(-1) || 'player').toLowerCase().replace(/[^a-z]/g, '') || 'player'}${p.number || ''}`, verified: true, playerId: p.id }, a.playerLine, d < 0 ? -1 : d > 0 ? 1 : 0, d <= -6 ? 2 : 1.2))
   }
   return posts
 }

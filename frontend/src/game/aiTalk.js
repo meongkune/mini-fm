@@ -8,7 +8,9 @@ import { TOPICS, makePromise, memoryText, relOf } from './relations.js'
 import { contractOf, wageFor } from './finance.js'
 import { styleTags } from './attributes.js'
 
-export const TALK_API = 'https://mini-fm-talk.meongkune.workers.dev/talk'
+// 개발 모드에서만: localStorage 'talk-api'에 미리보기 버전 주소를 넣으면 그 서버로 시험한다 (배포 전 확인용)
+const devApi = () => { try { return import.meta.env.DEV && localStorage.getItem('talk-api') } catch { return null } }
+export const TALK_API = devApi() || 'https://mini-fm-talk.meongkune.workers.dev/talk'
 export const MAX_TURNS = 6
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
@@ -302,6 +304,22 @@ export function applyDeal({ player, deal, renew, addPromise, round }) {
     addPromise(player.id, { kind: 'raise', cond: 6.9, minApps: 10, target, made: round, text: `이번 시즌 활약(평균 평점 6.9·10경기 이상)하면 다음 시즌 €${target}M으로 인상` })
   }
   return { ok: true }
+}
+
+/**
+ * 기자회견 직접 답변: 기자단이 내 문장의 뜻·세기·사실 여부를 읽고 기사 제목·재질문·반응을 쓴다.
+ * 효과는 게임 규칙(press.js aiOption → applyAnswer)이 정한다. 실패하면 { failed } → 단어 규칙으로 해석.
+ */
+export async function sayToPress({ q, text, ctx, playerFacts = '', earlier = [] }) {
+  return callTalk({
+    mode: 'press', message: text, history: [],
+    press: {
+      kind: ctx.kind, headline: ctx.headline, team: ctx.team.name, opp: ctx.opp?.name || '', context: ctx.facts || '',
+      reporter: `${q.reporter.name}(${q.reporter.outlet})`, question: q.text, why: q.why || '', player: playerFacts,
+      options: q.options.map((o) => ({ key: o.key, label: o.label, line: o.line })),
+      earlier: earlier.slice(-4),
+    },
+  }, 20000)
 }
 
 /** 이적 협상: 상대 구단 단장(AI)에게 말하기. 서버가 안 되면 게임 판단 문구를 그대로 쓴다 */

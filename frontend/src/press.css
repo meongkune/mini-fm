@@ -142,7 +142,8 @@
 .pw-row { display: flex; align-items: center; gap: 8px; }
 .pw-row .muted { margin-right: auto; color: rgba(255,255,255,.5); }
 .pa-read { display: block; margin-top: 6px; font-size: .72rem; font-weight: 700; opacity: .85; }
-.pa-read small { opacity: .7; }
+.pa-read small { opacity: .85; font-weight: 500; }
+.pa-truth { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-style: normal; font-size: .66rem; color: var(--t); border: 1px solid var(--t); }
 
 /* 질문 이유·답변 영향 (무엇 때문에 묻는지, 무엇이 바뀌는지 바로 보이게) */
 .rq-why { margin: 8px 0 0; font-size: .74rem; color: rgba(255,255,255,.62); font-weight: 700; }

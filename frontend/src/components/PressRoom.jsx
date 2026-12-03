@@ -1,10 +1,12 @@
 // 기자회견장: 스폰서 월·카메라 플래시·마이크 데스크 위에서 기자 질문에 답하고, 옆에서 SNS 반응이 실시간으로 올라온다
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Crest } from './Badges.jsx'
 import SocialPost from './SocialPost.jsx'
-import { OUTLETS, classifyAnswer, fxChips, mediaLabel } from '../game/press.js'
+import { OUTLETS, aiOption, classifyAnswer, followUpQuestion, fxChips, mediaLabel, pressPlayerFacts } from '../game/press.js'
+import { sayToPress } from '../game/aiTalk.js'
 
+const TRUTH = { false: ['사실과 다른 말', '#ef4444'], unverifiable: ['확인 안 된 주장', '#f59e0b'] }
 const TONE = { calm: ['차분', '#60a5fa'], soft: ['온화', '#22c55e'], bold: ['강경', '#f59e0b'], harsh: ['도발·비판', '#ef4444'] }
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -36,9 +38,13 @@ function sumFx(list) {
  * ctx: { kind: 'pre'|'post', key, team, opp, headline }
  * onAnswer(q, opt) → { fx, posts }   onClose(answered)
  */
-export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 50 }) {
+export default function PressRoom({ ctx, questions: initial, onAnswer, onClose, save = {}, media = 50 }) {
   const navigate = useNavigate()
+  const [questions, setQuestions] = useState(initial) // 직접 답변에 기자가 재질문하면 현재 질문 바로 뒤에 끼워 넣는다
   const [idx, setIdx] = useState(0)
+  const [busy, setBusy] = useState(false) // 기자들이 내 답을 듣고 해석하는 중
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, []) // 개발 모드는 붙였다 떼었다 다시 붙이므로 붙을 때마다 되살린다
   const [answers, setAnswers] = useState([]) // { q, opt, fx, posts }
   const [feed, setFeed] = useState([])
   const [flash, setFlash] = useState(0)
@@ -58,11 +64,19 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
     if (reduced()) { setFeed((f) => [...posts.map((p) => ({ ...p, fresh: true })), ...f]); return }
     posts.forEach((p, i) => setTimeout(() => setFeed((f) => [{ ...p, fresh: true }, ...f.map((x) => ({ ...x, fresh: false }))]), 350 + i * 520))
   }
-  const answerMine = () => {
+  // 직접 답변: 기자단이 문장의 뜻·세기·사실 여부를 읽는다 (대화 서버). 연결이 안 되면 단어 규칙으로 해석
+  const answerMine = async () => {
     const text = mine.trim()
-    if (!text || cur) return
-    const r = classifyAnswer(q, text)
-    answer({ ...r.opt, why: r.why })
+    if (!text || cur || busy) return
+    const rule = classifyAnswer(q, text)
+    setBusy(true)
+    const earlier = answers.filter(Boolean).map((a) => ({ q: a.q.text, a: a.opt.line }))
+    const ai = await sayToPress({ q, text, ctx, playerFacts: pressPlayerFacts(q, ctx.team, save), earlier })
+    if (!alive.current) return
+    setBusy(false)
+    answer(ai.failed ? { ...rule.opt, why: rule.why } : aiOption(q, text, ai, rule))
+    // 재질문: 원래 질문에만 한 번 (재질문의 재질문은 없음)
+    if (!ai.failed && ai.followUp && !q.followUp) setQuestions((list) => [...list.slice(0, idx + 1), followUpQuestion(q, ai.followUp), ...list.slice(idx + 1)])
     setMine(''); setWriting(false)
   }
   const answer = (opt) => {
@@ -136,16 +150,16 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
                     <button className="press-opt press-own" style={{ '--t': '#e5e7eb', '--i': q.options.length }} onClick={() => setWriting(true)}>
                       <span className="po-tone">직접</span>
                       <b>✍️ 내 말로 답하기</b>
-                      <span className="po-line">쓴 문장의 내용·말투를 보고 기자들이 해석합니다</span>
+                      <span className="po-line">쓴 문장의 뜻·말투·사실 여부를 기자들이 읽고, 애매하거나 사실과 다르면 다시 캐묻습니다</span>
                     </button>
                   ) : (
                     <div className="press-write">
-                      <textarea autoFocus maxLength={200} rows={3} value={mine} placeholder="예: 오늘 판정은 납득하기 어렵습니다. 그래도 선수들은 끝까지 싸웠어요." onChange={(e) => setMine(e.target.value)}
+                      <textarea autoFocus maxLength={200} rows={3} value={mine} disabled={busy} placeholder="예: 오늘 판정은 납득하기 어렵습니다. 그래도 선수들은 끝까지 싸웠어요." onChange={(e) => setMine(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); answerMine() } if (e.key === 'Escape') { e.stopPropagation(); setWriting(false) } }} />
                       <div className="pw-row">
-                        <span className="muted small">{mine.length}/200 · Enter로 답변</span>
-                        <button className="btn ghost small" onClick={() => setWriting(false)}>취소</button>
-                        <button className="btn small" disabled={!mine.trim()} onClick={answerMine}>답변</button>
+                        <span className="muted small">{busy ? '기자들이 받아 적는 중…' : `${mine.length}/200 · Enter로 답변`}</span>
+                        <button className="btn ghost small" disabled={busy} onClick={() => setWriting(false)}>취소</button>
+                        <button className="btn small" disabled={!mine.trim() || busy} onClick={answerMine}>{busy ? '…' : '답변'}</button>
                       </div>
                     </div>
                   )}
@@ -155,14 +169,21 @@ export default function PressRoom({ ctx, questions, onAnswer, onClose, media = 5
                 <div className="press-a">
                   <div className="pa-bubble">
                     <span className="pa-who"><Crest team={ctx.team} size={16} /> {ctx.team.short || ctx.team.name} 감독</span>
-                    {cur.opt.custom && <span className="pa-read">기자들의 해석: <b>{cur.opt.as}</b>{cur.opt.rude ? ' + 막말 논란' : ''} <small>({cur.opt.why})</small></span>}
+                    {cur.opt.custom && (
+                      <span className="pa-read">
+                        기자들의 해석: <b>{cur.opt.as}</b>{cur.opt.rude ? ' + 막말 논란' : ''}
+                        {TRUTH[cur.opt.truth] && <em className="pa-truth" style={{ '--t': TRUTH[cur.opt.truth][1] }}>{TRUTH[cur.opt.truth][0]}</em>}
+                        {cur.opt.intensity >= 3 && <em className="pa-truth" style={{ '--t': '#ef4444' }}>격한 어조</em>}
+                        {cur.opt.why && <small> — {cur.opt.why}</small>}
+                      </span>
+                    )}
                     "{cur.opt.line}"
                   </div>
                   <div className="pa-fx">
                     {fxChips(cur.fx, names).map(([t, good], i) => <span key={i} className={`fxc ${good === true ? 'up' : good === false ? 'down' : ''}`} style={{ '--i': i }}>{t}</span>)}
                     {!fxChips(cur.fx, names).length && <span className="fxc">큰 반향 없음</span>}
                   </div>
-                  <button className="btn wide" onClick={() => setIdx((i) => i + 1)}>{idx + 1 < questions.length ? '다음 질문 ▶' : '회견 마치기 ▶'}</button>
+                  <button className="btn wide" onClick={() => setIdx((i) => i + 1)}>{questions[idx + 1]?.followUp ? `${questions[idx + 1].reporter.name} 기자의 재질문 ▶` : idx + 1 < questions.length ? '다음 질문 ▶' : '회견 마치기 ▶'}</button>
                 </div>
               )}
             </section>
