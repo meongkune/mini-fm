@@ -542,18 +542,31 @@ export function stepLive(L, dt = LIVE.dt) {
         const xOf = (u) => (ks === 0 ? u : W - u)
         const press = TT(L, os).press ?? 50
         const frontU = press >= 65 ? 19 : press >= 40 ? 25 : 33 // 몰아붙이는 팀은 박스 바로 앞, 기다리는 팀은 물러서서
+        // 골킥 수비는 전형과 상관없이 같은 원리로 선다: 맨 앞줄은 상대 수비수들 앞에 폭을 맞춰 벌려 서서 나가는 길을 하나씩 막고,
+        // 그 뒤는 한 줄 물러서서 받친다. (공격수가 다섯이어도 한곳에 몰려 서지 않는다)
+        const adv = L.players.filter((p) => p.side === os && !p.gk).sort((p, q) => uOf(ks, p.tx) - uOf(ks, q.tx))
+        const fw = adv.filter((p) => p.pos === 'FW').slice(0, 5)
+        const row = (fw.length ? fw : adv.slice(0, 1)).sort((p, q) => p.ty - q.ty) // 맨 앞줄 = 공격수 전원 (없으면 가장 앞선 한 명)
+        const n = row.length
+        const allBacks = L.players.filter((p) => p.side === ks && !p.gk && p.pos === 'DF')
+        // 앞줄이 둘이면 센터백 둘을, 셋 이상이면 풀백까지 폭 전체를 나눠 맡는다
+        const backs = (n <= 2 ? [...allBacks].sort((p, q) => Math.abs(p.ty - H / 2) - Math.abs(q.ty - H / 2)).slice(0, 2) : allBacks).sort((p, q) => p.ty - q.ty)
+        row.forEach((f, i) => {
+          let ty = H / 2, bu = frontU
+          if (n > 1 && backs.length >= 2) {
+            const t = (i / (n - 1)) * (backs.length - 1)
+            const a = backs[Math.floor(t)], c = backs[Math.min(backs.length - 1, Math.floor(t) + 1)]
+            const k = t - Math.floor(t)
+            ty = H / 2 + (lerp(a.ty, c.ty, k) - H / 2) * 0.82 // 상대 수비수보다 반 발 안쪽: 가운데로 들어오는 길을 가린다
+            bu = lerp(uOf(ks, a.tx), uOf(ks, c.tx), k) + 3.5
+          } else if (n > 1) ty = H / 2 + (i - (n - 1) / 2) * 13
+          f.tx = xOf(Math.max(frontU, bu)); f.ty = clamp(ty, 4, H - 4)
+        })
+        const rowIds = new Set(row.map((p) => p.id))
+        const rowU = Math.max(...row.map((p) => uOf(ks, p.tx)))
+        for (const o of adv) if (!rowIds.has(o.id) && uOf(ks, o.tx) < rowU + 9) o.tx = xOf(rowU + 9 + (uOf(ks, o.tx) - uOf(ks, adv[0].tx)) * 0.4) // 둘째 줄은 앞줄 뒤에서 받친다
         // 상대는 공이 살아날 때까지 박스 밖에 있는다
         for (const o of L.players) if (o.side === os && uOf(ks, o.tx) < 18.5 && Math.abs(o.ty - H / 2) < 21) o.tx = xOf(18.5)
-        const cbs = L.players.filter((p) => p.side === ks && !p.gk && p.pos === 'DF').sort((p, q) => Math.abs(p.ty - H / 2) - Math.abs(q.ty - H / 2)).slice(0, 2).sort((p, q) => p.ty - q.ty)
-        const adv = L.players.filter((p) => p.side === os && !p.gk).sort((p, q) => uOf(ks, p.tx) - uOf(ks, q.tx))
-        const sts = adv.filter((p) => p.slot === 'ST').slice(0, 2)
-        const fronts = (sts.length ? sts : adv.slice(0, 1)).sort((p, q) => p.ty - q.ty) // 투톱은 둘이 벌려 서고, 원톱은 가운데에서 두 센터백 사이를 본다 (윙어는 풀백 쪽에 그대로)
-        fronts.forEach((f, i) => {
-          const cb = cbs.length === 2 && fronts.length === 2 ? cbs[i] : null
-          const wide = cb ? clamp(Math.abs(cb.ty - H / 2) * 0.75, 6, 14) : 8
-          f.tx = xOf(Math.max(frontU, cb ? uOf(ks, cb.tx) + 3.5 : frontU)) // 센터백보다 조금 바깥(공에서 먼 쪽)에서, 안쪽 길을 가리며
-          f.ty = H / 2 + (fronts.length === 2 ? (i === 0 ? -wide : wide) : 0)
-        })
       }
       if (!d.snapped) {
         // 장면 전환: 모두 준비된 자리에 선 모습으로 바로 넘어간다 (자리 잡으러 뛰어가는 과정은 보여 주지 않는다)
