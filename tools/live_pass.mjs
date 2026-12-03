@@ -43,7 +43,7 @@ for (let g = 0; g < N; g++) {
         for (const o of S.players) if (o.side !== p.side) near = Math.min(near, Math.hypot(o.x - p.x, o.y - p.y))
         const kind = e.through ? '뒷공간' : e.loft ? (len > 28 ? '띄운 긴 패스' : '띄운 패스(크로스 포함)') : len < 12 ? '짧은 땅볼(<12m)' : len < 22 ? '중간 땅볼(12~22m)' : '긴 땅볼(22m+)'
         const fwd = m ? (m.x - p.x) * (p.side === 0 ? 1 : -1) : 0
-        cur = { px: p.x, py: p.y, mid: e.to, len, kind, side: e.side, t: S.t, keys: ['전체', '종류: ' + kind, '구역: ' + (u < 35 ? '자기 진영 뒤' : u < 70 ? '가운데' : '상대 진영 앞'), '방향: ' + (fwd > 5 ? '앞으로' : fwd < -5 ? '뒤로' : '옆으로'), '압박: ' + (near < 2.5 ? '붙어 있음(<2.5m)' : near < 5 ? '가까움' : '여유'), '포지션: ' + (p.gk ? 'GK' : p.pos), ...(kind.startsWith('짧은') ? ['짧은@' + (S.dead || S.t - (S.lastDeadT ?? -9) < 0.3 ? '정지 상황' : u < 35 ? '뒤' : u < 70 ? '가운데' : u < 88 ? '앞' : '골라인 근처') + (near < 2.5 ? ' 압박' : ' 여유')] : [])] }
+        cur = { px: p.x, py: p.y, mid: e.to, len, kind, side: e.side, t: S.t, keys: ['전체', '종류: ' + kind, '구역: ' + (u < 35 ? '자기 진영 뒤' : u < 70 ? '가운데' : '상대 진영 앞'), '방향: ' + (fwd > 5 ? '앞으로' : fwd < -5 ? '뒤로' : '옆으로'), '압박: ' + (near < 2.5 ? '붙어 있음(<2.5m)' : near < 5 ? '가까움' : '여유'), '포지션: ' + (p.gk ? 'GK' : p.pos), '자리(주는 쪽): ' + p.slot, ...(m ? ['자리(받는 쪽): ' + m.slot] : []), ...(kind.startsWith('짧은') ? ['짧은@' + (S.dead || S.t - (S.lastDeadT ?? -9) < 0.3 ? '정지 상황' : u < 35 ? '뒤' : u < 70 ? '가운데' : u < 88 ? '앞' : '골라인 근처') + (near < 2.5 ? ' 압박' : ' 여유')] : [])] }
       } else if (e.type === 'offside') close('off')
       else if (e.type === 'intercept') close('cut', S)
       else if (e.type === 'restart') close(e.kind === 'fk' || e.kind === 'fkx' || e.kind === 'pen' || e.kind === 'kickoff' ? 'ok' : 'out')
