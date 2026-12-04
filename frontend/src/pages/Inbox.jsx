@@ -1,5 +1,6 @@
 import MoneyInput, { bothText } from '../components/MoneyInput.jsx'
 import RichText from '../components/RichText.jsx'
+import MailFacts from '../components/MailFacts.jsx'
 import Avatar from '../components/Avatar.jsx'
 import PlayerSheet from '../components/PlayerSheet.jsx'
 import Rating from '../components/Rating.jsx'
@@ -93,7 +94,7 @@ export default function Inbox() {
                 <span>{m.type === 'talk-log' ? (m.body || '').split(NL)[0] : m.reply}</span>
                 <button className="btn small" onClick={() => setLog(t)}>💬 대화 보기 ({t.lines.length})</button>
               </div>
-            ) : <>{!t && <PlayerStrip m={m} />}<RichText text={m.body} /></>}
+            ) : <>{!t && <PlayerStrip m={m} />}<MailFacts m={m} st={status[m.playerId] || {}} mine={myTeam.players.some((p) => p.id === m.playerId)} save={save} Body={RichText} /></>}
             {m.actions && !m.resolved && m.type !== 'talk' && (
               <div className="options">
                 {m.actions.map(([k, label, desc]) => (

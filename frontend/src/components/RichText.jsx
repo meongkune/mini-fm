@@ -7,7 +7,7 @@
 import Rating from './Rating.jsx'
 
 // 금액: '€140M (2,000억)/년', '€1.9M', '−€20K', '4.8억 원', '3,000만 원'
-const MONEY = /([−-]?€[\d.,]+[MK]?)(?:\s*\(([^()]*?(?:억|만)[^()]*?)\))?(\/년|\/주)?|([\d.,]+억(?:\s?[\d,]+만)?\s?원|[\d,]+만\s?원)/g
+export const MONEY = /([−-]?€[\d.,]+[MK]?)(?:\s*\(([^()]*?(?:억|만)[^()]*?)\))?(\/년|\/주)?|([\d.,]+억(?:\s?[\d,]+만)?\s?원|[\d,]+만\s?원)/g
 const HAS_MONEY = new RegExp(MONEY.source)
 // 수치 변화: '사기 63 → 69', '신뢰 52→49', '팬 민심 41 → 45'
 const STAT = /([가-힣]{1,6}(?: [가-힣]{1,4})?) (\d{1,3}(?:\.\d)?) ?→ ?(\d{1,3}(?:\.\d)?)(?![\d.]*\s?[MK억%])/g
@@ -52,7 +52,7 @@ function tokens(text) {
 }
 
 /** 한 문장 꾸미기 */
-function inline(text, key) {
+export function inline(text, key) {
   const parts = []
   let last = 0
   let n = 0
@@ -118,10 +118,10 @@ function Deals({ list, k }) {
   )
 }
 
-export default function RichText({ text = '' }) {
+export default function RichText({ text = '', dim = false }) {
   const lines = String(text).split('\n')
   return (
-    <div className="rich">
+    <div className={`rich ${dim ? 'dim' : ''}`}>
       {lines.map((line, li) => {
         if (!line.trim()) return <div key={li} className="rt-gap" />
         // 이적 소식: ' / '로 이어진 거래들을 목록 카드로
