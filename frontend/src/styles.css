@@ -1503,6 +1503,17 @@ html.desktop .mk-cards { grid-template-columns: repeat(2, 1fr); }
 .m2-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #a78bfa; }
 .m2-body { padding: 0 12px 11px 45px; font-size: .8rem; line-height: 1.6; }
 .m2-body p { margin: 0 0 6px; }
+/* 메시지 본문 (components/RichText.jsx): 문장마다 한 줄, 금액은 굵게·원화는 작게, 긴 이름 목록은 작은 글씨 */
+.rich { display: grid; gap: 5px; margin-bottom: 6px; }
+.rich .rt-s { margin: 0; }
+.rt-gap { height: 4px; }
+.rt-m { display: inline-flex; align-items: baseline; gap: 4px; margin: 0 1px; padding: 0 6px; border-radius: 6px; background: rgba(250, 204, 21, .1); white-space: nowrap; }
+.rt-m b { color: #fde68a; font-weight: 800; font-size: 1.05em; }
+.rt-m small { color: var(--muted); font-size: .78em; font-weight: 600; }
+.rt-arrow { display: inline-block; margin: 0 4px; color: #a78bfa; font-weight: 800; }
+.rt-chg { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin-top: 3px; }
+.rt-delta { margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: .72em; font-weight: 800; color: #c4b5fd; background: rgba(167, 139, 250, .14); white-space: nowrap; }
+.rt-list { display: block; margin-top: 3px; font-size: .74rem; line-height: 1.5; color: var(--muted); }
 /* 홈 대시보드 메시지 */
 .di-sub { margin: 6px 0 4px; font-size: .7rem; font-weight: 800; color: #fdba74; }
 .di-sub.muted { color: var(--muted); }

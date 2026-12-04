@@ -1,4 +1,5 @@
 import MoneyInput, { bothText } from '../components/MoneyInput.jsx'
+import RichText from '../components/RichText.jsx'
 import { useEffect, useState } from 'react'
 import { useGame } from '../store.jsx'
 import { TALK_ACTIONS } from '../game/season.js'
@@ -62,7 +63,7 @@ export default function Inbox() {
                 <span>{m.type === 'talk-log' ? (m.body || '').split(NL)[0] : m.reply}</span>
                 <button className="btn small" onClick={() => setLog(t)}>💬 대화 보기 ({t.lines.length})</button>
               </div>
-            ) : <p>{m.body}</p>}
+            ) : <RichText text={m.body} />}
             {m.actions && !m.resolved && m.type !== 'talk' && (
               <div className="options">
                 {m.actions.map(([k, label, desc]) => (
