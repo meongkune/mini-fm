@@ -22,7 +22,7 @@ export const LIVE = {
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
   shootBias: 1.0, // 슛을 고르는 정도
-  xgK: 0.9, // 전체 득점 확률 보정
+  xgK: 1.32, // 전체 득점 확률 보정
   tire: 0.0013, rest: 0.00012, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -247,7 +247,7 @@ function decide(L, p) {
   let best = { kind: 'dribble', v: -9 }
   if (xg > 0.014 && dGoal < 27) { // 들어갈 가망이 거의 없는 먼 거리 슛은 하지 않는다
     // 좋은 자리가 아니어도 때린다: 실제 축구의 슛 대부분은 득점 확률 10% 안팎이다
-    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.45 : 0.3) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.4 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * LIVE.shootBias // 골문이 열렸으면 망설이지 않는다
+    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.5 : 0.38) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.85 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * LIVE.shootBias // 골문이 열렸으면 망설이지 않는다
     if (v > best.v) best = { kind: 'shoot', v, xg }
   }
   // ── 패스 ──
@@ -280,11 +280,14 @@ function decide(L, p) {
     const gain = gain0 > 1 ? 1 + (gain0 - 1) * 0.4 : gain0 // 멀리 보낸다고 그만큼 좋은 것은 아니다 (무작정 길게 차지 않는다)
     const box = inBox(side, lead.x, lead.y) ? 0.26 : 0
     const mxg = xgOf(L, m, lead)
-    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !m.run ? 0.25 : 0) + box - riskW * risk + (mxg > xg * 1.6 ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
+    // 앞으로 보낸 공은 받는 선수가 돌아설 여유가 있어야 값지다: 수비를 등에 업은 선수에게 찔러 준 공은 전진이 아니다
+    //   그리고 끊길 것 같은 길로 보낸 공은 그만큼 전진의 값이 깎인다 (닿아야 전진이다)
+    const room = (m.run || giveGo || third || lap || dead ? 1 : 0.35 + 0.65 * space) * clamp(1 - risk * (0.7), 0.25, 1)
+    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !m.run ? 0.25 : 0) + box - riskW * risk + (mxg > xg * 1.6 ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
     // 긴 패스: 반대편으로 넓게 벌려 주거나, 뒷공간으로 뛰는 동료에게 넘겨 준다
     if (loft && space > 0.8 && Math.abs(m.y - p.y) > 22) v += 0.35
     // 박스 앞으로 올라온 2선에게 내준다 (공격수만 슛하지 않게)
-    { const dg = dist(lead, g); if (m.pos !== 'FW' && dg > 14 && dg < 25 && Math.abs(lead.y - H / 2) < 16 && space > 0.5 && u > 70) v += 0.45 }
+    { const dg = dist(lead, g); if (m.pos !== 'FW' && dg > 14 && dg < 26 && Math.abs(lead.y - H / 2) < 17 && space > 0.4 && u > 64) v += 0.6 }
     if (len > 18 && m.run && um > u + 8) v += (0.3 + (phil === 'direct' || phil === 'counter' ? 0.25 : 0)) * (0.6 + (p.vision ?? 70) / 175) // 시야가 좋을수록 침투를 본다
     // 수비 라인이 높을수록 그 뒤로 넘겨 주는 공이 위협적이다 (하이 블록의 대가)
     if (loft && m.run && um > u + 10) v += clamp((105 - line - 30) / 55, 0, 0.55)
@@ -734,6 +737,15 @@ export function stepLive(L, dt = LIVE.dt) {
           const ut = uOf(side, p.tx)
           const want = uo - (p.pos === 'FW' ? -3 : 5)
           if (uo > 42 && ut < want) { const nu = Math.min(want, line - 0.6); if (nu > ut) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 7) p.sprint = true } }
+          // 2선 가담: 공이 상대 골문 앞 3분의 1에 들어가면 가운데 미드필더는 박스 앞(골문 18~22m)까지 올라와 흘러나오는 공·컷백·중거리 슛 자리를 잡는다
+          if (p.pos === 'MF' && p.slot !== 'DM' && !p.run && uo > 70 && p.id !== b.to) {
+            const edge = clamp(uo + 1, 80, 86.5)
+            if (uOf(side, p.tx) < edge) {
+              p.tx = side === 0 ? edge : W - edge
+              p.ty = H / 2 + clamp(p.ty - H / 2, -13, 13)
+              if (uOf(side, p.x) < edge - 8) p.sprint = true
+            }
+          }
         }
         // 공격 대형: 풀백은 공 높이까지 넓게 올라와 옆에서 받아 주고, 센터백 라인도 공을 따라 올라온다 (뒤에 남아 구경하지 않는다)
         if (p.pos === 'DF' && !(L.trig && L.trig.side !== side && L.t < L.trig.until)) {
@@ -794,14 +806,24 @@ export function stepLive(L, dt = LIVE.dt) {
         const wideD = p.slot === 'LB' || p.slot === 'RB' || p.slot === 'LWB' || p.slot === 'RWB'
         const ballSide = wideD && Math.sign(b.y - H / 2) === Math.sign(p.ty - H / 2)
         let md = p.pos === 'DF' ? (ballSide ? 20 : 9) : 6
-        for (const a of L.players) if (a.side === side && !a.gk && a.id !== b.owner && !marked.has(a.id)) { const d = dist(a, { x: p.tx, y: p.ty }); if (d < md) { md = d; m = a } }
+        // 가운데 수비수 한 명은 라인 앞으로 내려와 받으려는 공격수를 따라 나간다 (나머지가 뒤를 받친다) — 앞쪽 거리는 덜 멀게 친다
+        const canStep = p.pos === 'DF' && !wideD && !marked.step
+        let far = false
+        for (const a of L.players) if (a.side === side && !a.gk && a.id !== b.owner && !marked.has(a.id)) {
+          const d0 = Math.min(dist(a, { x: p.tx, y: p.ty }), dist(a, p) + 1) // 자리 기준만이 아니라, 지금 내 옆에 서 있는 공격수도 내 몫이다
+          const ahead = (a.x - p.tx) * dir < 0
+          const d = canStep && ahead && !a.run && d0 > 9 ? Math.hypot((a.x - p.tx) * 0.55, a.y - p.ty) + 1.5 : d0
+          if (d < md) { md = d; m = a; far = d0 > 9 && !ballSide }
+        }
+        if (m && far) marked.step = true
         if (m) marked.add(m.id) // 한 공격수는 한 명만 맡는다 (여럿이 한 명에게 몰리지 않게)
         if (m) {
           // 공이 온 쪽 풀백은 자기 쪽 측면 공격수에게 미리 붙어 선다 (공을 받은 뒤에야 멀리서 뛰어나오지 않게). 골문 쪽으로 3m, 안쪽으로 반 발 — 뒷공간과 안쪽 길을 먼저 지운다
           const tight = ballSide && Math.abs(m.y - H / 2) > 12
           const k = (tight ? 0.8 : p.pos === 'DF' ? 0.72 : 0.4) * (0.7 + (p.posn ?? 70) / 230)
           p.tx = lerp(p.tx, m.x + dir * (tight ? 3 : 1.8), k); p.ty = lerp(p.ty, tight ? m.y + Math.sign(H / 2 - m.y) * 1.2 : m.y, k)
-          if (tight && dist(p, { x: p.tx, y: p.ty }) > 7) p.sprint = true
+          // 맡은 선수에게서 멀어졌으면 뛰어서 붙는다 (걸어서는 공이 도는 속도를 못 따라가 늘 몇 발 늦었다)
+          if (dist(p, { x: p.tx, y: p.ty }) > (tight ? 7 : p.pos === 'DF' ? 3.5 : 6)) p.sprint = true
         }
       }
     }
@@ -856,7 +878,9 @@ export function stepLive(L, dt = LIVE.dt) {
     const d = Math.hypot(dx, dy)
     p.tired = clamp((p.tired ?? 0) + (p.sprint && !L.dead ? LIVE.tire * (p.hard ? LIVE.pressTire : 1) * (1.6 - (p.sta ?? 70) / 100) : -LIVE.rest) * dt, 0, 0.22)
     p.hard = false
-    const top = p.pace * (p.sprint ? 1 : 0.62) * (p.id === b.owner ? 0.86 : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
+    // 복귀: 공이 없는 팀 선수가 자기 골문 쪽으로 돌아갈 때는 걷지 않는다 (걸어서는 공이 전진하는 속도를 못 따라가 수비 블록이 늘 10m 넘게 늦었다)
+    const back = !p.sprint && !L.dead && p.side !== L.poss && !p.gk ? clamp(((p.x - p.tx) * dirOf(p.side) - 2) / 8, 0, 1) : 0
+    const top = p.pace * (p.sprint ? 1 : 0.62 + 0.22 * back) * (p.id === b.owner ? 0.86 : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
     const want = Math.min(top, d * 2.6)
     const wx = d > 0.05 ? (dx / d) * want : 0
     const wy = d > 0.05 ? (dy / d) * want : 0
