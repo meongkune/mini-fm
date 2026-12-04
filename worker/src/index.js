@@ -28,7 +28,8 @@ function dealPrompt(d) {
   return `[연봉 협상] ${d.kind === 'sign' ? '이 팀으로 이적하는 개인 조건 협상' : '재계약 협상'}. 네가 원하는 조건: 연봉 €${d.ask}M/년, 계약 최대 ${d.maxYears}년. 지금 연봉 €${d.current ?? '?'}M/년.
 ${o ? `[감독의 이번 제안] 연봉 €${o.wage}M/년 · ${o.years}년${o.raise ? ' · 약속: 이번 시즌 활약하면(평균 평점 6.9 이상) 다음 시즌 연봉 25% 인상' : ''} (원하는 연봉의 ${Math.round((o.wage / d.ask) * 100)}%)` : '[감독의 이번 제안] 없음 — 대화만 하는 중'}
 연봉 협상 규칙:
-- 원하는 연봉의 95% 이상이면 대체로 수락(outcome "sign").
+${d.floor ? `- 네가 받아들일 수 있는 최소 연봉은 €${d.floor}M이다. 이보다 낮은 제안은 수락하지 않고, 역제안(counterWage)도 이보다 낮게 부르지 않는다. 대사에 말하는 금액과 counterWage는 반드시 같은 숫자다.
+` : ''}- 원하는 연봉의 95% 이상이면 대체로 수락(outcome "sign").
 - 85~95%면: '활약 시 인상' 약속이 있고 감독 신뢰가 50 이상이면 수락할 수 있다. 아니면 역제안(outcome "counter").
 - 85% 미만이면 역제안. 70% 미만이면 무시당했다고 느낀다(trustDelta 음수). 몇 번이나 터무니없으면 협상 결렬(outcome "refuse_deal").
 - 역제안(counter)일 때 counterWage(원하는 연봉과 제안 사이의 금액, €M)와 counterYears를 꼭 채운다.

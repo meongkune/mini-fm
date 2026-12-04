@@ -1,4 +1,6 @@
-import { eurBrief as eur } from '../game/finance.js'
+import { eurBrief as eur, fxState } from '../game/finance.js'
+// 연봉 협상 카드: 반올림하지 않고 소수 첫째 자리까지 (€18.9M을 €19M으로 보이면 대사 속 금액과 달라 보였다)
+const dEur = (v) => (fxState().mode === 'krw' ? eur(v) : `€${Math.round(v * 10) / 10}M`)
 // FM식 면담실: 왼쪽(또는 위) 선수 프로필 · 관계 기록, 가운데 대화 기록, 아래 답변 선택지와 직접 입력
 import MoneyInput from './MoneyInput.jsx'
 import { abilityStars, starText } from './Stars.jsx'
@@ -77,6 +79,8 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
       const floor = dealFloor(player, deal, withOffer, trust)
       const cw = Math.round(Math.min(deal.ask * 1.25, Math.max(floor, r.counterWage || deal.ask)) * 10) / 10
       setCounter({ wage: cw, years: Math.min(deal.maxYears, r.counterYears || withOffer?.years || 3), raise: !!withOffer?.raise })
+      // 선수가 말한 금액이 최소 연봉보다 낮으면 카드(서명 조건)와 대사가 엇갈린다 → 왜 다른지 한 줄로 밝힌다
+      if (!note && r.counterWage && Math.abs(r.counterWage - cw) >= 0.1) note = `선수가 말한 €${r.counterWage}M은 이 선수가 받아들이는 최소 연봉보다 낮아, 실제 서명 조건(역제안)은 €${cw}M · ${Math.min(deal.maxYears, r.counterYears || withOffer?.years || 3)}년입니다.`
     }
     setAi(r.ai)
     const delta = opening ? 0 : r.trustDelta
@@ -167,14 +171,14 @@ export default function TalkRoom({ player, team, status, reason, situation, topi
                     {/* 계약 조건을 숫자 카드로: 선수 희망 · 내 제안 · 선수 역제안 */}
                     <button type="button" className="dp-toggle" onClick={() => setDealOpen(!dealOpen)}>
                       <span>📝 계약 조건</span>
-                      <small>희망 <b>{eur(deal.ask)}</b> · 내 제안 <b>{eur(offer.wage)} · {offer.years}년</b>{counter ? <> · 역제안 <b className="dp-cnt">{eur(counter.wage)} · {counter.years}년</b></> : null}</small>
+                      <small>희망 <b>{dEur(deal.ask)}</b> · 내 제안 <b>{dEur(offer.wage)} · {offer.years}년</b>{counter ? <> · 역제안 <b className="dp-cnt">{dEur(counter.wage)} · {counter.years}년</b></> : null}</small>
                       <em>{dealOpen ? '접기 ▲' : '조건 바꾸기 ▼'}</em>
                     </button>
                     {dealOpen && <>
                     <div className="dp-terms">
-                      <div className="dp-term ask"><span>선수 희망</span><b>{eur(deal.ask)}</b><small>/년 · 최대 {deal.maxYears}년</small>{deal.current ? <em>지금 {eur(deal.current)}</em> : null}</div>
-                      <div className={`dp-term mine ${offer.wage >= deal.ask ? 'ok' : offer.wage >= deal.ask * 0.85 ? 'mid' : 'low'}`}><span>내 제안</span><b>{eur(offer.wage)}</b><small>/년 · {offer.years}년</small><em>희망의 {Math.round((offer.wage / deal.ask) * 100)}%</em></div>
-                      {counter && <div className="dp-term counter"><span>선수 역제안</span><b>{eur(counter.wage)}</b><small>/년 · {counter.years}년</small><em>이 조건이면 서명</em></div>}
+                      <div className="dp-term ask"><span>선수 희망</span><b>{dEur(deal.ask)}</b><small>/년 · 최대 {deal.maxYears}년</small>{deal.current ? <em>지금 {dEur(deal.current)}</em> : null}</div>
+                      <div className={`dp-term mine ${offer.wage >= deal.ask ? 'ok' : offer.wage >= deal.ask * 0.85 ? 'mid' : 'low'}`}><span>내 제안</span><b>{dEur(offer.wage)}</b><small>/년 · {offer.years}년</small><em>희망의 {Math.round((offer.wage / deal.ask) * 100)}%</em></div>
+                      {counter && <div className="dp-term counter"><span>선수 역제안</span><b>{dEur(counter.wage)}</b><small>/년 · {counter.years}년</small><em>이 조건이면 서명</em></div>}
                     </div>
                     <div className="dp-row">
                       <label>연봉 <MoneyInput value={offer.wage} min={0.1} onChange={(w) => setOffer({ ...offer, wage: w })} /> /년</label>

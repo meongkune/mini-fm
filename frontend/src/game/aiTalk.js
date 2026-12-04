@@ -219,7 +219,8 @@ export async function sayToPlayer({ player, team, status, message, intent = null
           situation, reason, topic: T.label, demand: T.demand, memory: memoryText({ ...st, trust }),
           context, // 이번 시즌 상황 (contextOf) — 예전 워커는 이 칸을 무시한다
           important: !!deal || ['contract', 'transfer', 'wage'].includes(topic), // 중요한 대화는 더 좋은 모델로
-          ...(deal ? { deal: { ...deal, offer } } : {}),
+          // floor: 게임이 정한 이 선수의 최소 연봉 — 말로는 더 낮게 역제안하고 카드엔 최소 연봉이 뜨던 엇갈림을 막는다
+          ...(deal ? { deal: { ...deal, offer, floor: dealFloor(player, deal, offer, trust) } } : {}),
         },
       })
     // 대화 중 실패: 엉뚱한 규칙 답 대신 '못 받음'을 알린다 (화면이 보낸 말을 돌려놓고 발언 횟수·신뢰를 건드리지 않는다)
