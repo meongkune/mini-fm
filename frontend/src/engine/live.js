@@ -22,7 +22,7 @@ export const LIVE = {
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
   shootBias: 1.0, // 슛을 고르는 정도
-  xgK: 1.18, // 전체 득점 확률 보정
+  xgK: 1.26, // 전체 득점 확률 보정
   tire: 0.0013, rest: 0.00012, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -70,7 +70,7 @@ export function syncLive(L, lineups, tactics, mult = () => 1) {
   const have = new Set(L.players.map((p) => p.id))
   lineups.forEach((xi, side) => xi.forEach((p) => {
     if (!have.has(p.id)) { const q = newPlayer(p, side, mult(p, side)); q.x = W / 2 + (side === 0 ? -4 : 4); q.y = 1; L.players.push(q) }
-    else Object.assign(L.players.find((q) => q.id === p.id), skillsOf(p, mult(p, side)))
+    else Object.assign(L.players.find((q) => q.id === p.id), skillsOf(p, mult(p, side)), { hurt: !!p.hurt })
   }))
   L.byId = Object.fromEntries(L.players.map((p) => [p.id, p]))
   if (L.ball.owner && !L.byId[L.ball.owner]) L.ball.owner = null
@@ -308,6 +308,7 @@ function decide(L, p) {
     if (!dead && gain < -0.45 && pressure > 2.8 && u > 45) v -= 0.3 + (-gain - 0.45) * 0.8 // 압박도 없는데 상대 진영에서 10m 넘게 뒤로 돌리는 패스는 꺼린다
     if (phil === 'possession' && risk < 0.12 && len < 20) v += 0.22 // 점유: 확실한 짧은 패스를 먼저 본다
     if (!dead && !loft && risk < 0.1 && space > 0.7 && u < 68) v += /*circ*/ (u < 48 ? 0.3 : 0.18) // 확실하게 비어 있는 동료에게 돌린다 (앞이 막혔으면 뒤·옆으로 돌리며 기다린다)
+    if (dead === 'kickoff') v += um < u - 3 && len < 30 ? 0.9 : -0.4 // 킥오프는 뒤에서 받는 동료에게 내주고 시작한다
     if (m.gk) v -= 0.5
     if (m.id === b.from) v -= 0.3 + (p.gave === m.id ? 0.6 : 0) // 바로 되돌려 주는 패스는 덜 고른다 (방금 그 선수에게 줬다 받은 공이면 더)
     v += (rng.random() - 0.5) * 2 * (0.21 - (p.vision ?? 70) / 800) // 시야가 좋을수록 판단이 덜 흔들린다
@@ -524,11 +525,21 @@ export function stepLive(L, dt = LIVE.dt) {
       tk.tx = d.type === 'throw' ? d.spot.x : d.spot.x - dir * 0.7; tk.ty = d.spot.y; tk.sprint = true
       if (d.type === 'kickoff') {
         // 킥오프: 양 팀 모두 자기 진영 안에 선다 (차는 선수도 중앙선을 넘지 않는다). 동료 한 명이 바로 옆에서 받는다
-        for (const p of L.players) { const u = uOf(p.side, p.tx); if (u > 51.3) p.tx = p.side === 0 ? 51.3 : W - 51.3 }
+        //   중앙선을 넘는 자리를 선 위로 잘라 붙이지 않는다 — 팀 전체의 앞뒤 간격을 같은 비율로 줄여 자기 진영 안에 넣는다 (줄 간격·좌우 순서 유지)
+        for (const sd of [0, 1]) {
+          const team = L.players.filter((p) => p.side === sd && !p.gk)
+          const us = team.map((p) => uOf(sd, p.tx))
+          const lo = Math.min(...us), hi = Math.max(...us)
+          const top = sd === tk.side ? 51.6 : 47 // 받는 팀 앞줄은 센터서클에 걸리지 않게 조금 뒤
+          if (hi > top) for (const p of team) { const nu = lo + ((uOf(sd, p.tx) - lo) / Math.max(1, hi - lo)) * (top - lo); p.tx = sd === 0 ? nu : W - nu }
+        }
         tk.tx = d.spot.x - dir * 0.6; tk.ty = d.spot.y
-        const mate = field(L, tk.side).filter((p) => p.id !== tk.id).sort((p, q) => dist(p, d.spot) - dist(q, d.spot))[0]
-        if (mate) { mate.tx = d.spot.x - dir * 4; mate.ty = d.spot.y + 5 }
-        for (const o of L.players) if (o.side !== tk.side && dist({ x: o.tx, y: o.ty }, d.spot) < 9.5) { o.tx = d.spot.x + dir * 9.6 }
+        // 차는 선수는 한 명. 뒤에서 받는 선수는 공격수가 아닌 가장 가까운 선수(보통 중앙 미드필더)가 11m 뒤에서
+        const mates = field(L, tk.side).filter((p) => p.id !== tk.id)
+        const mate = (mates.filter((p) => p.pos !== 'FW').length ? mates.filter((p) => p.pos !== 'FW') : mates).sort((p, q) => dist({ x: p.tx, y: p.ty }, d.spot) - dist({ x: q.tx, y: q.ty }, d.spot))[0]
+        if (mate) { mate.tx = d.spot.x - dir * 11; mate.ty = d.spot.y + (mate.ty >= d.spot.y ? 2 : -2) }
+        // 받는 팀은 센터서클 밖: 원 안에 걸린 선수는 원 둘레로 (자기 골문 쪽으로) 물러선다
+        for (const o of L.players) if (o.side !== tk.side) { const dd = dist({ x: o.tx, y: o.ty }, d.spot); if (dd < 9.8) { const dy = o.ty - d.spot.y; o.tx = d.spot.x + dir * Math.sqrt(Math.max(0, 9.8 * 9.8 - dy * dy)) } }
       }
       if (d.type === 'throw') {
         // 스로인: 가까운 동료 둘이 받으러 온다 (한 명은 터치라인을 따라 앞, 한 명은 안쪽 뒤)
@@ -880,7 +891,8 @@ export function stepLive(L, dt = LIVE.dt) {
     p.hard = false
     // 복귀: 공이 없는 팀 선수가 자기 골문 쪽으로 돌아갈 때는 걷지 않는다 (걸어서는 공이 전진하는 속도를 못 따라가 수비 블록이 늘 10m 넘게 늦었다)
     const back = !p.sprint && !L.dead && p.side !== L.poss && !p.gk ? clamp(((p.x - p.tx) * dirOf(p.side) - 2) / 8, 0, 1) : 0
-    const top = p.pace * (p.sprint ? 1 : 0.62 + 0.22 * back) * (p.id === b.owner ? 0.86 : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
+    if (p.hurt) p.sprint = false // 다친 채 남은 선수: 절뚝이며 자리만 지킨다 (전력 질주·압박을 못 한다)
+    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : 0.62 + 0.22 * back) * (p.id === b.owner ? 0.86 : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
     const want = Math.min(top, d * 2.6)
     const wx = d > 0.05 ? (dx / d) * want : 0
     const wy = d > 0.05 ? (dy / d) * want : 0
