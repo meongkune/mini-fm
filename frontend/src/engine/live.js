@@ -22,7 +22,7 @@ export const LIVE = {
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
   shootBias: 1.0, // 슛을 고르는 정도
-  xgK: 1.32, // 전체 득점 확률 보정
+  xgK: 1.18, // 전체 득점 확률 보정
   tire: 0.0013, rest: 0.00012, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -144,7 +144,7 @@ function anchors(L) {
     const side = L.poss
     const u = uOf(side, b.x)
     const holder = b.owner || nearest(L, side, b)?.id
-    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder }).pos
+    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9 }).pos
   }
   L.anchors = pos
   L.anchorAt = L.t

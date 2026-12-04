@@ -130,7 +130,8 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
     let back = 14 + 22 * (t.line / 100) + (bu - 52.5) * 0.45 // 라인 높이 + 공을 따라 물러서고 올라옴
     if (t.press >= 60 && bu > 62) back += ((t.press - 50) / 50) * 9 // 전방 압박: 상대 진영에서 블록
     const len = 34 - ((t.press - 50) / 50) * 3 - (counter ? 4 : 0)
-    back = clamp(Math.min(back, bu - 3, bu - len + (t.press >= 60 ? 5 : 2)), 6, 62) // 블록은 공과 자기 골문 사이에 선다 (앞선만 공 높이까지 나간다) // 두 줄 사이 간격: 내려앉는 팀일수록 촘촘
+    const lift = live?.lift ? live.lift * clamp((bu - 22) / 16, 0, 1) : 0 // 실시간 엔진: 공이 박스에서 멀면 라인을 올려 미드필드와 간격을 좁힌다 (자기 박스 앞에서는 그대로)
+    back = clamp(Math.min(back + lift, bu - 3, bu - len + (t.press >= 60 ? 5 : 2) + lift), 6, 62) // 블록은 공과 자기 골문 사이에 선다 (앞선만 공 높이까지 나간다) // 두 줄 사이 간격: 내려앉는 팀일수록 촘촘
     const half = halfW ?? 19 - (counter ? 2 : 0) // 수비 블록 폭 약 38m (전술 탭에서 좌우로 벌려 놓은 만큼)
     const out = {}
     for (const p of lineups[side]) {
