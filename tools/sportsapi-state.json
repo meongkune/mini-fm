@@ -8672,7 +8672,8 @@
    "sid": 945830,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "MAR-8093": {
    "sid": 149593,
@@ -8748,7 +8749,8 @@
    "sid": 39070,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "LIL-260879": {
    "sid": 1140859,
@@ -8796,7 +8798,8 @@
    "sid": 827506,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "LIL-9861": {
    "sid": 361780,
@@ -8907,7 +8910,8 @@
    "sid": 1116955,
    "lid": "ligue-1",
    "ovr": 68,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PSG-3225": {
    "sid": 155995,
@@ -8969,7 +8973,8 @@
    "sid": 1401005,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "AJA-175724": {
    "sid": 1151803,
@@ -8982,25 +8987,29 @@
    "sid": 913942,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "AJA-131752": {
    "sid": 997104,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "AJA-3631": {
    "sid": 782240,
    "lid": "ligue-1",
    "ovr": 65,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "AJA-153924": {
    "sid": 1087805,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "AJA-177412": {
    "sid": 1177351,
@@ -9055,7 +9064,8 @@
    "sid": 788921,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "RCL-129098": {
    "sid": 966849,
@@ -9068,7 +9078,8 @@
    "sid": 822708,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "RCL-268900": {
    "sid": 1423504,
@@ -9200,7 +9211,8 @@
    "sid": 1117597,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "MIL-256424": {
    "sid": 1409700,
@@ -9371,7 +9383,8 @@
    "sid": 1407848,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ASM-6696": {
    "sid": 15219,
@@ -9391,7 +9404,8 @@
    "sid": 875548,
    "lid": "ligue-1",
    "ovr": 70,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "SPO-283132": {
    "sid": 1002343,
@@ -9403,7 +9417,8 @@
    "sid": 1405239,
    "lid": "ligue-1",
    "ovr": 69,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "AZ-153974": {
    "sid": 1087931,
@@ -9415,7 +9430,8 @@
    "sid": 802138,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "NIC-279671": {
    "sid": 1893993,
@@ -9435,7 +9451,8 @@
    "sid": 1402217,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCL-150424": {
    "sid": 954059,
@@ -9455,7 +9472,8 @@
    "sid": 1131540,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCL-177695": {
    "sid": 879618,
@@ -9474,7 +9492,8 @@
    "sid": 1103079,
    "lid": "ligue-1",
    "ovr": 69,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCL-9534": {
    "sid": 149656,
@@ -9522,7 +9541,8 @@
    "sid": 848458,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "REN-10201": {
    "sid": 847983,
@@ -9556,7 +9576,8 @@
    "sid": 1445628,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "REN-8542": {
    "sid": 916041,
@@ -9637,13 +9658,15 @@
    "sid": 1407484,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "AJA-151552": {
    "sid": 1047484,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "HSV-220468": {
    "sid": 1546267,
@@ -9768,13 +9791,15 @@
    "sid": 993455,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCM-752": {
    "sid": 842391,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BMG-98746": {
    "sid": 962409,
@@ -9787,13 +9812,15 @@
    "sid": 250133,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCL-566": {
    "sid": 296434,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "NIC-245563": {
    "sid": 926506,
@@ -9806,19 +9833,22 @@
    "sid": 1120615,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "NIC-99394": {
    "sid": 919027,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "REN-147893": {
    "sid": 1049515,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "NIC-172057": {
    "sid": 985934,
@@ -9865,13 +9895,15 @@
    "sid": 1197153,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "HAC-204279": {
    "sid": 1490783,
    "lid": "ligue-1",
    "ovr": 70,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "HAC-263479": {
    "sid": 1895829,
@@ -9891,7 +9923,8 @@
    "sid": 1824137,
    "lid": "ligue-1",
    "ovr": 69,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "LIL-9222": {
    "sid": 878898,
@@ -9904,13 +9937,15 @@
    "sid": 802159,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "TOU-3362": {
    "sid": 123388,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FEY-129381": {
    "sid": 957937,
@@ -9936,13 +9971,15 @@
    "sid": 1198264,
    "lid": "ligue-1",
    "ovr": 68,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "TOU-192688": {
    "sid": 863133,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "TOU-283443": {
    "sid": 2193194,
@@ -9969,7 +10006,8 @@
    "sid": 798124,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "TOU-178669": {
    "sid": 1154630,
@@ -9995,31 +10033,36 @@
    "sid": 580642,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-178075": {
    "sid": 1195241,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-53397": {
    "sid": 190883,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-177021": {
    "sid": 1172936,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-532": {
    "sid": 794373,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-113702": {
    "sid": 1049538,
@@ -10032,13 +10075,15 @@
    "sid": 363042,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ANG-190546": {
    "sid": 1442036,
    "lid": "ligue-1",
    "ovr": 68,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "NAN-3240": {
    "sid": 48535,
@@ -10065,19 +10110,22 @@
    "sid": 557166,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-723": {
    "sid": 343971,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "LIL-212975": {
    "sid": 1512354,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "BRE-175942": {
    "sid": 1156353,
@@ -10097,37 +10145,43 @@
    "sid": 976396,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-8465": {
    "sid": 787889,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-76145": {
    "sid": 861324,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-227982": {
    "sid": 1499870,
    "lid": "ligue-1",
    "ovr": 65,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-171659": {
    "sid": 1129382,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-8778": {
    "sid": 141080,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BRE-273433": {
    "sid": 1894085,
@@ -10140,13 +10194,15 @@
    "sid": 328035,
    "lid": "ligue-1",
    "ovr": 76,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "HAC-1004": {
    "sid": 287887,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "WAT-44441": {
    "sid": 798176,
@@ -10165,13 +10221,15 @@
    "sid": 940328,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PFC-8381": {
    "sid": 802142,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "FCL-177248": {
    "sid": 1174462,
@@ -10191,7 +10249,8 @@
    "sid": 352802,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PFC-129221": {
    "sid": 1507384,
@@ -10218,7 +10277,8 @@
    "sid": 795508,
    "lid": "ligue-1",
    "ovr": 70,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PFC-116150": {
    "sid": 981168,
@@ -10231,7 +10291,8 @@
    "sid": 362014,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PFC-169339": {
    "sid": 982319,
@@ -10250,7 +10311,8 @@
    "sid": 844744,
    "lid": "ligue-1",
    "ovr": 69,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "PFC-3175": {
    "sid": 38440,
@@ -10566,7 +10628,8 @@
    "sid": 356352,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "GRO-45647": {
    "sid": 827103,
@@ -11446,7 +11509,8 @@
    "sid": 2142283,
    "lid": "ligue-1",
    "ovr": 66,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "HEE-210841": {
    "sid": 1015627,
@@ -12469,7 +12533,8 @@
    "sid": 2723962,
    "lid": "ligue-1",
    "ovr": 57,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "BEN-246194": {
    "sid": 1146008,
@@ -13531,7 +13596,8 @@
    "sid": 292665,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "QPR-126909": {
    "sid": 992301,
@@ -13796,7 +13862,8 @@
    "sid": 982613,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "BIR-172581": {
    "sid": 932628,
@@ -14499,7 +14566,8 @@
    "sid": 873534,
    "lid": "ligue-1",
    "ovr": 76,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "WAT-8854": {
    "sid": 917305,
@@ -14550,7 +14618,8 @@
    "sid": 1001858,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "WAT-160414": {
    "sid": 1102504,
@@ -15745,7 +15814,8 @@
    "sid": 1170532,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "WRE-6424": {
    "sid": 829186,
@@ -15950,7 +16020,8 @@
    "sid": 998241,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "NOR-103208": {
    "sid": 1105688,
@@ -18319,7 +18390,8 @@
    "sid": 128587,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "POR-161270": {
    "sid": 934228,
@@ -18601,7 +18673,8 @@
    "sid": 1012657,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "GEN-177169": {
    "sid": 1087514,
@@ -18898,7 +18971,8 @@
    "sid": 873421,
    "lid": "ligue-1",
    "ovr": 58,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "GET-277": {
    "sid": 350560,
@@ -19228,7 +19302,8 @@
    "sid": 1035988,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "SEV-178107": {
    "sid": 1097719,
@@ -19365,7 +19440,8 @@
    "sid": 122810,
    "lid": "ligue-1",
    "ovr": 72,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "LEV-182201": {
    "sid": 1215079,
@@ -19685,7 +19761,8 @@
    "sid": 844942,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "KOE-272307": {
    "sid": 1402924,
@@ -19799,7 +19876,8 @@
    "sid": 1129527,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "WOL-205467": {
    "sid": 1031283,
@@ -19951,7 +20029,8 @@
    "sid": 1127191,
    "lid": "ligue-1",
    "ovr": 71,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "BOL-291032": {
    "sid": 1544466,
@@ -20103,7 +20182,8 @@
    "sid": 877979,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "USL-176076": {
    "sid": 1510503,
@@ -20865,7 +20945,8 @@
    "sid": 1005648,
    "lid": "ligue-1",
    "ovr": 69,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "QPR-16925": {
    "sid": 155717,
@@ -20883,7 +20964,8 @@
    "sid": 369650,
    "lid": "ligue-1",
    "ovr": 76,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "RCL-188389": {
    "sid": 1387161,
@@ -20917,7 +20999,8 @@
    "sid": 152813,
    "lid": "ligue-1",
    "ovr": 76,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "ASM-244696": {
    "sid": 1403216,
@@ -20930,7 +21013,8 @@
    "sid": 1149152,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "ASM-286934": {
    "sid": 1606641,
@@ -20985,7 +21069,8 @@
    "sid": 1545409,
    "lid": "ligue-1",
    "ovr": 56,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "RC-245336": {
    "sid": 1638338,
@@ -21026,7 +21111,8 @@
    "sid": 1545376,
    "lid": "ligue-1",
    "ovr": 73,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "HAC-276981": {
    "sid": 2073555,
@@ -21053,13 +21139,15 @@
    "sid": 1426224,
    "lid": "ligue-1",
    "ovr": 74,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "ANG-278087": {
    "sid": 2137784,
    "lid": "ligue-1",
    "ovr": 75,
-   "attr": null
+   "attr": "2026-12-07",
+   "rad": true
   },
   "RCL-246160": {
    "sid": 1545297,
@@ -22461,7 +22549,9 @@
   "FCL-149069": {
    "sid": 1012650,
    "lid": "ligue-1",
-   "ovr": 68
+   "ovr": 68,
+   "attr": "2026-12-07",
+   "rad": "none"
   },
   "NIC-156808": {
    "sid": 979315,
@@ -22473,7 +22563,9 @@
   "HAC-215579": {
    "sid": 825088,
    "lid": "ligue-1",
-   "ovr": 71
+   "ovr": 71,
+   "attr": "2026-12-07",
+   "rad": true
   },
   "HAC-178663": {
    "sid": 992026,
