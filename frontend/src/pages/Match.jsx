@@ -60,6 +60,7 @@ export default function Match() {
   const rerender = () => setVersion((v) => v + 1)
   const [phase, setPhase] = useState('pre') // pre → live → ht → live → ft
   const [paused, setPaused] = useState(false)
+  const [flag, setFlag] = useState(null) // 개발 중: '이 장면 이상함'으로 저장한 장면 { id, n, note, state }
   const [speed, setSpeed] = useState('1x')
   const [sheet, setSheet] = useState(null) // 'subs' | 'tactics'
   const [interrupt, setInterrupt] = useState(null)
@@ -104,6 +105,26 @@ export default function Match() {
   if (import.meta.env.DEV) window.__match = match // 개발 중 디버깅용
   if (import.meta.env.DEV) window.__penTest = (mine = true, pen = 78, gk = 75) => setPen({ key: 'test-' + Date.now(), atk: mine ? myIdx : 1 - myIdx, mine, takerName: '테스트 키커', pen, gk, p: 0.76 }) // 개발 중: 페널티킥 화면만 띄워 본다
   const lastTick = match && shown >= 0 ? match.timeline[shown] : null
+  // 개발 중: 지금 보고 있는 장면과 앞뒤 장면(22명 위치 기록·전술·점수)을 개발 서버에 보내 flags/ 폴더에 남긴다
+  const shownAt = useRef(0)
+  useEffect(() => { shownAt.current = performance.now() }, [shown])
+  const postFlag = (body) => fetch('/__flag', { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json())
+  const flagScene = () => {
+    if (!match || shown < 0) return
+    setPaused(true)
+    const id = String(Date.now())
+    const all = Object.fromEntries([...ctx.teams[0].players, ...ctx.teams[1].players].map((p) => [p.id, p]))
+    const body = {
+      id, at: new Date().toISOString(), key: match.key, seed: match.seed, shown, speed, frame: Math.floor(((performance.now() - shownAt.current) * SPEEDS[speed]) / 150), // 이 장면 안에서 몇 번째 그림쯤이었나 (어림)
+      score: match.timeline[shown]?.sc0 || match.score,
+      teams: ctx.teams.map((t) => t.name), myIdx,
+      sides: match.sides.map((s) => ({ tactics: s.tactics, players: s.onPitch.map((pid, k) => ({ id: pid, name: all[pid]?.name, pos: all[pid]?.pos, slot: s.slots[k] })) })),
+      ticks: match.timeline.slice(Math.max(0, shown - 2), shown + 2),
+    }
+    setFlag({ id, note: '', state: '저장 중…' })
+    postFlag(body).then((r) => setFlag((f) => (f && f.id === id ? { ...f, n: r.n, state: '저장됨' } : f))).catch(() => setFlag((f) => (f && f.id === id ? { ...f, state: '저장 실패 (개발 서버 확인)' } : f)))
+  }
+  const flagNote = () => { if (flag && flag.note.trim()) postFlag({ id: flag.id, note: flag.note.trim() }).then(() => setFlag((f) => (f ? { ...f, state: '설명까지 저장됨' } : f))) }
   const pitchXI = match && ctx ? pitchLineups(match, ctx.teams) : null
   const delay = match && lastTick ? tickDelay(pitchXI, lastTick, [match.sides[0].tactics, match.sides[1].tactics], SPEEDS[speed]) : IDLE_MS / SPEEDS[speed]
 
@@ -416,11 +437,20 @@ export default function Match() {
             <button className="btn small" onClick={() => setPaused((p) => !p)}>{paused ? '▶ 재개' : '⏸ 멈춤'}</button>
             <button className="btn small ghost" onClick={() => { setPaused(true); setSheet('subs') }}>🔁 {mySide.subsLeft}</button>
             <button className="btn small ghost" onClick={() => { setPaused(true); setSheet('tactics') }}>📋 전술</button>
+            {import.meta.env.DEV && <button className="btn small ghost" onClick={flagScene} title="지금 장면과 앞뒤 20초가량을 기록으로 남깁니다 (개발 중에만 보입니다)">🚩 이 장면 이상함</button>}
             <span className="grow" />
             {Object.keys(SPEEDS).map((s) => (
               <button key={s} className={`chip ${speed === s ? 'on' : ''}`} onClick={() => setSpeed(s)}>{s}</button>
             ))}
             <button className="chip" onClick={skip} aria-label="하프·경기 끝까지 건너뛰기" title={halfOver(match, 1) ? '후반 끝까지 건너뛰기' : '전반 끝까지 건너뛰기'}>⏭ {halfOver(match, 1) ? '후반' : '전반'}</button>
+          </div>
+        )}
+        {import.meta.env.DEV && flag && phase === 'live' && (
+          <div className="ctrl">
+            <span className="muted small">🚩 {flag.state}{flag.n ? ` · 모은 장면 ${flag.n}개` : ''}</span>
+            <input className="grow" style={{ minWidth: 0, padding: '6px 8px', borderRadius: 8, border: '1px solid #8884', background: 'transparent', color: 'inherit' }} placeholder="무엇이 이상했나요? (선택)" value={flag.note} onChange={(e) => setFlag({ ...flag, note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') flagNote() }} />
+            <button className="btn small" onClick={flagNote}>설명 저장</button>
+            <button className="btn small ghost" onClick={() => setFlag(null)}>닫기</button>
           </div>
         )}
         {(phase === 'live' || phase === 'ht') && (
