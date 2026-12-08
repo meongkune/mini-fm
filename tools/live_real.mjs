@@ -9,6 +9,7 @@ const LV = await imp('engine/live.js')
 const { buildSlots } = await imp('engine/formation.js')
 const { tacOf } = await imp('engine/tactics.js')
 const N = Number(process.argv[2]) || 20
+if (process.env.LIVE) Object.assign(LV.LIVE, JSON.parse(process.env.LIVE)) // 손잡이 값을 바꿔 가며 재 볼 때: LIVE='{"xgK":1.2}' node tools/...
 const index = JSON.parse(fs.readFileSync(path.join(FE, 'public/data/index.json'), 'utf8'))
 const d = JSON.parse(fs.readFileSync(path.join(FE, 'public/data', index.leagues.find((x) => x.id === 'premier-league').seasons[0].file), 'utf8'))
 const rngOf = (seed) => { let a = seed | 0; return { random: () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } } }
