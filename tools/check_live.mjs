@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const FE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'frontend')
 const imp = (f) => import(pathToFileURL(path.join(FE, 'src', f)).href)
 const M = await imp('engine/match.js')
+if (process.env.LIVE) Object.assign((await imp('engine/live.js')).LIVE, JSON.parse(process.env.LIVE)) // 손잡이 실험: LIVE='{"team":1}' node tools/check_live.mjs
 const N = Number(process.argv[2]) || 60
 const index = JSON.parse(fs.readFileSync(path.join(FE, 'public/data/index.json'), 'utf8'))
 const l = index.leagues.find((x) => x.id === (process.argv[3] || 'premier-league'))
