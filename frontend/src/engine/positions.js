@@ -169,6 +169,18 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
         if (n.slot === 'CB') v += Math.sign(n.l || (hashId(p.id) % 2 ? 1 : -1)) * 4 // 센터백이 벌려 선다
       }
       if (t.phil === 'counter' && DEEP.has(n.slot)) u -= 4 * prog // 중원은 따라가지 못하고 앞선만 달린다
+      if (live?.weak) {
+        // 실시간 엔진: 공이 한쪽 측면에 있으면 반대쪽 선수들은 안으로 좁혀 선다 (공에서 40m 떨어진 터치라인에 붙어 있지 않는다).
+        //   반대쪽 풀백이 가장 많이 좁히고 센터백 줄보다 처지지 않는다. 넓게 쓰라는 지시일수록 덜 좁힌다
+        const far = clamp(Math.abs(av - H / 2) / 22, 0, 1) * (mySide && Math.sign(av - H / 2) === -mySide ? 1 : 0)
+        if (far > 0) {
+          const k = live.weak * (1 - t.width / 220)
+          v -= mySide * far * k * (FULLBACK.has(n.slot) ? 15 : WIDE.has(n.slot) ? 8 : 4)
+          if (FULLBACK.has(n.slot)) u = Math.max(u, back + 3 * far)
+        }
+        const edge = WIDE.has(n.slot) && hugs ? 3.5 : 5 // 터치라인을 밟고 서지는 않는다
+        v = clamp(v, edge, H - edge)
+      }
       out[p.id] = { u: Math.min(u, offside), v: clamp(v, 2.5, H - 2.5) }
     }
     return out
