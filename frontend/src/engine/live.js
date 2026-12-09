@@ -30,12 +30,16 @@ export const LIVE = {
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
   teamXg: 1.33, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  markXg: 0, // 붙어 있는 수비가 슛을 방해하는 정도를 더 키운다(0~1)
+  stPick: 0, // 스트라이커가 확률 낮은 자리(득점 확률 13% 아래)에서 슛 대신 동료를 찾는 정도
+  teamWing: 1, // 윙어의 득점 가담(0 끔 · 1 켬): 반대편 공격 때 먼 포스트로 들어오고, 안쪽에서 슛을 더 고른다
   teamTuck: 0.3, // 수비 줄 좁히기(0~0.4): 수비수들이 서는 폭을 그만큼 줄인다
   teamCover: 0, // 커버 임무: 압박하는 선수 뒤를 받치는 한 명 (0 끔 · 1 켬)
   teamBox: 0, teamWide: 0, // 공격 배정: 박스 자리(0 끔 · 1 기본)와 폭 담당(0 끔 · 1 켬)
   team: 1, // 팀 판단(team.ts): 1이면 수비 전담을 팀이 한 번에 배정하고, 내려앉은 팀은 앞뒤 간격을 좁힌다. 0이면 예전 방식 그대로
 }
 
+const WINGS = new Set(['LW', 'RW', 'LM', 'RM'])
 const xgK = () => LIVE.xgK * (LIVE.team ? LIVE.teamXg : 1)
 const shootBias = () => LIVE.shootBias * (LIVE.team ? LIVE.teamShoot : 1)
 
@@ -201,7 +205,8 @@ function xgOf(L, p, pt = p) {
   const angK = clamp(Math.abs(ang) / 0.5, 0.25, 1.15)
   let block = 0
   for (const o of L.players) if (o.side !== p.side && !o.gk) { const l = laneDist(o, pt, g); if (l.d < 1.3 && l.k > 0.05 && l.k < 0.95) block++ }
-  const press = nearOppDist(L, p, pt) < 1.6 ? 0.75 : 1
+  const nod = nearOppDist(L, p, pt)
+  const press = nod < 1.6 ? 0.75 - LIVE.markXg * 0.2 : nod < 2.8 ? 1 - LIVE.markXg * 0.2 : 1 // 수비가 바짝 붙어 있으면 넣기 어렵다 (붙어 다니는 수비를 달고 있는 스트라이커보다, 비어서 들어오는 선수의 슛이 값지다)
   // 밀집 수비: 박스 안과 그 앞에 수비가 많을수록 슛이 어렵다 (로우 블록의 이점)
   let crowd = 0
   for (const o of L.players) if (o.side !== p.side && !o.gk && Math.abs(o.x - g.x) < 22 && Math.abs(o.y - H / 2) < 22) crowd++
@@ -257,7 +262,7 @@ function decide(L, p) {
   let best = { kind: 'dribble', v: -9 }
   if (xg > 0.014 && dGoal < 27) { // 들어갈 가망이 거의 없는 먼 거리 슛은 하지 않는다
     // 좋은 자리가 아니어도 때린다: 실제 축구의 슛 대부분은 득점 확률 10% 안팎이다
-    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.5 : 0.38) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.85 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) - (p.pos === 'FW' && dGoal > 18 && Math.abs(p.y - H / 2) < 12 ? LIVE.fwFar : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * shootBias() // 골문이 열렸으면 망설이지 않는다
+    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.5 : 0.38) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.85 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) - (p.pos === 'FW' && (!LIVE.teamWing || p.slot === 'ST') && dGoal > 18 && Math.abs(p.y - H / 2) < 12 ? LIVE.fwFar : 0) + (LIVE.teamWing && WINGS.has(p.slot) && dGoal < 24 ? LIVE.teamWing * 0.3 : 0) - (p.slot === 'ST' && xg < 0.13 ? LIVE.stPick * clamp((0.13 - xg) / 0.08, 0, 1) : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * shootBias() // 골문이 열렸으면 망설이지 않는다
     if (v > best.v) best = { kind: 'shoot', v, xg }
   }
   // ── 패스 ──
@@ -789,6 +794,17 @@ export function stepLive(L, dt = LIVE.dt) {
               p.ty = H / 2 + clamp(p.ty - H / 2, -13, 13)
               if (uOf(side, p.x) < edge - 8) p.sprint = true
             }
+          }
+        }
+        // 반대편 윙어: 공이 내 쪽 측면이 아닌 곳에서 상대 골문 앞으로 가면, 벌려 서 있지 않고 먼 포스트 쪽으로 들어온다 (수비 줄에 맞춰 — 오프사이드가 되지 않게)
+        if (LIVE.teamWing && WINGS.has(p.slot) && !p.run) {
+          const uo = uOf(side, b.x)
+          const ms = Math.sign((A[p.id]?.y ?? p.y) - H / 2) || 1
+          if (uo > 62 && (b.y - H / 2) * ms < 6) {
+            const tu = Math.min(line - 0.6, Math.max(uo + 5, 87))
+            p.tx = side === 0 ? tu : W - tu
+            p.ty = H / 2 + ms * (uo > 80 ? 6 : 10)
+            if (dist(p, { x: p.tx, y: p.ty }) > 7) p.sprint = true
           }
         }
         // 공격 대형: 풀백은 공 높이까지 넓게 올라와 옆에서 받아 주고, 센터백 라인도 공을 따라 올라온다 (뒤에 남아 구경하지 않는다)
