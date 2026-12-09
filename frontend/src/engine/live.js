@@ -29,7 +29,9 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.4, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.5, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  passFree: 1, // 막 찬 공은 길 위에 선 상대만 끊는다 (0이면 예전 방식)
+  passCare: 1, // 먼 땅볼 패스를 꺼리고 가까이 열린 동료를 먼저 본다 (0이면 예전 방식)
   gkSweep: 1, // 공을 처리하러 나선 골키퍼는 상대보다 먼저 닿는 한 박스 밖이라도 끝까지 간다 (0이면 예전 방식)
   spread: 1, // 프리킥·스로인·골킥 때 같은 팀 둘이 붙어 서지 않는다 (0이면 예전 방식)
   softEdge: 1, // 터치라인 쪽으로 주는 땅볼은 약하게 (0이면 예전 방식)
@@ -310,6 +312,8 @@ function decide(L, p) {
     const openRun = m.run && space > LIVE.runSpace // 뛰어든다고 다 열린 게 아니다: 수비가 붙어 따라오면 막힌 길이다
     const room = (openRun || giveGo || third || lap || dead ? 1 : 0.35 + 0.65 * space) * clamp(1 - risk * (0.7), 0.25, 1)
     let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !openRun ? 0.25 : 0) + box - riskW * risk + (mxg > xg * LIVE.shareAt ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
+    // 먼 땅볼은 가는 동안 읽혀서 끊긴다(25m 넘는 땅볼은 열에 넷만 닿았다): 멀수록 꺼리고, 가까이 열린 동료를 먼저 본다. 길게 치는 팀은 덜 꺼린다
+    if (LIVE.passCare && !loft && !dead) v -= LIVE.passCare * clamp((len - 16) / 12, 0, 1) * (phil === 'direct' || phil === 'counter' ? 0.3 : 0.5) - (len < 15 && space > 0.45 ? LIVE.passCare * 0.12 : 0)
     // 긴 패스: 반대편으로 넓게 벌려 주거나, 뒷공간으로 뛰는 동료에게 넘겨 준다
     if (loft && space > 0.8 && Math.abs(m.y - p.y) > 22) v += 0.35
     if (cross) v += LIVE.crossV + ((m.aerial ?? 65) - 65) / 50 + ((p.cross ?? p.pass) - 70) / 80
@@ -1091,7 +1095,9 @@ export function stepLive(L, dt = LIVE.dt) {
     if (L.pendingOff && L.t >= L.pendingOff.at) { const o = L.pendingOff; L.pendingOff = null; restart(L, 'fk', o.side, o.spot); return L }
     // 공 잡기: 닿은 선수들 가운데 한 명 (둘이 다투면 능력치로)
     if (!L.shot && !(L.outUntil && L.t < L.outUntil)) {
-      const near = L.players.filter((p) => p.noTouch <= 0 && p.stun <= 0 && b.z < (p.gk && inBox(1 - p.side, p.x, p.y) ? 2.5 : 1.9) && swept(p) < (p.gk ? 1.5 : 1.05))
+      // 막 발을 떠난 공: 옆에 붙어 있다는 것만으로 끊지는 못한다 — 공이 가는 길 위에 발이 있어야 한다 (압박받는 짧은 패스가 차자마자 끊기던 문제)
+      const fresh = LIVE.passFree && b.from && L.t - (b.kickT ?? -9) < 0.3 ? L.byId[b.from]?.side : -1
+      const near = L.players.filter((p) => p.noTouch <= 0 && p.stun <= 0 && b.z < (p.gk && inBox(1 - p.side, p.x, p.y) ? 2.5 : 1.9) && swept(p) < (p.gk ? 1.5 : fresh >= 0 && p.side !== fresh ? 0.5 : 1.05))
       if (near.length) {
         let win = near[0]
         if (near.length > 1) {
