@@ -30,6 +30,7 @@ export const LIVE = {
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
   teamXg: 1.36, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  roles: 1, // 역할: 안쪽 풀백 · 벌리는/파고드는 윙어 · 내려오는/뒤를 노리는 스트라이커 (전술의 fullbacks·wingers·striker)
   patience: 1, // 동료가 따라 올라오기 전에는 혼자 내달리지 않고 공을 돌린다 (0이면 예전 방식)
   tacShape: 1, // 전술 지시가 모양으로 보이게: 라인 높이의 폭을 키우고, 강한 압박은 더 앞에서·한 명 더, 역습 팀은 뺏은 뒤 더 오래 앞으로 (0이면 예전 방식)
   weakSide: 1, // 공 반대쪽 선수들은 안으로 좁혀 선다 — 먼 쪽 풀백이 터치라인에 붙어 있지 않는다 (0이면 예전 방식)
@@ -172,7 +173,7 @@ function anchors(L) {
     const side = L.poss
     const u = uOf(side, b.x)
     const holder = b.owner || nearest(L, side, b)?.id
-    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9, lineK: LIVE.tacShape, weak: LIVE.weakSide, tuck: LIVE.team ? LIVE.teamTuck : 0 }).pos
+    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9, roles: LIVE.roles, lineK: LIVE.tacShape, weak: LIVE.weakSide, tuck: LIVE.team ? LIVE.teamTuck : 0 }).pos
   }
   L.anchors = pos
   L.anchorAt = L.t
@@ -885,12 +886,17 @@ export function stepLive(L, dt = LIVE.dt) {
           continue
         }
         // 같이 올라간다: 공 가진 동료보다 한참 뒤에 처진 미드필더·공격수는 따라붙는다 (혼자 몰고 가다 뒤로 돌릴 곳밖에 없는 장면을 줄인다)
-        if (p.slot === 'ST' && !p.run) {
+        const dropST = LIVE.roles && p.slot === 'ST' && TT(L, side).striker === 'drop' && uOf(side, b.x) < 80
+        if (dropST && !p.run) {
+          // 내려오는 스트라이커: 수비 줄에 붙어 있지 않고 공 앞 8m쯤, 미드필드와 수비 사이로 내려와 발밑으로 받는다 (공이 박스 근처에 가면 다시 올라간다)
+          const uo = uOf(side, b.x); const tu = clamp(uo + 8, 30, line - 8)
+          p.tx = side === 0 ? tu : W - tu
+        } else if (p.slot === 'ST' && !p.run) {
           const uo = uOf(side, b.x)
           const high = Math.max(Math.min(line - 1.2, uo + 30), uo + 12, 40) // 수비 라인 바로 앞 (공이 아주 뒤에 있으면 공보다 30m 앞까지만)
           if (uOf(side, p.tx) < high) p.tx = side === 0 ? Math.min(high, 100) : W - Math.min(high, 100)
         }
-        if (p.pos !== 'DF') {
+        if (p.pos !== 'DF' && !dropST) {
           const uo = uOf(side, b.x)
           const ut = uOf(side, p.tx)
           const want = uo - (p.pos === 'FW' ? -3 : 5)
@@ -921,7 +927,7 @@ export function stepLive(L, dt = LIVE.dt) {
           const uo = uOf(side, b.x) // 공이 패스로 이동 중일 때도 같은 대형을 유지한다
           const fbk = TT(L, side).fullbacks
           const wideD = p.slot === 'LB' || p.slot === 'RB' || p.slot === 'LWB' || p.slot === 'RWB'
-          if (wideD && uo > 28) {
+          if (wideD && uo > 28 && !(LIVE.roles && fbk === 'invert')) {
             const want = clamp(uo + (fbk === 'attack' ? 4 : fbk === 'stay' ? -16 : -4) + ((TT(L, side).mentality ?? 50) - 50) / 8, 18, 84)
             if (uOf(side, p.tx) < want) p.tx = side === 0 ? want : W - want
             const sgn = Math.sign(p.ty - H / 2) || 1

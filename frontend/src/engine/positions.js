@@ -171,7 +171,18 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
         if (n.slot === 'CB') v += Math.sign(n.l || (hashId(p.id) % 2 ? 1 : -1)) * 4 // 센터백이 벌려 선다
       }
       if (t.phil === 'counter' && DEEP.has(n.slot)) u -= 4 * prog // 중원은 따라가지 못하고 앞선만 달린다
-      if (live?.weak) {
+      // ── 역할 (실시간 엔진) ──
+      let roleFixed = false
+      if (live?.roles) {
+        if (FULLBACK.has(n.slot) && t.fullbacks === 'invert') { v = H / 2 + mySide * 9; u = clamp(au - 12, back + 6, 70); roleFixed = true } // 안쪽 풀백: 수비형 미드필더 옆으로 들어와 가운데 수를 늘린다
+        if (WIDE.has(n.slot)) {
+          if (t.wingers === 'wide') { v = H / 2 + mySide * (H / 2 - 4); roleFixed = true } // 벌려 서는 윙어: 공이 어디 있든 터치라인을 지켜 수비를 벌린다
+        }
+        if (n.slot === 'ST') {
+          if (t.striker === 'drop') u -= 11 * (1 - prog * 0.6) // 내려오는 스트라이커: 미드필드와 수비 사이로 내려와 받아 준다
+        }
+      }
+      if (live?.weak && !roleFixed) {
         // 실시간 엔진: 공이 한쪽 측면에 있으면 반대쪽 선수들은 안으로 좁혀 선다 (공에서 40m 떨어진 터치라인에 붙어 있지 않는다).
         //   반대쪽 풀백이 가장 많이 좁히고 센터백 줄보다 처지지 않는다. 넓게 쓰라는 지시일수록 덜 좁힌다
         const far = clamp(Math.abs(av - H / 2) / 22, 0, 1) * (mySide && Math.sign(av - H / 2) === -mySide ? 1 : 0)

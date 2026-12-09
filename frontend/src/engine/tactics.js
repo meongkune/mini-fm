@@ -115,7 +115,9 @@ export function tacOf(t = {}) {
     afterLoss: t.afterLoss || 'auto', // auto | press | drop — 공을 뺏긴 직후
     afterWin: t.afterWin || 'auto', // auto | go | keep — 공을 뺏은 직후
     dribbling: t.dribbling || 'normal', // less | normal | more — 1대1 돌파
-    fullbacks: t.fullbacks || 'normal', // stay | normal | attack — 풀백 공격 가담
+    fullbacks: t.fullbacks || 'normal', // stay | normal | attack | invert — 풀백 공격 가담 (invert = 공격 때 안쪽 미드필드로 들어온다)
+    wingers: t.wingers || 'normal', // wide | normal — 윙어: 터치라인에 벌려 서기 (보통은 올라갈수록 안으로 든다)
+    striker: t.striker || 'normal', // drop | normal — 스트라이커: 내려와 받아 주기 (보통은 마지막 수비 앞에 선다)
     longShots: t.longShots || 'normal', // less | normal | more — 중거리 슛
     goalKick: t.goalKick || 'auto', // auto | short | long
   }
