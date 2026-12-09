@@ -17,7 +17,7 @@ import { updateTeam, markOf, adherence } from './team.ts'
 /** 조정 손잡이 */
 export const LIVE = {
   dt: 0.1,
-  playSeconds: 600, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
+  playSeconds: 670, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
   thinkMin: 0.55, thinkMax: 1.5, // 공 가진 선수가 다음 판단까지 걸리는 시간
   tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.109,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
@@ -29,7 +29,7 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.4, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
   weakSide: 1, // 공 반대쪽 선수들은 안으로 좁혀 선다 — 먼 쪽 풀백이 터치라인에 붙어 있지 않는다 (0이면 예전 방식)
   passFree: 1, // 막 찬 공은 길 위에 선 상대만 끊는다 (0이면 예전 방식)
   passCare: 1, // 먼 땅볼 패스를 꺼리고 가까이 열린 동료를 먼저 본다 (0이면 예전 방식)
