@@ -108,6 +108,8 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
       setHud({ label: sim.label, shown: false })
       return
     }
+    // 경기 전(장면 없음)에 홈·원정이 바뀌어 들어오면 — 화면을 열자마자 경기 정보가 한 번 갈린다 — 선수들이 반대편 골문에서 걸어오지 않게 제자리에서 다시 세운다
+    if (!tick) { const sideKey = lineups.map((l) => l.map((p) => p.id).sort().join()).join('|'); if (sim.sideKey && sim.sideKey !== sideKey) for (const id of Object.keys(sim.pos)) delete sim.pos[id]; sim.sideKey = sideKey }
     startClip(sim, lineups, tick, tactics, nextTick)
     sim.told = 0
     // instant: 이미 다른 화면(페널티킥 직접 조작)에서 본 장면 — 다시 틀지 않고 끝난 자리로 바로 넘긴다
