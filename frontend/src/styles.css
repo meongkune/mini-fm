@@ -2117,3 +2117,14 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .std-msg { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: .8rem; }
 .std-msg.ok { background: rgba(34,197,94,.12); color: #86efac; }
 .std-msg.no { background: rgba(239,68,68,.12); color: #fca5a5; }
+.std-grade { margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: .68rem; font-weight: 800; vertical-align: middle; background: rgba(255,255,255,.08); color: var(--muted); }
+.std-grade.g1 { color: #93c5fd; background: rgba(59,130,246,.14); }
+.std-grade.g2 { color: #86efac; background: rgba(34,197,94,.14); }
+.std-grade.g3 { color: #fcd34d; background: rgba(245,158,11,.16); }
+.std-grade.g4 { color: #f0abfc; background: rgba(217,70,239,.16); }
+.std-build li.on, .std-pick-ups li.on { border-color: rgba(96,165,250,.7); background: rgba(59,130,246,.1); }
+.sb-btns { display: flex; gap: 4px; }
+.sb-eye.on { background: rgba(59,130,246,.3); }
+.std-pick-ups { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+.std-pick-ups li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.std-pick-ups li.off { opacity: .6; }

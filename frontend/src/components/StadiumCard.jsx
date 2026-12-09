@@ -5,6 +5,8 @@ import { eur, gateModel } from '../game/finance.js'
 import { SIDES, condK, crowdOf, fullSeatsOf, opsK, repairCost, seatsBySide, sponsorK, stadiumModel, tvK, upgradesOf, PER_TIER, sideKind } from '../game/stadium.js'
 
 const Stadium3D = lazy(() => import('./Stadium3D.jsx'))
+// 구장 등급: 다 지었을 때 좌석 기준
+const GRADES = [[15000, '동네 구장'], [25000, '지역 구장'], [40000, '중형 구장'], [55000, '대형 구장'], [Infinity, '명문 구장']]
 const pctText = (k) => `${k >= 1 ? '+' : '−'}${Math.round(Math.abs(k - 1) * 100)}%`
 
 export default function StadiumCard() {
@@ -14,6 +16,7 @@ export default function StadiumCard() {
   const [pick, setPick] = useState(null)
   const [msg, setMsg] = useState(null)
   const [showBuild, setShowBuild] = useState(true)
+  const [ghostKey, setGhostKey] = useState(null) // 3D에 완공 모습 미리보기
   if (!myTeam) return null
   const v = venueOf(myTeam.id) || { name: '홈구장', cap: 20000 }
   const sd = save.stadium
@@ -33,12 +36,39 @@ export default function StadiumCard() {
   const perHead = own && f && g.att > 0 ? (((f.base || 40) * 0.3) / ((totalRounds || 38) / 2)) * g.revenueK / (sd.ref * g.att) : 0
   const ups = own ? upgradesOf(sd) : []
   const money = (f?.cash || 0) + (sd?.fund || 0)
-  const act = (r) => { setMsg(r); setTimeout(() => setMsg(null), 3500) }
+  const act = (r) => { setMsg(r); setGhostKey(null); setTimeout(() => setMsg(null), 3500) }
+  const ghost = ups.find((u) => u.key === ghostKey) || null
+  const grade = GRADES.find(([n]) => fullSeatsOf(model.real ? { ...model, real: true, ref: cap } : model) < n) || GRADES.at(-1)
+  const pickStand = (k) => { setPick(k); const u = ups.find((x) => x.side === k && x.ok); setGhostKey(u ? u.key : null) }
+
+  // 공사 한 줄: 비용·기간·효과(+벌 수 있는 돈) · 👁 미리보기 · 착공
+  const Row = ({ u }) => {
+    const afford = money >= u.cost
+    const gain = u.kind === 'tier' ? Math.max(0, Math.min(cw.demand, cw.seats + PER_TIER[sideKind(u.side)]) - cw.crowd) : 0
+    const on = ghostKey === u.key
+    return (
+      <li className={`${!u.ok || !afford ? 'off' : ''} ${on ? 'on' : ''}`}>
+        <div className="sb-main">
+          <b>{u.title}</b>
+          <small>{u.what}</small>
+          {u.kind === 'tier' && <small className={gain ? 'good-text' : 'muted'}>{gain ? `지금 수요면 홈경기마다 +${gain.toLocaleString()}명 · 시즌 관중 수입 +${eur(gain * perHead * ((totalRounds || 38) / 2))}` : '지금은 좌석이 남아 관중이 늘지 않습니다'}</small>}
+        </div>
+        <div className="sb-side">
+          <b>{eur(u.cost)}</b>
+          <small>{u.rounds}라운드</small>
+          <span className="sb-btns">
+            <button type="button" className={`btn small ghost sb-eye ${on ? 'on' : ''}`} title="3D에서 완공 모습 미리보기" onClick={() => setGhostKey(on ? null : u.key)}>👁</button>
+            <button type="button" className="btn small" disabled={!u.ok || !afford} title={!u.ok ? u.why : !afford ? '돈이 모자랍니다' : ''} onClick={() => act(buildStadium(u.key))}>{!u.ok ? '공사 중' : afford ? '착공' : '돈 부족'}</button>
+          </span>
+        </div>
+      </li>
+    )
+  }
 
   return (
     <div className={`card std-card ${big ? 'big' : ''}`}>
       <div className="std-head">
-        <h3>🏟️ {v.name}</h3>
+        <h3>🏟️ {v.name} <span className={`std-grade g${GRADES.indexOf(grade)}`}>{grade[1]}</span></h3>
         <div className="std-btns">
           <button type="button" className={`chip ${night ? 'on' : ''}`} onClick={() => setNight((x) => !x)}>{night ? '🌙 야간 경기' : '☀️ 낮 경기'}</button>
           <button type="button" className="chip" onClick={() => setBig((x) => !x)}>{big ? '✕ 닫기' : '⛶ 크게'}</button>
@@ -52,16 +82,18 @@ export default function StadiumCard() {
       </div>
       <div className="std-view">
         <Suspense fallback={<div className="std3d-canvas std-loading">경기장 불러오는 중…</div>}>
-          <Stadium3D model={model} rate={fill} color={myTeam.color} color2={myTeam.alt || '#ffffff'} name={v.name} cap={cap} fans={fans} night={night} selected={pick} onPick={setPick} />
+          <Stadium3D model={model} rate={fill} color={myTeam.color} color2={myTeam.alt || '#ffffff'} name={v.name} cap={cap} fans={fans} night={night} selected={pick} onPick={pickStand} ghost={ghost} />
         </Suspense>
-        <p className="std-tip">끌어서 돌리기 · 두 손가락(휠)으로 확대 · 스탠드를 누르면 정보</p>
+        <p className="std-tip">{ghost ? `👁 미리보기: ${ghost.title} (파란 부분)` : '끌어서 돌리기 · 두 손가락(휠)으로 확대 · 스탠드를 누르면 정보'}</p>
       </div>
       {st ? (
         <div className="std-pick">
           <b>{side[1]}</b>
           {st.tiers ? <span>{st.tiers}층 · {st.roof ? '지붕 있음' : '지붕 없음'} · 약 {seats[pick].toLocaleString()}석</span> : <span>아직 스탠드가 없는 빈 땅 — 새로 지으면 {PER_TIER[sideKind(pick)].toLocaleString()}석</span>}
           {st.tiers > 0 && <span>다음 홈경기 이 스탠드 약 <b>{Math.round(seats[pick] * Math.min(1, fill)).toLocaleString()}명</b></span>}
-          <button type="button" className="btn small ghost" onClick={() => setPick(null)}>닫기</button>
+          <button type="button" className="btn small ghost" onClick={() => { setPick(null); setGhostKey(null) }}>닫기</button>
+          {own && ups.some((u) => u.side === pick) && <ul className="std-pick-ups">{ups.filter((u) => u.side === pick).map((u) => <Row key={u.key} u={u} />)}</ul>}
+          {own && !ups.some((u) => u.side === pick) && <small className="muted">이 스탠드는 다 지었습니다 (3층·지붕).</small>}
         </div>
       ) : (
         <p className="small muted std-why">
@@ -110,25 +142,7 @@ export default function StadiumCard() {
             </button>
             {showBuild && (
               <ul>
-                {ups.map((u) => {
-                  const afford = money >= u.cost
-                  // 좌석을 늘리면: 지금 팬 수요로 홈경기마다 더 들어오는 관중·돈
-                  const gain = u.kind === 'tier' ? Math.max(0, Math.min(cw.demand, cw.seats + PER_TIER[sideKind(u.side)]) - cw.crowd) : 0
-                  return (
-                    <li key={u.key} className={!u.ok || !afford ? 'off' : ''}>
-                      <div className="sb-main">
-                        <b>{u.title}</b>
-                        <small>{u.what}</small>
-                        {u.kind === 'tier' && <small className={gain ? 'good-text' : 'muted'}>{gain ? `지금 수요면 홈경기마다 +${gain.toLocaleString()}명 · 시즌 관중 수입 +${eur(gain * perHead * ((totalRounds || 38) / 2))}` : '지금은 좌석이 남아 관중이 늘지 않습니다'}</small>}
-                      </div>
-                      <div className="sb-side">
-                        <b>{eur(u.cost)}</b>
-                        <small>{u.rounds}라운드</small>
-                        <button type="button" className="btn small" disabled={!u.ok || !afford} title={!u.ok ? u.why : !afford ? '돈이 모자랍니다' : ''} onClick={() => act(buildStadium(u.key))}>{!u.ok ? '공사 중' : afford ? '착공' : '돈 부족'}</button>
-                      </div>
-                    </li>
-                  )
-                })}
+                {ups.map((u) => <Row key={u.key} u={u} />)}
                 {!ups.length && <li className="off"><div className="sb-main"><b>더 지을 것이 없습니다</b><small>스탠드 3층·지붕·조명·전광판을 모두 갖췄습니다.</small></div></li>}
               </ul>
             )}

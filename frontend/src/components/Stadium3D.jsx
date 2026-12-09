@@ -66,9 +66,10 @@ function tierRows(t) {
   return Array.from({ length: ROWS }, (_, r) => ({ v: v0 + r * ROW_D, y: y0 + r * ROW_H + 0.6, base: t ? y0 + r * ROW_H - 1.2 : 0 }))
 }
 
-export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2 = '#ffffff', name = '', cap = 0, fans = 60, night = false, selected = null, onPick }) {
+export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7c5cff', color2 = '#ffffff', name = '', cap = 0, fans = 60, night = false, selected = null, onPick }) {
   const box = useRef(null)
   const api = useRef(null)
+  const view = useRef(null) // 다시 그려도(공사·미리보기) 보던 시점 유지
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
 
@@ -92,6 +93,7 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     scene.fog = new THREE.Fog(sky, 260, 520)
     const camera = new THREE.PerspectiveCamera(42, 1, 1, 1200)
     camera.position.set(-120, 150, 165)
+    if (view.current) camera.position.copy(view.current.pos)
 
     // 빛: 낮엔 해, 밤엔 조명탑
     scene.add(new THREE.HemisphereLight(night ? '#33406b' : '#dbeeff', night ? '#0b0d12' : '#4a5a3a', night ? 0.55 : 1.1))
@@ -144,6 +146,7 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     const steelMat = track(new THREE.MeshLambertMaterial({ color: '#8b93a1' }))
     const flagGroups = []
     const scaffoldMat = track(new THREE.MeshLambertMaterial({ color: '#f59e0b', transparent: true, opacity: 0.45 }))
+    const ghostMat = track(new THREE.MeshLambertMaterial({ color: '#60a5fa', transparent: true, opacity: 0.42, emissive: '#1d4ed8', emissiveIntensity: 0.35, depthWrite: false }))
     const craneMat = track(new THREE.MeshLambertMaterial({ color: '#facc15' }))
     const makeCrane = (h) => {
       const c = new THREE.Group()
@@ -267,6 +270,24 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
         ban.rotation.y = Math.PI
         grp.add(ban)
       }
+      // 공사 미리보기: 완공되면 생길 모습을 파란 유령으로
+      if (ghost && ghost.side === side) {
+        if (ghost.kind === 'tier') {
+          const rows = tierRows(st.tiers)
+          const last = rows.at(-1)
+          const h = last.y + 1.4
+          const gh = new THREE.Mesh(unit, ghostMat)
+          gh.scale.set(L, h - (st.tiers ? rows[0].base : 0), last.v + ROW_D - rows[0].v + 1.2)
+          gh.position.set(0, (h + (st.tiers ? rows[0].base : 0)) / 2, (last.v + ROW_D + rows[0].v + 1.2) / 2)
+          grp.add(gh)
+        }
+        if (ghost.kind === 'roof') {
+          const gr = new THREE.Mesh(unit, ghostMat)
+          gr.scale.set(L + 2, 0.6, depth + 5)
+          gr.position.set(0, topY + 5, (depth + 5) / 2 - 3)
+          grp.add(gr)
+        }
+      }
       // 공사 중: 새 층 자리에 비계(주황 반투명) + 크레인
       for (const w of (model.works || []).filter((x) => x.side === side)) {
         if (w.kind === 'tier') {
@@ -299,6 +320,20 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
       c.position.set(-(PITCH_L / 2 + 30), 0, PITCH_W / 2 + 26)
       c.rotation.y = Math.PI / 4
       scene.add(c)
+    }
+    if (ghost?.kind === 'lights') {
+      for (const [sx, sz] of model.lights >= 2 ? [[1, -1], [-1, 1]] : [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const t = new THREE.Mesh(track(new THREE.CylinderGeometry(0.8, 1.3, 46, 8)), ghostMat)
+        t.position.set(sx * (PITCH_L / 2 + 22), 23, sz * (PITCH_W / 2 + 22))
+        scene.add(t)
+      }
+    }
+    if (ghost?.kind === 'screen') {
+      const wTop = (model.stands.W?.tiers || 1) * (ROWS * ROW_H + 3.2) + 8
+      const g = new THREE.Mesh(unit, ghostMat)
+      g.scale.set(0.8, 6.5, 22)
+      g.position.set(-(PITCH_L / 2 + GAP.end) - 4, wTop, 0)
+      scene.add(g)
     }
     // ── 조명탑 (모서리) ──
     const lights = []
@@ -338,7 +373,7 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     controls.minDistance = 45
     controls.maxDistance = 300
     controls.maxPolarAngle = Math.PI * 0.47
-    controls.autoRotate = true
+    controls.autoRotate = !view.current
     controls.autoRotateSpeed = 0.6
     controls.enablePan = false
     controls.addEventListener('start', () => { controls.autoRotate = false })
@@ -387,6 +422,7 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     }
 
     return () => {
+      view.current = { pos: camera.position.clone() }
       cancelAnimationFrame(raf)
       ro.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onDown)
@@ -399,7 +435,7 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
       renderer.domElement.remove()
       api.current = null
     }
-  }, [JSON.stringify(model), Math.round(rate * 100), color, color2, name, cap, Math.round(fans / 5), night])
+  }, [JSON.stringify(model), Math.round(rate * 100), color, color2, name, cap, Math.round(fans / 5), night, ghost?.key])
 
   useEffect(() => { api.current?.highlight(selected) })
 
