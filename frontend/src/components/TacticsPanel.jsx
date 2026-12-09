@@ -1,7 +1,7 @@
 // 팀 지시: 질문 하나에 쉬운 말 선택지 서너 개 — 고른 답이 경기에서 어떻게 보이는지 바로 아래에 적는다
 //   ① 공을 가졌을 때 ② 공이 없을 때 ③ 세트피스. 숫자 슬라이더는 '세밀하게'를 펼쳐야 나온다 (안 건드려도 된다)
 // 전술 화면과 경기 중 전술 변경에서 같이 쓴다. 서로 어긋나는 조합은 고르는 즉시 경고한다
-import { AFTER_LOSS_OPTS, AFTER_WIN_OPTS, BLOCK_OPTS, DRIBBLE_OPTS, FULLBACK_OPTS, GOALKICK_OPTS, LONGSHOT_OPTS, PHILS, PRESS_OPTS, QUICK_SETUPS, TAC_CLEAR, nearOpt, shapeOf, tacOf, tacSummary, tacWarnings } from '../engine/tactics.js'
+import { AFTER_LOSS_OPTS, AFTER_WIN_OPTS, BLOCK_OPTS, DRIBBLE_OPTS, FULLBACK_OPTS, GOALKICK_OPTS, LONGSHOT_OPTS, MIDFIELD_OPTS, STRIKER_OPTS, WINGER_OPTS, PHILS, PRESS_OPTS, QUICK_SETUPS, TAC_CLEAR, nearOpt, shapeOf, tacOf, tacSummary, tacWarnings } from '../engine/tactics.js'
 import { autoTaker } from '../engine/match.js'
 
 const Slider = ({ label, value, onChange, left, right, hint }) => (
@@ -54,7 +54,7 @@ export default function TacticsPanel({ value, onChange, compact = false, players
   const quick = QUICK_SETUPS.find(([, , p]) => p.phil === t.phil && (p.focus || 'mixed') === t.focus && p.pressing === t.press && !!p.trap === t.trap && (p.tackling || 'normal') === t.tackling && (p.mentality ?? phil[3].mentality) === t.mentality)?.[0]
   const block = nearOpt(BLOCK_OPTS, shape.line)[0]
   const press = nearOpt(PRESS_OPTS, t.press)[0]
-  const extras = [t.afterWin !== 'auto', t.dribbling !== 'normal', t.fullbacks !== 'normal', t.longShots !== 'normal', t.goalKick !== 'auto'].filter(Boolean).length
+  const extras = [t.afterWin !== 'auto', t.dribbling !== 'normal', t.fullbacks !== 'normal', t.wingers !== 'normal', t.striker !== 'normal', t.midfield !== 'normal', t.longShots !== 'normal', t.goalKick !== 'auto'].filter(Boolean).length
   return (
     <div className={`tp ${compact ? 'compact' : ''}`}>
       <div className="tp-now">
@@ -65,7 +65,7 @@ export default function TacticsPanel({ value, onChange, compact = false, players
       {!compact && <div className="tp-presets">
         <span className="muted small">한 번에 고르기 <em>· 유명한 스타일로 전부 맞춥니다</em></span>
         <div className="chips-scroll">
-          {QUICK_SETUPS.map(([k, label, p]) => <button key={k} className={`chip ${quick === k ? 'on' : ''}`} onClick={() => onChange({ ...p, block: null, afterLoss: null, afterWin: null, dribbling: null, fullbacks: null, longShots: null, goalKick: null })}>{label}</button>)}
+          {QUICK_SETUPS.map(([k, label, p]) => <button key={k} className={`chip ${quick === k ? 'on' : ''}`} onClick={() => onChange({ ...p, block: null, afterLoss: null, afterWin: null, dribbling: null, fullbacks: null, wingers: null, striker: null, midfield: null, longShots: null, goalKick: null })}>{label}</button>)}
         </div>
       </div>}
       {warns.length > 0 && (
@@ -83,13 +83,16 @@ export default function TacticsPanel({ value, onChange, compact = false, players
             <Ask q="공을 뺏은 직후" value={t.afterWin} onChange={(v) => onChange({ afterWin: v })} options={AFTER_WIN_OPTS} />
             <Ask q="수비가 앞을 막으면 (1대1)" value={t.dribbling} onChange={(v) => onChange({ dribbling: v })} options={DRIBBLE_OPTS} />
             <Ask q="풀백의 공격 가담" value={t.fullbacks} onChange={(v) => onChange({ fullbacks: v })} options={FULLBACK_OPTS} />
+            <Ask q="윙어는 어디에 서나" value={t.wingers} onChange={(v) => onChange({ wingers: v })} options={WINGER_OPTS} />
+            <Ask q="스트라이커는 어떻게 받나" value={t.striker} onChange={(v) => onChange({ striker: v })} options={STRIKER_OPTS} />
+            <Ask q="중앙 미드필더의 공격 가담" value={t.midfield} onChange={(v) => onChange({ midfield: v })} options={MIDFIELD_OPTS} />
             <Ask q="먼 거리 슛" value={t.longShots} onChange={(v) => onChange({ longShots: v })} options={LONGSHOT_OPTS} />
             <Ask q="골킥" value={t.goalKick} onChange={(v) => onChange({ goalKick: v })} options={GOALKICK_OPTS} />
             <p className="tp-tip small muted">아래 세 가지는 "어떻게 풀어 나가나"에서 이미 정해집니다. 숫자로 더 세밀하게 바꾸고 싶을 때만 쓰세요.</p>
             <Slider label="공격 가담" value={t.mentality} onChange={(v) => onChange({ mentality: v })} left="잠그기" right="전원 공격" hint={word(t.mentality, ['잠그기', '수비적', '균형', '공격적', '전원 공격'])} />
             <Slider label="템포" value={t.tempo} onChange={(v) => onChange({ tempo: v })} left="느리게" right="빠르게" hint={word(t.tempo, ['아주 느림', '느림', '보통', '빠름', '아주 빠름'])} />
             <Slider label="패스 길이" value={t.passing} onChange={(v) => onChange({ passing: v })} left="짧게" right="길게(직선적)" hint={word(t.passing, ['아주 짧게', '짧게', '섞어서', '길게', '롱볼'])} />
-            {(tuned || extras > 0) && <button type="button" className="linkish small" onClick={() => onChange({ mentality: null, tempo: null, passing: null, afterWin: null, dribbling: null, fullbacks: null, longShots: null, goalKick: null })}>↺ 모두 기본값으로 (선수들이 알아서)</button>}
+            {(tuned || extras > 0) && <button type="button" className="linkish small" onClick={() => onChange({ mentality: null, tempo: null, passing: null, afterWin: null, dribbling: null, fullbacks: null, wingers: null, striker: null, midfield: null, longShots: null, goalKick: null })}>↺ 모두 기본값으로 (선수들이 알아서)</button>}
           </details>
         </section>
         <section>

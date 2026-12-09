@@ -343,6 +343,7 @@ function decide(L, p) {
     { const dg = dist(lead, g); if (m.pos !== 'FW' && dg > 14 && dg < 26 && Math.abs(lead.y - H / 2) < 17 && space > 0.4 && u > 64) v += 0.6 }
     if (len > 18 && m.run && um > u + 8) v += (0.3 + (phil === 'direct' || phil === 'counter' ? 0.25 : 0)) * (0.6 + (p.vision ?? 70) / 175) // 시야가 좋을수록 침투를 본다
     if (LIVE.tacShape && brk && phil === 'counter' && um > u + 10 && !off) v += 0.3 + (m.pos === 'FW' ? 0.2 : 0) // 역습 팀: 뺏은 직후에는 앞에 있는 공격수부터 찾는다
+    if (LIVE.roles && T.striker === 'target' && m.slot === 'ST' && loft && !off) v += 0.4 + ((m.aerial ?? 65) - 65) / 60 // 타깃형 스트라이커: 막히면 그의 머리를 보고 띄운다
     // 수비 라인이 높을수록 그 뒤로 넘겨 주는 공이 위협적이다 (하이 블록의 대가)
     if (loft && m.run && um > u + 10) v += clamp((105 - line - 30) / 55, 0, 0.55)
     if (T.passing != null && gain > 0) v += ((T.passing - 50) / 100) * clamp((len - 18) / 40, -0.4, 0.6) // 패스 길이 지시
@@ -899,11 +900,14 @@ export function stepLive(L, dt = LIVE.dt) {
         if (p.pos !== 'DF' && !dropST) {
           const uo = uOf(side, b.x)
           const ut = uOf(side, p.tx)
-          const want = uo - (p.pos === 'FW' ? -3 : 5)
+          const midRole = LIVE.roles && (p.slot === 'CM' || p.slot === 'DM') ? TT(L, side).midfield : 'normal'
+          const want = uo - (p.pos === 'FW' ? -3 : midRole === 'hold' ? 13 : 5) // 자리 지키는 미드필더는 공 뒤 13m에서 받쳐 준다
           if (uo > 42 && ut < want) { const nu = Math.min(want, line - 0.6); if (nu > ut) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 7) p.sprint = true } }
+          if (midRole === 'hold' && uo > 40 && uOf(side, p.tx) > uo - 8) { const nu = uo - 8; p.tx = side === 0 ? nu : W - nu } // 자리 지키는 미드필더: 공보다 앞서 나가지 않는다
+          if (midRole === 'forward' && p.slot === 'CM' && uo > 46 && !p.run && p.id !== b.to) { const nu = Math.min(uo + 6, line - 0.6); if (nu > uOf(side, p.tx)) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 8) p.sprint = true } } // 뛰어드는 미드필더: 공보다 앞으로 나가 공격수 사이로 들어간다
           // 2선 가담: 공이 상대 골문 앞 3분의 1에 들어가면 가운데 미드필더는 박스 앞(골문 18~22m)까지 올라와 흘러나오는 공·컷백·중거리 슛 자리를 잡는다
-          if (p.pos === 'MF' && p.slot !== 'DM' && !p.run && uo > 70 && p.id !== b.to) {
-            const edge = clamp(uo + 1, 80, 86.5)
+          if (p.pos === 'MF' && p.slot !== 'DM' && !p.run && uo > 70 && p.id !== b.to && midRole !== 'hold') {
+            const edge = midRole === 'forward' ? clamp(uo + 8, 88, line - 0.6) : clamp(uo + 1, 80, 86.5) // 뛰어드는 미드필더는 박스 앞이 아니라 박스 안까지 들어간다
             if (uOf(side, p.tx) < edge) {
               p.tx = side === 0 ? edge : W - edge
               p.ty = H / 2 + clamp(p.ty - H / 2, -13, 13)

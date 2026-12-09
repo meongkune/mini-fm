@@ -105,7 +105,7 @@ export const myTactics = (save) => ({
   approach: save.phil ? null : save.approach || null,
   pressing: save.pressing, trap: !!save.trap, tackling: save.tackling || 'normal',
   // 쉬운 말 지시 (없으면 알아서·선수 판단): 수비 위치 · 뺏긴 직후 · 뺏은 직후 · 1대1 · 풀백 · 먼 거리 슛 · 골킥
-  block: save.block ?? null, afterLoss: save.afterLoss || null, afterWin: save.afterWin || null, dribbling: save.dribbling || null, fullbacks: save.fullbacks || null, longShots: save.longShots || null, goalKick: save.goalKick || null,
+  block: save.block ?? null, afterLoss: save.afterLoss || null, afterWin: save.afterWin || null, dribbling: save.dribbling || null, fullbacks: save.fullbacks || null, wingers: save.wingers || null, striker: save.striker || null, midfield: save.midfield || null, longShots: save.longShots || null, goalKick: save.goalKick || null,
   // 세트피스: 코너킥 루틴 · 상대 코너킥 수비 · 키커(없으면 자동)
   corner: save.corner || 'mixed', cornerDef: save.cornerDef || 'zonal', spTaker: save.spTaker || null, penTaker: save.penTaker || null,
 })

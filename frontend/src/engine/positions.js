@@ -179,6 +179,7 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
           if (t.wingers === 'wide') { v = H / 2 + mySide * (H / 2 - 4); roleFixed = true } // 벌려 서는 윙어: 공이 어디 있든 터치라인을 지켜 수비를 벌린다
         }
         if (n.slot === 'ST') {
+          if (t.striker === 'target') { v = H / 2 + (v - H / 2) * 0.35; u += 3 } // 타깃형: 측면으로 빠지지 않고 가운데 수비 사이에 버티고 선다
           if (t.striker === 'drop') u -= 11 * (1 - prog * 0.6) // 내려오는 스트라이커: 미드필드와 수비 사이로 내려와 받아 준다
         }
       }

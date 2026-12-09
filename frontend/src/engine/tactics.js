@@ -65,6 +65,22 @@ export const FULLBACK_OPTS = [
   ['stay', '자리 지키기', '풀백이 올라가지 않습니다. 측면 뒤가 안전하지만 공격 숫자가 줄어듭니다'],
   ['normal', '상황 봐서', '측면에 공이 가면 가끔 돌아 뜁니다'],
   ['attack', '적극 가담', '윙어 바깥으로 자주 돌아 뜁니다. 측면에서 수가 남지만 뺏기면 그 뒤가 빕니다'],
+  ['invert', '안쪽으로', '공격 때 터치라인이 아니라 가운데 미드필드 옆으로 들어옵니다. 가운데가 두꺼워져 역습을 덜 맞지만 측면 폭은 윙어 혼자 맡습니다'],
+]
+// ── 역할: 포지션마다 '이 선수는 이 일을 한다' ──
+export const WINGER_OPTS = [
+  ['normal', '안으로 들기', '올라갈수록 골문 쪽으로 좁혀 들어가 직접 슛을 노립니다'],
+  ['wide', '벌려 서기', '공이 어디 있든 터치라인을 지킵니다. 수비가 벌어져 스트라이커에게 기회가 가지만 윙어의 슛은 줄어듭니다'],
+]
+export const STRIKER_OPTS = [
+  ['normal', '수비 앞에서', '마지막 수비 바로 앞에 서서 뒤로 빠질 틈을 봅니다'],
+  ['drop', '내려와 받기', '미드필드와 수비 사이로 내려와 발밑으로 받아 줍니다. 공을 더 자주 만지지만 본인 슛은 줄어듭니다'],
+  ['target', '머리로 받기', '가운데서 버티고, 동료들이 막히면 그의 머리를 보고 띄웁니다. 공중볼이 좋은 선수에게 맞습니다'],
+]
+export const MIDFIELD_OPTS = [
+  ['hold', '뒤에서 받치기', '공보다 앞서 나가지 않습니다. 뺏겼을 때 가운데가 든든하지만 미드필더의 슛이 줄어듭니다'],
+  ['normal', '상황 봐서', '공이 상대 골문 앞에 가면 박스 앞까지 올라옵니다'],
+  ['forward', '박스로 뛰어들기', '공보다 앞으로 나가 공격수 사이로 들어갑니다. 골문 앞 숫자가 늘지만 뺏기면 가운데가 빕니다'],
 ]
 export const LONGSHOT_OPTS = [
   ['less', '아끼기', '박스 밖에서는 거의 쏘지 않고 더 좋은 자리를 만듭니다'],
@@ -117,7 +133,8 @@ export function tacOf(t = {}) {
     dribbling: t.dribbling || 'normal', // less | normal | more — 1대1 돌파
     fullbacks: t.fullbacks || 'normal', // stay | normal | attack | invert — 풀백 공격 가담 (invert = 공격 때 안쪽 미드필드로 들어온다)
     wingers: t.wingers || 'normal', // wide | normal — 윙어: 터치라인에 벌려 서기 (보통은 올라갈수록 안으로 든다)
-    striker: t.striker || 'normal', // drop | normal — 스트라이커: 내려와 받아 주기 (보통은 마지막 수비 앞에 선다)
+    striker: t.striker || 'normal', // drop | normal | target — 스트라이커: 내려와 받아 주기 / 가운데서 버티며 머리로 받기
+    midfield: t.midfield || 'normal', // hold | normal | forward — 중앙 미드필더: 공 뒤에서 받치기 / 박스 안까지 뛰어들기
     longShots: t.longShots || 'normal', // less | normal | more — 중거리 슛
     goalKick: t.goalKick || 'auto', // auto | short | long
   }
