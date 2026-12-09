@@ -201,6 +201,10 @@ function turnover(L, winSide) {
   const open = !LIVE.patience || behindBall <= (wphil === 'counter' ? 7 : wphil === 'direct' ? 6 : wphil === 'possession' ? 3 : 4)
   L.brk = open ? { side: winSide, until: L.t + 4 + (LIVE.tacShape && wphil === 'counter' ? 2.5 : 0) } : null // 역습 팀은 뺏은 뒤 더 오래 앞만 본다
 }
+// 내려와 받는 스트라이커는 한 명뿐이다 (투톱이면 패스가 더 좋은 쪽이 내려오고, 다른 한 명은 수비 줄 앞에 남는다)
+const dropperOf = (list) => { let best = null; for (const p of list) if (p.slot === 'ST' && (!best || (p.pass ?? 0) > (best.pass ?? 0) || ((p.pass ?? 0) === (best.pass ?? 0) && String(p.id) < String(best.id)))) best = p; return best ? best.id : null }
+const dropper = (L, side) => dropperOf(L.players.filter((p) => p.side === side))
+
 function nearest(L, side, pt, skip = null) {
   let best = null
   let bd = 1e9
@@ -887,7 +891,7 @@ export function stepLive(L, dt = LIVE.dt) {
           continue
         }
         // 같이 올라간다: 공 가진 동료보다 한참 뒤에 처진 미드필더·공격수는 따라붙는다 (혼자 몰고 가다 뒤로 돌릴 곳밖에 없는 장면을 줄인다)
-        const dropST = LIVE.roles && p.slot === 'ST' && TT(L, side).striker === 'drop' && uOf(side, b.x) < 80
+        const dropST = LIVE.roles && p.slot === 'ST' && TT(L, side).striker === 'drop' && uOf(side, b.x) < 80 && dropper(L, side) === p.id
         if (dropST && !p.run) {
           // 내려오는 스트라이커: 수비 줄에 붙어 있지 않고 공 앞 8m쯤, 미드필드와 수비 사이로 내려와 발밑으로 받는다 (공이 박스 근처에 가면 다시 올라간다)
           const uo = uOf(side, b.x); const tu = clamp(uo + 8, 30, line - 8)

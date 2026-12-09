@@ -152,6 +152,8 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
     const len = lerp(A.len[0], A.len[1], prog)
     const half = 23 + 8 * (t.width / 100) + A.wide // 공격 폭 약 46~62m
     const hugs = t.focus === 'wings' || t.width >= 65 // 윙어가 터치라인에 붙어 있나
+    let dropId = null // 내려와 받는 스트라이커는 한 명 (투톱이면 패스가 더 좋은 쪽)
+    if (live?.roles && t.striker === 'drop') { let bp = null; for (const q of lineups[side]) if (N[side][q.id]?.slot === 'ST' && (!bp || (q.pass ?? 0) > (bp.pass ?? 0) || ((q.pass ?? 0) === (bp.pass ?? 0) && String(q.id) < String(bp.id)))) bp = q; dropId = bp ? bp.id : null }
     const out = {}
     for (const p of lineups[side]) {
       const n = N[side][p.id]
@@ -180,7 +182,7 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
         }
         if (n.slot === 'ST') {
           if (t.striker === 'target') { v = H / 2 + (v - H / 2) * 0.35; u += 3 } // 타깃형: 측면으로 빠지지 않고 가운데 수비 사이에 버티고 선다
-          if (t.striker === 'drop') u -= 11 * (1 - prog * 0.6) // 내려오는 스트라이커: 미드필드와 수비 사이로 내려와 받아 준다
+          if (t.striker === 'drop' && dropId === p.id) u -= 11 * (1 - prog * 0.6) // 내려오는 스트라이커: 미드필드와 수비 사이로 내려와 받아 준다
         }
       }
       if (live?.weak && !roleFixed) {
