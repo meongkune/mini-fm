@@ -2062,3 +2062,26 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .mf-qa p b { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: .7rem; font-weight: 900; }
 .mf-qq { color: var(--muted); } .mf-qq b { background: rgba(255,255,255,.08); }
 .mf-qa-a { padding: 6px 10px; border-radius: 10px; background: rgba(124,92,255,.1); font-weight: 600; } .mf-qa-a b { background: #7c5cff; color: #fff; }
+
+/* 홈구장 3D 카드 */
+.std-card { display: grid; gap: 10px; }
+.std-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.std-head h3 { margin: 0; }
+.std-btns { display: flex; gap: 6px; }
+.std-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.std-stats span { display: grid; gap: 2px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.std-stats small { color: var(--muted); font-size: .68rem; font-weight: 700; }
+.std-stats b { font-size: 1rem; font-weight: 800; }
+.std-stats em { font-style: normal; font-size: .72rem; color: var(--muted); }
+.std-stats .good { border-color: rgba(34,197,94,.35); } .std-stats .good b { color: #86efac; }
+.std-stats .bad { border-color: rgba(239,68,68,.35); } .std-stats .bad b { color: #fca5a5; }
+.std-view { position: relative; border-radius: 12px; overflow: hidden; background: #0d1220; }
+.std3d-canvas { width: 100%; height: 280px; touch-action: none; }
+.std3d-canvas canvas { display: block; }
+.std-loading { display: grid; place-items: center; color: var(--muted); font-size: .85rem; }
+.std-tip { position: absolute; left: 8px; bottom: 6px; margin: 0; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.45); color: #e5e7eb; font-size: .66rem; pointer-events: none; }
+.std-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border-radius: 10px; background: rgba(124,92,255,.1); border: 1px solid rgba(124,92,255,.35); font-size: .82rem; }
+.std-pick button { margin-left: auto; }
+.std-why { margin: 0; }
+.std-card.big { position: fixed; inset: 0; z-index: 200; margin: 0; border-radius: 0; overflow: auto; grid-template-rows: auto auto 1fr auto; }
+.std-card.big .std3d-canvas { height: 100%; min-height: 60vh; }

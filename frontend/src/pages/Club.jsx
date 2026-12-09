@@ -9,6 +9,7 @@ import { playerOvr, useGame } from '../store.jsx'
 import PlayerSheet from '../components/PlayerSheet.jsx'
 import CurrencyToggle from '../components/CurrencyToggle.jsx'
 import NeedTeam from './NeedTeam.jsx'
+import StadiumCard from '../components/StadiumCard.jsx'
 
 export default function Club() {
   const { myTeam, save, data, ownerDecide, setTicket, setWageRatio, setBudgetShift, contractOf, totalRounds } = useGame()
@@ -48,6 +49,8 @@ export default function Club() {
           <small className="fan-fx">스폰서·상품 ×{fanMoneyK(fans).toFixed(2)} · 홈 응원 {crowdBoost(fans) >= 0 ? '+' : ''}{(crowdBoost(fans) * 100).toFixed(1)}%{fans < 20 ? ' · 시위 중 (이사회 신뢰 하락)' : fans >= 85 ? ' · 이사회 신뢰 상승' : ''}</small>
         </div>
       </div>
+
+      <StadiumCard />
 
       {f.last && (
         <div className="card">
