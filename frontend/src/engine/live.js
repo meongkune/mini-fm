@@ -29,7 +29,8 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.36, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.3, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  softEdge: 1, // 터치라인 쪽으로 주는 땅볼은 약하게 (0이면 예전 방식)
   deflectAt: 1, // 막히거나 굴절된 공은 맞은 선수의 자리에서 꺾인다 (0이면 예전 방식)
   setPlayShape: 1, // 페널티킥 때 박스를 비우고, 프리킥 크로스 때 박스 앞에 줄을 선다 (0이면 예전 방식)
   saveAtGk: 1, // 선방은 골키퍼가 서 있는 곳에서 (0이면 예전처럼 골라인 앞에서)
@@ -284,7 +285,7 @@ function decide(L, p) {
     const third = !!m.third && m.third.for === p.id && L.t < m.third.until // 제3자: 내가 받는 사이 앞으로 뛰어든 동료
     const lap = !!m.lap && m.lap.for === p.id && L.t < m.lap.until // 바깥으로 돌아 뛰는 동료
     const lk = giveGo || third || lap ? 1.2 : Math.min(0.7, 0.12 + len / 22) // 뛰는 방향 앞으로 준다 (가까우면 공이 금방 닿으니 발밑으로)
-    const lead = { x: clamp(m.x + m.vx * lk, 1.5, W - 1.5), y: clamp(m.y + m.vy * lk, 3.2, H - 3.2) }
+    const lead = { x: clamp(m.x + m.vx * lk, 1.5, W - 1.5), y: clamp(m.y + m.vy * lk, LIVE.softEdge ? 4.5 : 3.2, H - (LIVE.softEdge ? 4.5 : 3.2)) }
     const cross = !dead && u > 76 && Math.abs(p.y - H / 2) > 15 && len > 11 && inBox(side, m.x, m.y) && Math.abs(m.y - H / 2) < 13 // 측면에서 박스 안 동료에게 올리는 크로스
     const loft = cross || len > (um < u + 3 && !dead ? 35 : 27)
     let risk = 0
@@ -468,7 +469,13 @@ function act(L, p, c) {
       return
     }
     const toBox = c.loft && inBox(side, c.lead.x, c.lead.y)
-    const weight = c.through && !c.loft ? clamp(dist(p, c.lead) * 0.6, 9, LIVE.passSpeed) : c.loft ? LIVE.loftSpeed : LIVE.passSpeed // 뒷공간 땅볼은 그 자리에서 멈출 만큼만
+    let weight = c.through && !c.loft ? clamp(dist(p, c.lead) * 0.6, 9, LIVE.passSpeed) : c.loft ? LIVE.loftSpeed : LIVE.passSpeed // 뒷공간 땅볼은 그 자리에서 멈출 만큼만
+    // 터치라인 쪽으로 내주는 땅볼은 세기를 죽인다: 받는 선수가 한 발 늦어도 공이 줄 밖으로 굴러 나가지 않게
+    if (LIVE.softEdge && !c.loft) {
+      const edgeD = Math.min(c.lead.y, H - c.lead.y)
+      const outward = (c.lead.y - p.y) * (c.lead.y > H / 2 ? 1 : -1) > 1
+      if (edgeD < 8 && outward) weight = Math.min(weight, clamp(0.5 * (dist(p, c.lead) + edgeD + 2), 7.5, LIVE.passSpeed))
+    }
     kickTo(L, p, c.lead, weight, c.loft, toBox, toBox ? p.cross ?? p.pass : p.pass + (c.loft && TT(L, side).phil === 'direct' ? 7 : 0)) // 박스 안으로 띄운 공은 머리 높이 (크로스 능력). 길게 치는 팀은 긴 패스가 손에 익다
     // 압박 신호: 자기 진영 쪽으로 길게 돌린 백패스 — 상대가 압박을 걸 줄 아는 팀이면 뛰어나온다
     if (uOf(side, c.lead.x) - uOf(side, p.x) < -8 && uOf(side, p.x) < 72 && (TT(L, 1 - side).press ?? 50) >= 45) L.trig = { side: 1 - side, until: L.t + 2.6, why: 'back' }
@@ -892,7 +899,7 @@ export function stepLive(L, dt = LIVE.dt) {
             tri.lap = p.id
             const out = Math.sign(ow.y - H / 2)
             const hug = Math.abs(ow.y - H / 2) > 28
-            p.tx = clamp(ow.x + dir * 10, 2, W - 2); p.ty = clamp(ow.y + out * (hug ? -7 : 6), 2, H - 2); p.sprint = true
+            p.tx = clamp(ow.x + dir * 10, 2, W - 2); p.ty = clamp(ow.y + out * (hug ? -7 : 6), LIVE.softEdge ? 4 : 2, H - (LIVE.softEdge ? 4 : 2)); p.sprint = true
             p.lap = { for: ow.id, until: L.t + (TT(L, side).fullbacks === 'attack' ? 4 : 3) }
           } else if (k >= 0) {
             // 삼각형: 한 명은 앞쪽 대각선, 한 명은 뒤쪽 대각선 9~11m. 패스 길에 상대가 있으면 옆으로 비켜 선다

@@ -654,6 +654,7 @@ export function step(match, ctx, { withEvents = true } = {}) {
     seal()
     // sc0·n0·gs0 = 장면 시작 전 값 (화면은 장면이 끝날 무렵에야 결과를 드러낸다)
     tick = { m: minute, plus: match.plus, t: atk, i: match.timeline.length, sc0: [...match.score], n0: match.events.length, gs0: match.scorers.length, ...t }
+    if (withEvents && liveOn) tick.st0 = match.stats.map((x) => ({ ...x })) // 장면 시작 전의 기록 — 화면의 기록지는 아직 보여 주지 않은 장면의 슛·패스를 미리 세지 않는다
     if (withEvents) match.timeline.push(tick)
     return tick
   }

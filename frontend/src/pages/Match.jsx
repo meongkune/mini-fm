@@ -239,7 +239,7 @@ export default function Match() {
   const byId = Object.fromEntries([...ctx.teams[0].players, ...ctx.teams[1].players].map((p) => [p.id, p]))
   const mySide = match.sides[myIdx]
   const rt = ratings(match, ctx)
-  const S = match.stats
+  const S = phase === 'live' && lastTick?.st0 ? lastTick.st0 : match.stats // 경기 중에는 지금 보고 있는 장면이 시작되기 전까지의 기록 (계산은 화면보다 앞서 있다)
   const live = phase === 'live' && match.minute > 0
   const lineups = pitchXI
 
