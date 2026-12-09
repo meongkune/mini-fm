@@ -109,7 +109,7 @@ function assign(L: LiveLike, S: TeamState, cover = 0): void {
   // 압박
   let presser: P | null = null
   let pd = 1e9
-  for (const p of all) { const d = Math.hypot(p.x - b.x, p.y - b.y) + ((p.x - b.x) * dirA < -1.5 ? 6 : 0) - (prev[p.id]?.k === 'press' ? 1.5 : 0); if (d < pd) { pd = d; presser = p } }
+  for (const p of all) { const d = Math.hypot(p.x - b.x, p.y - b.y) + ((p.x - b.x) * dirA < -1.5 ? (uOf(atk, b.x) > 74 ? 16 : 6) : 0) - (prev[p.id]?.k === 'press' ? 1.5 : 0); if (d < pd) { pd = d; presser = p } }
   if (presser) duty[presser.id] = keep(presser.id, 'press')
   // 커버 1: 압박하는 선수 뒤(공에서 골문 쪽으로 6m)를 받치는 한 명 — 공이 우리 쪽 60m 안에 들어왔을 때만. 미드필더가 먼저 맡는다
   const coverU = uOf(ds, b.x)

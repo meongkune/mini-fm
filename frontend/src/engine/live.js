@@ -30,6 +30,8 @@ export const LIVE = {
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
   teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  saveAtGk: 1, // 선방은 골키퍼가 서 있는 곳에서 (0이면 예전처럼 골라인 앞에서)
+  lastMan: 1, // 골문 앞에서는 공보다 골문 쪽에 있는 수비가 막으러 나간다 (0이면 예전 방식)
   wingCut: 0.8, // 윙어·공격형 미드필더가 상대 골문 앞에서 안쪽으로 몰고 들어가는 정도
   shareAt: 1.6, // 동료의 자리가 내 자리보다 이만큼(배) 좋아야 슛 대신 내준다 — 낮추면 박스 근처에서 옆 동료를 더 본다
   markXg: 0, // 붙어 있는 수비가 슛을 방해하는 정도를 더 키운다(0~1)
@@ -508,6 +510,11 @@ function act(L, p, c) {
     else res = 'miss'
     const j = rng.random() - 0.5
     const end = res === 'goal' ? { x: g.x + dirOf(side) * 1.2, y: g.y + j * 6 } : res === 'save' ? { x: g.x - dirOf(side) * 1.0, y: g.y + j * 5 } : res === 'miss' ? { x: g.x + dirOf(side) * 3, y: g.y + (j > 0 ? 1 : -1) * (4.5 + Math.abs(j) * 10) } : null
+    if (res === 'save' && LIVE.saveAtGk) {
+      // 선방으로 정해진 슛은 골키퍼가 서 있는 곳에서 막힌다 — 골키퍼를 지나 골라인까지 굴러간 뒤에 '선방'이 되지 않게 (골키퍼가 슛 길 위에 있을 때만)
+      const gk = L.players.find((o) => o.side !== side && o.gk)
+      if (gk && (gk.x - p.x) * dirOf(side) > 1) { end.x = gk.x - dirOf(side) * 0.4; end.y = gk.y + j * 1.6 } // 골키퍼가 슛하는 선수보다 골문 쪽에 있을 때
+    }
     const target = end || { x: lerp(p.x, g.x, 0.35), y: lerp(p.y, g.y, 0.35) }
     const dd = Math.max(0.5, dist(p, target))
     b.owner = null; b.to = null; b.from = p.id
@@ -682,7 +689,7 @@ export function stepLive(L, dt = LIVE.dt) {
       if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = (pressure > 3 || (owner.burst ?? 0) > L.t) && !((owner.hold ?? 0) > L.t) }
       else { owner.tx = owner.x + dir * 1.5; owner.ty = owner.y }
       // 압박: 가까운 수비가 붙고, 붙으면 태클을 시도한다
-      const gside = (o) => dist(o, owner) + ((o.x - owner.x) * dir < -1.5 ? 6 : 0)
+      const gside = (o) => dist(o, owner) + ((o.x - owner.x) * dir < -1.5 ? (LIVE.lastMan && uOf(owner.side, owner.x) > 74 ? 16 : 6) : 0) // 공보다 뒤에서 쫓는 선수는 막지 못한다 — 골문 앞에서는 골문 쪽에 있는 수비가 나간다
       const dfn = field(L, 1 - owner.side).filter((o) => o.stun <= 0).sort((p, q) => gside(p) - gside(q))
       const T2 = TT(L, 1 - owner.side)
       const press = T2.press ?? 50
@@ -927,6 +934,7 @@ export function stepLive(L, dt = LIVE.dt) {
     // 골키퍼: 공과 골문 사이
     for (const s of [0, 1]) {
       const k = L.players.find((p) => p.side === s && p.gk)
+      if (k && LIVE.saveAtGk && L.shot && L.shot.res === 'save' && L.shot.side !== s) { k.tx = L.shot.end.x; k.ty = L.shot.end.y; k.sprint = true; continue } // 막을 슛: 공이 올 자리로 몸을 옮긴다 (공이 다가온다고 골라인으로 물러서거나 엉뚱한 데로 뛰어나가지 않는다)
       if (!k || k.id === b.owner || k.sprint) continue
       const gx = s === 0 ? 0 : W
       const d = Math.hypot(b.x - gx, b.y - H / 2)
@@ -1003,8 +1011,8 @@ export function stepLive(L, dt = LIVE.dt) {
     b.y += b.vy * dt
     // 빠른 공이 한 틱 사이에 선수를 그냥 지나쳐 버리지 않게, 이번 틱에 공이 지나간 선분과의 거리로 닿았는지 본다
     const swept = (p) => { const vx = b.x - bx0, vy = b.y - by0; const k = clamp(((p.x - bx0) * vx + (p.y - by0) * vy) / Math.max(1e-6, vx * vx + vy * vy), 0, 1); return Math.hypot(p.x - bx0 - vx * k, p.y - by0 - vy * k) }
-    if (b.z > 0 || b.vz > 0) { b.vz -= 9.8 * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; b.vz = b.vz < -3 ? -b.vz * 0.35 : 0; const k = b.soft ? 0.42 : 0.75; b.vx *= k; b.vy *= k } }
-    else { const f = Math.pow(0.55, dt); b.vx *= f; b.vy *= f }
+    if (b.z > 0 || b.vz > 0) { b.vz -= 9.8 * dt; b.z += b.vz * dt; if (b.z <= 0) { b.z = 0; b.vz = b.vz < -3 ? -b.vz * 0.35 : 0; const k = L.shot && LIVE.saveAtGk ? 1 : b.soft ? 0.42 : 0.75; b.vx *= k; b.vy *= k } }
+    else if (!(L.shot && LIVE.saveAtGk)) { const f = Math.pow(0.55, dt); b.vx *= f; b.vy *= f } // 슛은 결과가 날 때까지 힘을 잃지 않는다 (먼 슛이 골키퍼 몇 걸음 앞에서 멈춘 채 '선방'이 되지 않게)
     // 슛 결과
     if (L.shot && L.t >= L.shot.at) { finishShot(L); return L }
     // 오프사이드 깃발
@@ -1100,6 +1108,7 @@ function finishShot(L) {
     restart(L, 'kickoff', dfn, { x: W / 2, y: H / 2 })
   } else if (s.res === 'save') {
     L.events.push({ t: L.t, type: 'save', side: dfn, p: gk?.id })
+    if (LIVE.saveAtGk && s.end) { b.x = clamp(s.end.x, 0.3, W - 0.3); b.y = s.end.y } // 공은 막힌 자리에 있다 (한 걸음 사이에 지나쳐 간 만큼 되돌린다)
     if (rng.random() < 0.55 && gk) { b.owner = gk.id; b.vx = b.vy = b.vz = 0; b.z = 0; b.from = null; gk.x = clamp(b.x, 0.6, W - 0.6); gk.y = b.y; gk.think = 1.6 }
     else if (rng.random() < (L.t - (L.lastCorner ?? -99) < 12 ? 0.25 : 0.7)) { if (gk) deflectOut(L, gk); else restart(L, 'goalkick', dfn, { x: dfn === 0 ? 5.5 : W - 5.5, y: H / 2 + 7 }) }
     else { b.vx = -b.vx * 0.3 + (rng.random() - 0.5) * 8; b.vy = (rng.random() - 0.5) * 14; b.vz = 3; b.from = gk?.id ?? null } // 쳐낸 공이 흐른다
