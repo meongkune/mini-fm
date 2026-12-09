@@ -29,7 +29,8 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.36, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  patience: 1, // 동료가 따라 올라오기 전에는 혼자 내달리지 않고 공을 돌린다 (0이면 예전 방식)
   tacShape: 1, // 전술 지시가 모양으로 보이게: 라인 높이의 폭을 키우고, 강한 압박은 더 앞에서·한 명 더, 역습 팀은 뺏은 뒤 더 오래 앞으로 (0이면 예전 방식)
   weakSide: 1, // 공 반대쪽 선수들은 안으로 좁혀 선다 — 먼 쪽 풀백이 터치라인에 붙어 있지 않는다 (0이면 예전 방식)
   passFree: 1, // 막 찬 공은 길 위에 선 상대만 끊는다 (0이면 예전 방식)
@@ -191,7 +192,13 @@ function turnover(L, winSide) {
   const cp = al === 'press' ? mine >= 2 && mine >= theirs - 1 : al === 'drop' ? false : press >= 50 && mine >= theirs && mine >= 2
   if (cp) { L.trig = { side: lose, until: L.t + 4, why: 'counter' }; L.events.push({ t: L.t, type: 'counterpress', side: lose }) }
   else L.trig = null
-  L.brk = { side: winSide, until: L.t + 4 + (LIVE.tacShape && L.tactics?.[winSide]?.phil === 'counter' ? 2.5 : 0) } // 역습 팀은 뺏은 뒤 더 오래 앞만 본다
+  // 역습은 상대가 무너져 있을 때만: 공보다 자기 골문 쪽에 남은 상대 필드 선수가 적어야 한다 (역습·직선 팀은 조금만 틈이 보여도 나간다). 다 돌아와 있으면 서두르지 않고 공부터 지킨다
+  L.wonAt = L.wonAt || [-99, -99]; L.wonAt[winSide] = L.t
+  let behindBall = 0
+  for (const p of L.players) if (p.side === lose && !p.gk && (p.x - b.x) * dirOf(winSide) > 2) behindBall++
+  const wphil = L.tactics?.[winSide]?.phil
+  const open = !LIVE.patience || behindBall <= (wphil === 'counter' ? 7 : wphil === 'direct' ? 6 : wphil === 'possession' ? 3 : 4)
+  L.brk = open ? { side: winSide, until: L.t + 4 + (LIVE.tacShape && wphil === 'counter' ? 2.5 : 0) } : null // 역습 팀은 뺏은 뒤 더 오래 앞만 본다
 }
 function nearest(L, side, pt, skip = null) {
   let best = null
@@ -262,9 +269,21 @@ function decide(L, p) {
   const brk = L.brk && L.brk.side === side && L.t < L.brk.until // 공을 막 뺏은 직후: 빠르게 앞으로
   const riskW = (LIVE.riskW[phil] ?? 1.25) * (1 - ((T.mentality ?? 50) - 50) / 220) * (brk ? (T.afterWin === 'go' ? 0.88 : T.afterWin === 'keep' ? 1.2 : 1) : 1) // 공격 가담이 높을수록 위험한 패스도 한다
   const build = !brk && uOf(side, p.x) < 48 ? clamp(0.62 + (T.tempo ?? 50) / 250 + ((T.passing ?? 50) - 50) / 300, 0.55, 1) : 1 // 템포가 빠르거나 길게 치는 팀은 덜 기다린다
-  const gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : LIVE.tacShape ? ({ possession: 1.0, balanced: 1.2, direct: 1.45, counter: 1.85 }[phil] ?? 1.2) : 1.35) : build) // 뺏은 직후의 서두름은 철학마다 다르다: 점유 팀은 공부터 지키고, 역습 팀은 곧장 앞으로
+  let gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : LIVE.tacShape ? ({ possession: 1.0, balanced: 1.2, direct: 1.45, counter: 1.85 }[phil] ?? 1.2) : 1.35) : build) // 뺏은 직후의 서두름은 철학마다 다르다: 점유 팀은 공부터 지키고, 역습 팀은 곧장 앞으로
   const u = uOf(side, p.x)
   const pressure = nearOppDist(L, p)
+  // 기다림: 역습 상황이 아니면, 공을 막 잡았거나 뒷줄이 아직 처져 있는 동안은 혼자 앞으로 내달리지 않는다 (공을 돌리며 팀이 올라올 시간을 번다). 얼마나 기다리는지는 철학마다 다르다
+  let wait = 0
+  if (LIVE.patience && !brk && u > 34 && u < 76) {
+    // 팀이 올라왔는가: 맨 뒤 수비 넷의 평균이 공에서 얼마나 처져 있나 + 공을 잡은 지 얼마나 됐나
+    const backs = L.players.filter((m) => m.side === side && !m.gk).map((m) => uOf(side, m.x)).sort((x, y) => x - y)
+    const lag = u - (backs[0] + backs[1] + backs[2] + backs[3]) / 4 // 공과 뒷줄 사이
+    const want = phil === 'possession' ? 24 : phil === 'balanced' ? 28 : 36
+    const age = L.t - (L.wonAt?.[side] ?? -99)
+    const young = clamp(1 - age / (phil === 'possession' ? 7 : phil === 'balanced' ? 5 : 2.5), 0, 1)
+    wait = clamp(Math.max((lag - want) / 10, young), 0, 1) * LIVE.patience * (pressure < 2.5 ? 0.4 : 1)
+    gainW *= 1 - 0.5 * wait
+  }
   const g = { x: goalX(side), y: H / 2 }
   const dGoal = dist(p, g)
   const opps = L.players.filter((o) => o.side !== side)
@@ -378,8 +397,8 @@ function decide(L, p) {
     let ahead = 99
     for (const o of opps) { const dx = (o.x - p.x) * dir; if (dx > 0 && dx < 7 && Math.abs(o.y - p.y) < 3.5) ahead = Math.min(ahead, dx) }
     const held = L.t - (p.gotAt ?? L.t)
-    const v = 0.3 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 : 0) - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25 + (LIVE.wingCut && (WINGS.has(p.slot) || p.slot === 'AM') && u > 64 && dGoal > 13 && dGoal < 30 && ahead > 3.5 ? LIVE.wingCut : 0) // 윙어·공격형 미드필더: 앞이 열려 있으면 내주기 전에 골문 쪽으로 몰고 들어간다
-    if (v > best.v) best = { kind: 'dribble', v }
+    const v = 0.3 - wait * 0.15 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 : 0) - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25 + (LIVE.wingCut && (WINGS.has(p.slot) || p.slot === 'AM') && u > 64 && dGoal > 13 && dGoal < 30 && ahead > 3.5 ? LIVE.wingCut : 0) // 윙어·공격형 미드필더: 앞이 열려 있으면 내주기 전에 골문 쪽으로 몰고 들어간다
+    if (v > best.v) best = { kind: 'dribble', v, wait }
     // 1대1: 3.5m 안에서 앞을 막아선 수비
     let d1 = null
     let dd1 = 3.6
@@ -752,6 +771,8 @@ export function stepLive(L, dt = LIVE.dt) {
         owner.drib = { x: clamp(owner.x + dir * 9, 2, W - 2), y: clamp(owner.y + clamp(ay, -6, 6) + gy, 2, H - 2) }
         // 바깥으로 돌아 뛰는 동료가 있으면 속도를 늦추고 안쪽으로 몰아 바깥 길을 열어 준다 (그래야 동료가 앞질러 나간다)
         const lapper = L.players.find((m) => m.side === owner.side && m.lap && m.lap.for === owner.id && L.t < m.lap.until && dist(m, owner) < 16)
+        // 기다리는 중: 내달리지 않고 공을 지키며 천천히 나아간다 (동료가 올라올 시간)
+        if (c.wait > 0) { owner.drib = { x: clamp(owner.x + dir * 3.5, 2, W - 2), y: owner.drib.y }; owner.hold = L.t + 0.9 }
         if (lapper) { owner.drib = { x: clamp(owner.x + dir * 3, 2, W - 2), y: clamp(owner.y + Math.sign(owner.y - lapper.y || H / 2 - owner.y) * 4, 2, H - 2) }; owner.hold = L.t + 0.3 }
       } else if (c.kind === 'takeon') act(L, owner, c)
       else { owner.drib = null; act(L, owner, c) }
