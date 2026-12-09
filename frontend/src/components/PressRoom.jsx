@@ -98,16 +98,18 @@ export default function PressRoom({ ctx, questions: initial, onAnswer, onClose, 
   })
 
   const total = sumFx(answers.filter(Boolean).map((a) => a.fx))
-  const wall = Array.from({ length: 40 }, (_, i) => i)
+  const wall = Array.from({ length: 52 }, (_, i) => i)
   return (
     <div className="press" role="dialog" aria-modal="true" aria-label={ctx.kind === 'pre' ? '경기 전 기자회견' : '경기 후 기자회견'} style={{ '--c': ctx.team.color || '#7c5cff' }}>
-      <div className="press-stage">
-        {/* 스폰서 월 (구단 엠블럼·이름 반복) */}
-        <div className="press-wall" aria-hidden="true">
+      {/* 배경: Blender로 렌더한 기자회견장. 뒤 보드 자리에 구단 색과 엠블럼·이름을 얹는다 */}
+      <div className="press-bg" aria-hidden="true"><div className="press-clip"><div className="press-shot">
+        <div className="press-wall">
           {wall.map((i) => (i % 3 === 1
-            ? <span key={i} className="pw-crest"><Crest team={ctx.team} size={30} /></span>
-            : <span key={i} className={`pw-word ${i % 3 === 2 ? 'alt' : ''}`}>{i % 3 === 0 ? (ctx.team.short || ctx.team.name).toUpperCase() : 'MINI FM'}</span>))}
+            ? <span key={i} className="pw-crest"><Crest team={ctx.team} size={24} /></span>
+            : <span key={i} className={`pw-word ${i % 3 === 2 ? 'alt' : ''}`}>{i % 3 === 0 ? (ctx.team.short || ctx.team.name).toUpperCase().slice(0, 8) : 'MINI FM'}</span>))}
         </div>
+      </div></div></div>
+      <div className="press-stage">
         <div className="press-light" aria-hidden="true" />
         <div key={flash} className="press-flashes" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((i) => <i key={i} style={{ '--x': `${8 + ((i * 37 + flash * 23) % 84)}%`, '--y': `${10 + ((i * 53 + flash * 11) % 60)}%`, '--d': `${i * 0.13}s` }} />)}

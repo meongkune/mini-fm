@@ -1106,11 +1106,13 @@ html.framed body { overflow: hidden; height: 100vh; }
 .transcript { white-space: pre-wrap; font: inherit; margin: 4px 0 0; padding: 8px; border-radius: 8px; background: var(--panel-2); }
 
 /* ---------- FM식 면담실 ---------- */
-.tr-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(6, 5, 14, .72); backdrop-filter: blur(3px); animation: fadein .15s ease-out; }
+/* 배경: Blender로 렌더한 감독실 (public/scenes/office.webp) */
+.tr-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: linear-gradient(rgba(6, 5, 14, .35), rgba(6, 5, 14, .6)), #0b0a14 url(/scenes/office.webp) center / cover no-repeat; animation: fadein .15s ease-out; }
 .screen .tr-wrap { position: absolute; }
 .tr-panel { width: min(980px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 .screen .tr-panel { border-radius: 0; height: 100%; }
-.tr-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, var(--panel)), var(--panel)); border-bottom: 1px solid var(--line); }
+.tr-head { display: flex; align-items: flex-end; gap: 10px; min-height: 84px; padding: 10px 14px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.8); background: linear-gradient(180deg, rgba(8,7,16,.15), rgba(8,7,16,.78)), linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent), transparent 60%), #0b0a14 url(/scenes/office.webp) center 42% / cover no-repeat; border-bottom: 1px solid var(--line); }
+.tr-head .muted { color: rgba(255,255,255,.8); }
 .tr-topic { font-weight: 900; }
 .tr-x { margin-left: auto; border: 0; background: none; color: var(--muted); font-size: 1rem; cursor: pointer; }
 .tr-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px 1fr; }
@@ -2133,3 +2135,16 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .std-pick-ups { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; width: 100%; }
 .std-pick-ups li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
 .std-pick-ups li.off { opacity: .6; }
+
+/* ---------- 트로피 진열장 (구단 화면) ---------- */
+.hon-card { display: grid; gap: 10px; }
+.hon-3d { position: relative; height: clamp(220px, 30vw, 340px); border-radius: 10px; overflow: hidden; background: #0c0b12; }
+.hon-3d canvas { display: block; width: 100%; height: 100%; }
+.hon-list, .hon-chase ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.hon-list li, .hon-chase li { display: flex; align-items: baseline; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: .85rem; }
+.hon-list li { border-color: color-mix(in srgb, #f0bf55 55%, var(--line)); }
+.hon-list em, .hon-chase em { font-style: normal; color: var(--muted); font-size: .8rem; }
+.hon-chase { display: grid; gap: 6px; }
+.hon-chase li.out { opacity: .5; }
+.hon-chase li.out b { text-decoration: line-through; }
+.hon-chase li.won { border-color: #f0bf55; }

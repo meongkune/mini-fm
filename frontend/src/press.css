@@ -9,13 +9,18 @@
   .press-feed { grid-row: 2; grid-column: 2; }
   .press { overflow: hidden; }
 }
-/* 스폰서 월: 구단색 바탕 + 엠블럼·이름 반복 */
-.press-wall { position: absolute; inset: 0; z-index: -2; display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-rows: 74px; align-items: center; justify-items: center; overflow: hidden;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, #0b0a14) 0%, color-mix(in srgb, var(--c) 30%, #07060c) 70%, #06050b 100%); }
-.press-wall::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 12.5%), radial-gradient(ellipse at 50% 120%, rgba(0,0,0,.85), transparent 60%); }
-.pw-word { font-weight: 900; font-size: .78rem; letter-spacing: 2px; color: rgba(255,255,255,.22); transform: skewX(-8deg); white-space: nowrap; }
-.pw-word.alt { color: rgba(255,255,255,.12); font-style: italic; }
-.pw-crest { opacity: .32; }
+/* 배경: Blender 렌더(public/scenes/press.webp, 16:9)를 화면에 꽉 차게. 보드 자리(그림의 18.6~81.4% · 21.7~56%)에 구단 색·엠블럼·이름 */
+.press { container-type: size; }
+.press-bg { position: sticky; top: 0; height: 0; z-index: 0; }
+.press-clip { position: absolute; left: 0; top: 0; width: 100cqw; height: 100cqh; overflow: hidden; }
+.press-shot { position: absolute; left: 50%; top: 50%; width: max(100cqw, 177.78cqh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); background: #0b0a14 url(/scenes/press.webp) center / cover no-repeat; }
+.press-shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,5,11,.3) 0%, rgba(6,5,11,.5) 50%, rgba(6,5,11,.9) 100%), radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--c) 22%, transparent), transparent 65%); }
+.press-wall { position: absolute; left: 18.6%; top: 21.7%; width: 62.8%; height: 34.3%; display: grid; grid-template-columns: repeat(13, 1fr); grid-template-rows: repeat(4, 1fr); align-items: center; justify-items: center; overflow: hidden; font-size: max(.72cqw, 1.28cqh); }
+.press-wall::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--c) 78%, #1a1830); mix-blend-mode: multiply; }
+.pw-word { position: relative; font-weight: 900; font-size: 1em; letter-spacing: .08em; color: rgba(255,255,255,.62); transform: skewX(-8deg); white-space: nowrap; }
+.pw-word.alt { color: rgba(255,255,255,.34); font-style: italic; }
+.pw-crest { position: relative; opacity: .8; display: grid; }
+.pw-crest svg, .pw-crest img { width: max(1.6cqw, 2.8cqh); height: max(1.6cqw, 2.8cqh); }
 /* 조명 */
 .press-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 55% 45% at 50% 30%, rgba(255,255,255,.16), transparent 70%), radial-gradient(ellipse 30% 60% at 15% 0%, rgba(255,240,200,.10), transparent 70%), radial-gradient(ellipse 30% 60% at 85% 0%, rgba(200,220,255,.10), transparent 70%); animation: sway 7s ease-in-out infinite alternate; }
 @keyframes sway { from { opacity: .8; } to { opacity: 1; } }

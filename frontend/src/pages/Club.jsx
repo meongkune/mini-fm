@@ -10,6 +10,7 @@ import PlayerSheet from '../components/PlayerSheet.jsx'
 import CurrencyToggle from '../components/CurrencyToggle.jsx'
 import NeedTeam from './NeedTeam.jsx'
 import StadiumCard from '../components/StadiumCard.jsx'
+import HonoursCard from '../components/HonoursCard.jsx'
 import { crowdOf } from '../game/stadium.js'
 
 export default function Club() {
@@ -52,6 +53,7 @@ export default function Club() {
       </div>
 
       <StadiumCard />
+      <HonoursCard />
 
       {f.last && (
         <div className="card">

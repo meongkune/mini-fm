@@ -3,7 +3,7 @@ import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
 import { potentialOf } from './trade.js'
 import { aiUntil, ROSTER_MAX } from './finance.js'
-import { SLOTS } from './cup.js'
+import { SLOTS, compOf } from './cup.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 const rnd = (key) => (hash(key) % 10000) / 10000
@@ -79,6 +79,16 @@ const NAMES = {
 }
 
 /** 다음 시즌 준비: 성장·노화·은퇴·유스, 기록 초기화, 보드 목표 갱신 */
+/** 이 시즌에 든 트로피: [{ id: 'league'|'lc'|'ucl'|'uel'|'uecl', name }] — 리그는 순위표 1위, 대회는 결승 승자 */
+export function wonThisSeason(save, standings) {
+  const out = []
+  if (standings?.length && standings[0].id === save.teamId && (save.round || 0) > 0) out.push({ id: 'league', name: '리그 우승' })
+  for (const c of save.cups || []) {
+    if (c.winner && save.cupLeague && c.winner === `${save.cupLeague}/${save.teamId}`) { const k = compOf(c); out.push({ id: k.id, name: k.name }) }
+  }
+  return out
+}
+
 export function nextSeason(save, { teams, baseTeams, standings, country, baseSeason }) {
   const review = seasonReview(save, standings)
   const no = save.seasonNo || 1
@@ -91,6 +101,7 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
   const history = [...(save.history || []), {
     seasonNo: no, label, pos: review.pos, pts: standings[review.pos - 1]?.pts, target: review.target.label, success: review.success,
     champion: standings[0]?.id, topScorer: top ? { name: top.p.name, g: top.s.g } : null,
+    won: wonThisSeason(save, standings), // 이 시즌에 든 트로피 (구단 화면 진열장)
   }]
 
   // 성장·노화 (모든 구단). PA는 처음 계산한 값을 mods에 고정

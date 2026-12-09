@@ -57,3 +57,13 @@ export function loadParts() {
   return pending
 }
 export const partsNow = () => cache
+
+// 구단 전시실 부품 (트로피 3종·진열장·유니폼): tools/blender/build_club.py → public/models/club.glb
+let clubCache = null
+export function loadClubParts() {
+  if (clubCache) return clubCache
+  clubCache = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL || '/'}models/club.glb`)
+    .then((g) => Object.fromEntries(g.scene.children.map((c) => [c.name, toParts(c)])))
+    .catch(() => { clubCache = null; return false })
+  return clubCache
+}
