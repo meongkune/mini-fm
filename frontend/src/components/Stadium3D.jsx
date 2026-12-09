@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { SIDES } from '../game/stadium.js'
+import { buildSurroundings, glowSprite } from './stadiumEnv.js'
 
 const PITCH_L = 105
 const PITCH_W = 68
@@ -88,15 +89,19 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const sky = new THREE.Color(night ? '#0a0f24' : '#9cc8ec')
-    scene.background = sky
-    scene.fog = new THREE.Fog(sky, 260, 520)
-    const camera = new THREE.PerspectiveCamera(42, 1, 1, 1200)
-    camera.position.set(-120, 150, 165)
+    const camera = new THREE.PerspectiveCamera(42, 1, 1, 2400)
+    // 화면 비율에 맞춰 경기장 전체가 꽉 차게 (가로로 긴 PC·세로로 긴 폰 모두)
+    const DIR = new THREE.Vector3(-0.6, 0.42, 0.68).normalize()
+    const fitDist = (aspect) => {
+      const v = THREE.MathUtils.degToRad(camera.fov)
+      const h = 2 * Math.atan(Math.tan(v / 2) * aspect)
+      return (aspect < 1.5 ? 78 : 70) / Math.sin(Math.min(v, h) / 2)
+    }
+    let touched = !!view.current
     if (view.current) camera.position.copy(view.current.pos)
 
     // 빛: 낮엔 해, 밤엔 조명탑
-    scene.add(new THREE.HemisphereLight(night ? '#33406b' : '#dbeeff', night ? '#0b0d12' : '#4a5a3a', night ? 0.55 : 1.1))
+    scene.add(new THREE.HemisphereLight(night ? '#5a6aa8' : '#dbeeff', night ? '#1a1d26' : '#4a5a3a', night ? 1.05 : 1.1))
     const sun = new THREE.DirectionalLight('#fff6e0', night ? 0.15 : 1.6)
     sun.position.set(-80, 140, 60)
     scene.add(sun)
@@ -104,11 +109,10 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     const disposables = []
     const track = (x) => { disposables.push(x); return x }
 
-    // 땅·잔디
-    const ground = new THREE.Mesh(track(new THREE.PlaneGeometry(900, 900)), track(new THREE.MeshLambertMaterial({ color: night ? '#141a14' : '#4f5d45' })))
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.05
-    scene.add(ground)
+    // 하늘·땅·광장·주차장·도로·나무·도시
+    let seed0 = 7
+    for (const c of String(name)) seed0 = (seed0 * 31 + c.charCodeAt(0)) >>> 0
+    const disposeEnv = buildSurroundings(scene, { night, seed: seed0, track })
     const apron = new THREE.Mesh(track(new THREE.PlaneGeometry(PITCH_L + 2 * GAP.end, PITCH_W + 2 * GAP.long)), track(new THREE.MeshLambertMaterial({ color: '#2a6b2d' })))
     apron.rotation.x = -Math.PI / 2
     apron.position.y = 0
@@ -337,6 +341,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     }
     // ── 조명탑 (모서리) ──
     const lights = []
+    const glowMat = night ? glowSprite(track) : null
     const towerSpots = model.lights >= 4 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, -1], [1, 1]]
     const headMat = track(new THREE.MeshStandardMaterial({ color: '#f5f7ff', emissive: night ? '#fff8d0' : '#000000', emissiveIntensity: night ? 2.2 : 0 }))
     for (const [sx, sz] of towerSpots) {
@@ -350,6 +355,10 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       head.lookAt(0, 0, 0)
       scene.add(tower, head)
       if (night) {
+        const glow = new THREE.Sprite(glowMat)
+        glow.scale.set(26, 26, 1)
+        glow.position.set(x, 47, z)
+        scene.add(glow)
         const sp = new THREE.SpotLight('#fff4d6', 900, 320, 0.65, 0.5, 1.4)
         sp.position.set(x, 47, z)
         sp.target.position.set(-x * 0.2, 0, -z * 0.2)
@@ -371,12 +380,12 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     controls.target.set(0, 4, 0)
     controls.enableDamping = true
     controls.minDistance = 45
-    controls.maxDistance = 300
+    controls.maxDistance = 420
     controls.maxPolarAngle = Math.PI * 0.47
     controls.autoRotate = !view.current
     controls.autoRotateSpeed = 0.6
     controls.enablePan = false
-    controls.addEventListener('start', () => { controls.autoRotate = false })
+    controls.addEventListener('start', () => { controls.autoRotate = false; touched = true })
 
     // 누르면(끌지 않고) 그 스탠드 선택
     const ray = new THREE.Raycaster()
@@ -401,6 +410,9 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       renderer.domElement.style.height = '100%'
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      // 아직 손대지 않았으면 화면 비율에 맞춰 다시 맞춘다
+      if (!touched) camera.position.copy(DIR.clone().multiplyScalar(fitDist(w / h)).add(new THREE.Vector3(0, 4, 0)))
+      controls.maxDistance = Math.max(240, fitDist(w / h) * 1.6)
     }
     size()
     const ro = new ResizeObserver(size)
@@ -428,6 +440,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       renderer.domElement.removeEventListener('pointerdown', onDown)
       renderer.domElement.removeEventListener('pointerup', onUp)
       controls.dispose()
+      disposeEnv()
       seatMesh.dispose()
       disposables.forEach((d) => d.dispose?.())
       lights.forEach((l) => l.dispose?.())
