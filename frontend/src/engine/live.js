@@ -29,7 +29,9 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.33, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  wingCut: 0.8, // 윙어·공격형 미드필더가 상대 골문 앞에서 안쪽으로 몰고 들어가는 정도
+  shareAt: 1.6, // 동료의 자리가 내 자리보다 이만큼(배) 좋아야 슛 대신 내준다 — 낮추면 박스 근처에서 옆 동료를 더 본다
   markXg: 0, // 붙어 있는 수비가 슛을 방해하는 정도를 더 키운다(0~1)
   stPick: 0, // 스트라이커가 확률 낮은 자리(득점 확률 13% 아래)에서 슛 대신 동료를 찾는 정도
   teamWing: 1, // 윙어의 득점 가담(0 끔 · 1 켬): 반대편 공격 때 먼 포스트로 들어오고, 안쪽에서 슛을 더 고른다
@@ -300,7 +302,7 @@ function decide(L, p) {
     //   그리고 끊길 것 같은 길로 보낸 공은 그만큼 전진의 값이 깎인다 (닿아야 전진이다)
     const openRun = m.run && space > LIVE.runSpace // 뛰어든다고 다 열린 게 아니다: 수비가 붙어 따라오면 막힌 길이다
     const room = (openRun || giveGo || third || lap || dead ? 1 : 0.35 + 0.65 * space) * clamp(1 - risk * (0.7), 0.25, 1)
-    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !openRun ? 0.25 : 0) + box - riskW * risk + (mxg > xg * 1.6 ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
+    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !openRun ? 0.25 : 0) + box - riskW * risk + (mxg > xg * LIVE.shareAt ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
     // 긴 패스: 반대편으로 넓게 벌려 주거나, 뒷공간으로 뛰는 동료에게 넘겨 준다
     if (loft && space > 0.8 && Math.abs(m.y - p.y) > 22) v += 0.35
     if (cross) v += LIVE.crossV + ((m.aerial ?? 65) - 65) / 50 + ((p.cross ?? p.pass) - 70) / 80
@@ -362,7 +364,7 @@ function decide(L, p) {
     let ahead = 99
     for (const o of opps) { const dx = (o.x - p.x) * dir; if (dx > 0 && dx < 7 && Math.abs(o.y - p.y) < 3.5) ahead = Math.min(ahead, dx) }
     const held = L.t - (p.gotAt ?? L.t)
-    const v = 0.3 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 : 0) - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25
+    const v = 0.3 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 : 0) - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25 + (LIVE.wingCut && (WINGS.has(p.slot) || p.slot === 'AM') && u > 64 && dGoal > 13 && dGoal < 30 && ahead > 3.5 ? LIVE.wingCut : 0) // 윙어·공격형 미드필더: 앞이 열려 있으면 내주기 전에 골문 쪽으로 몰고 들어간다
     if (v > best.v) best = { kind: 'dribble', v }
     // 1대1: 3.5m 안에서 앞을 막아선 수비
     let d1 = null
