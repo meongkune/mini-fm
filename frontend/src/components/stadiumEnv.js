@@ -172,7 +172,7 @@ const SLATE = { day: ['#4a4f57', '#56514c', '#3f444b', '#5d4a40'], night: ['#1b1
  * 경기장 둘레 동네: 영국식 연립주택 골목 (집마다 박공지붕·굴뚝, 한 줄은 같은 벽돌색),
  *  뒤뜰 잔디, 도로(아스팔트 틈), 둥근 가로수. 경기장 바로 옆은 비워 광장과 순환 도로로.
  */
-function buildNeighbourhood(scene, { night, R, track, p }) {
+function buildNeighbourhood(scene, { night, R, track, p, parts }) {
   const EX = 150 // 경기장 쪽 비우는 범위
   const EZ = 128
   const LIM = 520
@@ -189,6 +189,8 @@ function buildNeighbourhood(scene, { night, R, track, p }) {
   const slabs = []
   const gardens = []
   const windows = []
+  const homes = [] // Blender 집: { x, z, face, h, c(벽돌), r(지붕), d(문) }
+  const DOORS = ['#1f3a5f', '#7a1f2b', '#20452e', '#1b1b1f', '#e8e2d0', '#4b2a5a'].map((c) => new THREE.Color(c))
   const bricks = (night ? BRICK.night : BRICK.day).map((c) => new THREE.Color(c))
   const slates = (night ? SLATE.night : SLATE.day).map((c) => new THREE.Color(c))
   for (let bz = -LIM; bz < LIM; bz += 37) {
@@ -215,6 +217,7 @@ function buildNeighbourhood(scene, { night, R, track, p }) {
         const hb = 6 + Math.round(R()) * 0.8
         for (let x = x0 + 3; x < x1 - 2; x += 6) {
           const c = col.clone().offsetHSL(0, 0, (R() - 0.5) * 0.06)
+          if (parts?.house) { homes.push({ x, z: zc, face, h: hb / 6, c, r: roofC, d: DOORS[Math.floor(R() * DOORS.length)], lit: R() < 0.45 }); continue }
           bodies.push([x, hb / 2, zc, 5.96, hb, 9, c])
           roofs.push([x, hb, zc, 5.96, 3.2, 9.4, roofC])
           if (R() < 0.6) chims.push([x + 2.2, hb + 2.4, zc + (R() - 0.5) * 2, 0.9, 2.2, 1.4, col])
@@ -241,6 +244,31 @@ function buildNeighbourhood(scene, { night, R, track, p }) {
   const box0 = track(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0))
   const white = track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }))
   inst(box, bodies, white)
+  // Blender 연립주택: 재질별로 한 번에 (앞면이 길 쪽을 보게 돌린다)
+  const instM = (geo, list, mat, colorOf, cast = true) => {
+    if (!geo || !list.length) return
+    const im = new THREE.InstancedMesh(geo, mat, list.length)
+    list.forEach((o, i) => { im.setMatrixAt(i, o.m); if (colorOf) im.setColorAt(i, colorOf(o)) })
+    im.instanceMatrix.needsUpdate = true
+    if (im.instanceColor) im.instanceColor.needsUpdate = true
+    im.castShadow = cast
+    im.receiveShadow = true
+    scene.add(im)
+    disposers.push(() => im.dispose())
+  }
+  if (parts?.house) {
+    const up = new THREE.Vector3(0, 1, 0)
+    for (const o of homes) o.m = new THREE.Matrix4().compose(new THREE.Vector3(o.x, 0, o.z), new THREE.Quaternion().setFromAxisAngle(up, o.face > 0 ? 0 : Math.PI), new THREE.Vector3(1, o.h, 1))
+    const H = parts.house
+    instM(H.brick, homes, white, (o) => o.c)
+    instM(H.roof, homes, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 })), (o) => o.r)
+    instM(H.trim, homes, track(new THREE.MeshStandardMaterial({ color: night ? '#5b5a56' : '#eeeae2', roughness: 0.6 })))
+    instM(H.door, homes, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })), (o) => o.d)
+    const litC = new THREE.Color('#ffc978')
+    const darkC = new THREE.Color(night ? '#11141a' : '#2c3a48')
+    const glass = night ? track(new THREE.MeshBasicMaterial({ color: '#ffffff' })) : track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12, metalness: 0.4 }))
+    instM(H.glass, homes, glass, (o) => (night && o.lit ? litC : darkC), false)
+  }
   inst(gableGeometry(track), roofs, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, flatShading: true })))
   inst(box0, chims, white)
   inst(box0, slabs.map(([x, z, w, d]) => [x, -0.2, z, w, 0.2, d]), track(new THREE.MeshStandardMaterial({ color: night ? '#2a2c30' : '#a9a69f', roughness: 0.95 })), false)
@@ -265,8 +293,15 @@ function buildNeighbourhood(scene, { night, R, track, p }) {
     trunks.push([x, -0.5, z, 0.5, 3.2, 0.5, new THREE.Color('#4a3a2c')])
     canopy.push([x, 3 + s * 0.8, z, s, s * 1.15, s, greens[Math.floor(R() * greens.length)]])
   }
-  inst(box0, trunks, white)
-  inst(track(new THREE.IcosahedronGeometry(1, 1)), canopy, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true })))
+  if (parts?.tree) {
+    const up = new THREE.Vector3(0, 1, 0)
+    const tl = canopy.map(([x, , z, s, , , c]) => ({ c, m: new THREE.Matrix4().compose(new THREE.Vector3(x, -0.1, z), new THREE.Quaternion().setFromAxisAngle(up, R() * 6.28), new THREE.Vector3(s / 2.3, s / 2.3, s / 2.3)) }))
+    instM(parts.tree.trunk, tl, track(new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 1 })))
+    instM(parts.tree.leaf, tl, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true })), (o) => o.c)
+  } else {
+    inst(box0, trunks, white)
+    inst(track(new THREE.IcosahedronGeometry(1, 1)), canopy, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true })))
+  }
 
   if (night) {
     const wg = track(new THREE.BufferGeometry())
@@ -284,7 +319,7 @@ function buildNeighbourhood(scene, { night, R, track, p }) {
 }
 
 /** 배경 깔기. 반환: { envScene } — PBR 반사·간접광용 환경(하늘·땅) */
-export function buildSurroundings(scene, { night, seed = 1, track }) {
+export function buildSurroundings(scene, { night, seed = 1, track, parts = null }) {
   const p = night ? PAL.night : PAL.day
   const R = rnd(seed)
   scene.fog = new THREE.Fog(p.fog, 300, 950)
@@ -313,7 +348,7 @@ export function buildSurroundings(scene, { night, seed = 1, track }) {
   plaza.receiveShadow = true
   scene.add(plaza)
 
-  buildNeighbourhood(scene, { night, R, track, p })
+  buildNeighbourhood(scene, { night, R, track, p, parts })
 
   if (night) {
     const stars = []

@@ -2,7 +2,7 @@
 // 게임 숫자와 이어진 것만 그린다: 스탠드 층·지붕(구단 구성), 관중석 채움(예상 관중률), 깃발(팬 민심 높음)·시위 현수막(민심 낮음).
 // 보이는 방식: 영화식 색 보정(ACES) + 하늘에서 오는 간접광 + 해 그림자 + 콘크리트·금속 재질, 밤엔 조명 번짐(블룸).
 // 이 파일은 구단 화면에서 필요할 때만 불러온다(three.js가 크다).
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -11,6 +11,9 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { SIDES } from '../game/stadium.js'
 import { boardTexture, buildSurroundings, concreteTexture, facadeTexture, lampTexture, pitchTexture } from './stadiumEnv.js'
+import { loadParts, partsNow } from './stadiumModels.js'
+
+const SEAT_K = 2.4 // Blender 부품(실제 m)을 이 구장 크기에 맞추는 배율
 
 const PITCH_L = 105
 const PITCH_W = 68
@@ -55,10 +58,13 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
   const view = useRef(null) // 다시 그려도(공사·미리보기) 보던 시점 유지
   const onPickRef = useRef(onPick)
   onPickRef.current = onPick
+  const [parts, setParts] = useState(partsNow) // null = 불러오는 중, false = 실패(상자 모양으로)
+  useEffect(() => { if (parts === null) loadParts().then(setParts) }, [])
 
   useEffect(() => {
     const el = box.current
-    if (!el) return undefined
+    if (!el || parts === null) return undefined
+    const P = parts || null
     let renderer
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
@@ -93,7 +99,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     // ── 배경·환경광 ──
     let seed = 7
     for (const c of String(name)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0
-    const { envScene } = buildSurroundings(scene, { night, seed, track })
+    const { envScene } = buildSurroundings(scene, { night, seed, track, parts: P })
     const pmrem = new THREE.PMREMGenerator(renderer)
     const envRT = pmrem.fromScene(envScene, 0.04)
     scene.environment = envRT.texture
@@ -173,6 +179,9 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     const shirts = [cBase, cBase, cBase, cAlt, new THREE.Color('#2a2d34'), new THREE.Color('#3b3f48'), new THREE.Color('#d8d3ca'), new THREE.Color('#1f2a3a')]
     const unit = track(new THREE.BoxGeometry(1, 1, 1))
     const seatsAll = [] // { side, m: Matrix4, c: Color }
+    const fansAll = [] // 모델이 있을 때: 앉은 관중 { side, m, c(셔츠), k(피부), h(머리) }
+    const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5a3b', '#5c3a24'].map((c) => new THREE.Color(c))
+    const HAIR = ['#1d1a18', '#3b2a1f', '#6b4a2e', '#b08a5a', '#2a2d34', '#4a4f57'].map((c) => new THREE.Color(c))
     const pickables = []
     const standMats = {}
     const concreteTex = concreteTexture(track, [8, 1])
@@ -241,10 +250,22 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
             const k = hash(seed + seatsAll.length * 7.13)
             const full = k < rate
             const m = new THREE.Matrix4()
+            const shirt = shirts[Math.floor(hash(seed + seatsAll.length * 3.7) * shirts.length)]
+            if (P) {
+              // Blender 의자 + (찼으면) 앉은 사람
+              m.compose(new THREE.Vector3(u, r.y, r.v + 0.2), new THREE.Quaternion(), new THREE.Vector3(SEAT_K, SEAT_K, SEAT_K))
+              m.premultiply(grp.matrixWorld)
+              seatsAll.push({ side, m, c: seatColor })
+              if (full) {
+                const n2 = seatsAll.length
+                fansAll.push({ side, m, c: shirt, k: SKIN[Math.floor(hash(seed + n2 * 5.1) * SKIN.length)], h: HAIR[Math.floor(hash(seed + n2 * 9.3) * HAIR.length)] })
+              }
+              continue
+            }
             if (full) m.compose(new THREE.Vector3(u, r.y + 0.72, r.v + 0.1), new THREE.Quaternion(), new THREE.Vector3(0.9, 1.35, 0.62))
             else m.compose(new THREE.Vector3(u, r.y + 0.32, r.v + 0.3), new THREE.Quaternion(), new THREE.Vector3(1.15, 0.6, 0.75))
             m.premultiply(grp.matrixWorld)
-            seatsAll.push({ side, m, c: full ? shirts[Math.floor(hash(seed + seatsAll.length * 3.7) * shirts.length)] : seatColor })
+            seatsAll.push({ side, m, c: full ? shirt : seatColor })
           }
         }
         // 앞 난간: 아래층은 낮은 벽, 위층은 구단 색 띠
@@ -381,14 +402,27 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       scene.add(grp)
     }
     // 관중석: 한 번에 그린다 (수천 개)
-    const seatMesh = new THREE.InstancedMesh(unit, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75 })), seatsAll.length)
-    seatsAll.forEach((s, i) => { seatMesh.setMatrixAt(i, s.m); seatMesh.setColorAt(i, s.c) })
-    seatMesh.instanceMatrix.needsUpdate = true
-    if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true
-    seatMesh.userData.sides = seatsAll.map((s) => s.side)
-    seatMesh.receiveShadow = true
-    scene.add(seatMesh)
+    const instanced = []
+    const many = (geo, list, mat, colorOf) => {
+      const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
+      im.count = list.length
+      list.forEach((s, i) => { im.setMatrixAt(i, s.m); if (colorOf) im.setColorAt(i, colorOf(s)) })
+      im.instanceMatrix.needsUpdate = true
+      if (im.instanceColor) im.instanceColor.needsUpdate = true
+      im.userData.sides = list.map((s) => s.side)
+      im.receiveShadow = true
+      scene.add(im)
+      instanced.push(im)
+      return im
+    }
+    const seatMesh = many(P ? P.seat.seat : unit, seatsAll, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: P ? 0.45 : 0.75 })), (s) => s.c)
     pickables.push(seatMesh)
+    if (P) {
+      const cloth = track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }))
+      pickables.push(many(P.fan.shirt, fansAll, cloth, (s) => s.c))
+      many(P.fan.skin, fansAll, track(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 })), (s) => s.k)
+      many(P.fan.hair, fansAll, cloth, (s) => s.h)
+    }
 
     if ((model.works || []).some((w) => !w.side)) {
       const c = makeCrane(40)
@@ -414,21 +448,31 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     const lights = []
     const lampTex = lampTexture(track)
     const lampMat = track(new THREE.MeshStandardMaterial({ map: lampTex, emissive: '#fff6dc', emissiveMap: lampTex, emissiveIntensity: night ? 6 : 0.15, roughness: 0.4 }))
+    const lampBulb = track(new THREE.MeshStandardMaterial({ color: '#f4f1e6', emissive: '#fff6dc', emissiveIntensity: night ? 7 : 0.25, roughness: 0.3 }))
     const towerSpots = model.lights >= 4 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, -1], [1, 1]]
     for (const [sx, sz] of towerSpots) {
       const x = sx * (PITCH_L / 2 + 22)
       const z = sz * (PITCH_W / 2 + 22)
-      const tower = shadowy(new THREE.Mesh(track(new THREE.CylinderGeometry(0.5, 1.3, 46, 6)), steelMat))
-      tower.position.set(x, 23, z)
-      const head = new THREE.Group()
-      const frame = shadowy(new THREE.Mesh(unit, steelMat))
-      frame.scale.set(8, 4.4, 0.7)
-      const lamp = new THREE.Mesh(track(new THREE.PlaneGeometry(7.4, 3.8)), lampMat)
-      lamp.position.z = 0.36
-      head.add(frame, lamp)
-      head.position.set(x, 47, z)
-      head.lookAt(0, 0, 0)
-      scene.add(tower, head)
+      if (P) {
+        // Blender 철골 조명탑: 램프 판이 경기장 가운데를 보게 돌린다
+        const ft = new THREE.Group()
+        ft.add(shadowy(new THREE.Mesh(P.floodlight.steel, steelMat)), new THREE.Mesh(P.floodlight.lamp, lampBulb))
+        ft.position.set(x, 0, z)
+        ft.lookAt(0, 0, 0)
+        scene.add(ft)
+      } else {
+        const tower = shadowy(new THREE.Mesh(track(new THREE.CylinderGeometry(0.5, 1.3, 46, 6)), steelMat))
+        tower.position.set(x, 23, z)
+        const head = new THREE.Group()
+        const frame = shadowy(new THREE.Mesh(unit, steelMat))
+        frame.scale.set(8, 4.4, 0.7)
+        const lamp = new THREE.Mesh(track(new THREE.PlaneGeometry(7.4, 3.8)), lampMat)
+        lamp.position.z = 0.36
+        head.add(frame, lamp)
+        head.position.set(x, 47, z)
+        head.lookAt(0, 0, 0)
+        scene.add(tower, head)
+      }
       if (night) {
         const sp = new THREE.SpotLight('#fff4d6', 2600, 360, 0.62, 0.55, 1.5)
         sp.position.set(x, 47, z)
@@ -490,7 +534,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       const r = renderer.domElement.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
       const hit = ray.intersectObjects(pickables, false)[0]
-      let side = hit ? (hit.object === seatMesh ? seatMesh.userData.sides[hit.instanceId] : hit.object.userData.side) : null
+      let side = hit ? (hit.object.userData.sides ? hit.object.userData.sides[hit.instanceId] : hit.object.userData.side) : null
       if (!hit) {
         // 폰에선 스탠드가 작다: 스탠드 둘레 땅을 눌러도 가장 가까운 스탠드로 (잔디 위는 선택 해제)
         const p = new THREE.Vector3()
@@ -558,7 +602,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       renderer.domElement.removeEventListener('pointerdown', onDown)
       renderer.domElement.removeEventListener('pointerup', onUp)
       controls.dispose()
-      seatMesh.dispose()
+      instanced.forEach((im) => im.dispose())
       disposables.forEach((d) => d.dispose?.())
       lights.forEach((l) => l.dispose?.())
       envRT.dispose()
@@ -568,9 +612,9 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       renderer.domElement.remove()
       api.current = null
     }
-  }, [JSON.stringify(model), Math.round(rate * 100), color, color2, name, cap, Math.round(fans / 5), night, ghost?.key])
+  }, [parts, JSON.stringify(model), Math.round(rate * 100), color, color2, name, cap, Math.round(fans / 5), night, ghost?.key])
 
   useEffect(() => { api.current?.highlight(selected) })
 
-  return <div ref={box} className="std3d-canvas" />
+  return <div ref={box} className="std3d-canvas">{parts === null && <p className="std-loading-msg">경기장 모형 불러오는 중…</p>}</div>
 }

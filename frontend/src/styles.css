@@ -2080,6 +2080,8 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .std3d-canvas { width: 100%; height: clamp(280px, 38vw, 480px); touch-action: none; }
 .std3d-canvas canvas { display: block; }
 .std-loading { display: grid; place-items: center; color: var(--muted); font-size: .85rem; }
+.std-loading-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: .85rem; }
+.std3d-canvas { position: relative; }
 .std-tip { position: absolute; left: 8px; bottom: 6px; margin: 0; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.45); color: #e5e7eb; font-size: .66rem; pointer-events: none; }
 .std-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border-radius: 10px; background: rgba(124,92,255,.1); border: 1px solid rgba(124,92,255,.35); font-size: .82rem; }
 .std-pick button { margin-left: auto; }
