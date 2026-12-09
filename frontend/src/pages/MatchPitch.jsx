@@ -74,6 +74,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
   const [hud, setHud] = useState({ label: '', shown: false }) // 상단 문구(지금 구간) · 결과가 드러났는가
   const land = big && wide
   if (!simRef.current) simRef.current = makeSim()
+  if (import.meta.env.DEV) window.__pitch = simRef.current // 개발 중 디버깅용: 지금 화면에 그려지는 장면
   live.current = { lineups, tactics, tick, speed, frozen, onReveal, onEnd, myIdx, land, teams: [home, away] }
 
   // 크게 보기: 전체 화면 API가 되면 그것으로, 안 되면 화면 고정. 가로가 더 길면 경기장을 눕힌다
