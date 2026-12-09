@@ -262,7 +262,7 @@ function decide(L, p) {
   const brk = L.brk && L.brk.side === side && L.t < L.brk.until // 공을 막 뺏은 직후: 빠르게 앞으로
   const riskW = (LIVE.riskW[phil] ?? 1.25) * (1 - ((T.mentality ?? 50) - 50) / 220) * (brk ? (T.afterWin === 'go' ? 0.88 : T.afterWin === 'keep' ? 1.2 : 1) : 1) // 공격 가담이 높을수록 위험한 패스도 한다
   const build = !brk && uOf(side, p.x) < 48 ? clamp(0.62 + (T.tempo ?? 50) / 250 + ((T.passing ?? 50) - 50) / 300, 0.55, 1) : 1 // 템포가 빠르거나 길게 치는 팀은 덜 기다린다
-  const gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : LIVE.tacShape && phil === 'counter' ? 1.75 : 1.35) : build)
+  const gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : LIVE.tacShape ? ({ possession: 1.0, balanced: 1.2, direct: 1.45, counter: 1.85 }[phil] ?? 1.2) : 1.35) : build) // 뺏은 직후의 서두름은 철학마다 다르다: 점유 팀은 공부터 지키고, 역습 팀은 곧장 앞으로
   const u = uOf(side, p.x)
   const pressure = nearOppDist(L, p)
   const g = { x: goalX(side), y: H / 2 }

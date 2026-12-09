@@ -139,7 +139,7 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
       const n = N[side][p.id]
       if (n.pos === 'GK') { out[p.id] = { u: clamp(3 + (back - 14) * 0.18, 2.5, 11), v: H / 2 + (bv - H / 2) * 0.22 }; continue }
       const v = clamp(H / 2 + n.l * half * (live?.tuck && n.pos === 'DF' ? 1 - live.tuck : 1) + (bv - H / 2) * 0.5, 2.5, H - 2.5) // 실시간 엔진: 수비 줄은 미드필드 줄보다 좁게 서서 수비수 사이 틈을 줄인다
-      const outlet = live?.lineK && counter && n.slot === 'ST' ? 9 * live.lineK : 0 // 실시간 엔진: 역습 팀의 스트라이커는 블록에 묻히지 않고 앞에 남아 뺏은 공을 받을 준비를 한다
+      const outlet = live?.lineK && counter ? (n.slot === 'ST' ? 15 : n.pos === 'FW' ? 6 : 0) * live.lineK : 0 // 실시간 엔진: 역습 팀의 스트라이커는 블록에 묻히지 않고 앞에 남아 뺏은 공을 받을 준비를 한다
       out[p.id] = { u: back + n.d * len - Math.min(5, Math.abs(v - bv) * 0.12) + outlet, v } // 공 쪽 선수가 나가고 먼 쪽은 비스듬히 받쳐 선다 (일자로 서지 않는다)
     }
     return { out, back }
