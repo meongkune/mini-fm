@@ -82,6 +82,23 @@ export const MIDFIELD_OPTS = [
   ['normal', '상황 봐서', '공이 상대 골문 앞에 가면 박스 앞까지 올라옵니다'],
   ['forward', '박스로 뛰어들기', '공보다 앞으로 나가 공격수 사이로 들어갑니다. 골문 앞 숫자가 늘지만 뺏기면 가운데가 빕니다'],
 ]
+// 자리(슬롯)를 눌렀을 때 그 자리에서 고를 수 있는 역할: { key: 전술 값 이름, label, opts }. 역할이 없는 자리는 null
+//   역할은 포지션 단위다 (왼쪽 풀백에서 골라도 양쪽 풀백이 같이 바뀐다)
+export const slotRoleOf = (role) =>
+  role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB' ? { key: 'fullbacks', label: '풀백', opts: FULLBACK_OPTS }
+    : role === 'LW' || role === 'RW' || role === 'LM' || role === 'RM' ? { key: 'wingers', label: '윙어', opts: WINGER_OPTS }
+      : role === 'ST' ? { key: 'striker', label: '스트라이커', opts: STRIKER_OPTS } : null
+// 경기장 그림에서 그 자리 옆에 붙는 표시 (고른 역할이 한눈에 보이게). 기본값이면 표시 없음. x: 자리의 좌우(0~100)
+export const slotRoleMark = (role, t = {}, x = 50) => {
+  const r = slotRoleOf(role)
+  if (!r) return null
+  const v = t[r.key] || 'normal'
+  if (v === 'normal') return null
+  const left = role[0] === 'L' ? true : role[0] === 'R' ? false : x < 50
+  const arrow = { 'fullbacks:stay': '■', 'fullbacks:attack': '↑', 'fullbacks:invert': left ? '↗' : '↖', 'wingers:wide': left ? '←' : '→', 'striker:drop': '↓', 'striker:target': '◎' }[r.key + ':' + v]
+  const name = r.opts.find(([k]) => k === v)?.[1]
+  return arrow ? { arrow, name } : null
+}
 export const LONGSHOT_OPTS = [
   ['less', '아끼기', '박스 밖에서는 거의 쏘지 않고 더 좋은 자리를 만듭니다'],
   ['normal', '선수 판단', '슈팅이 좋은 선수는 열리면 때립니다'],

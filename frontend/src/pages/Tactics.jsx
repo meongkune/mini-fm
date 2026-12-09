@@ -4,7 +4,7 @@ import { baseOf, isCustom, layoutShift, roleAt } from '../engine/formation.js'
 import { useMemo, useRef, useState } from 'react'
 import Matchups from '../components/Matchups.jsx'
 import { AI_STYLE, aiStyle, createMatch } from '../engine/match.js'
-import { styleName } from '../engine/tactics.js'
+import { slotRoleMark, slotRoleOf, styleName } from '../engine/tactics.js'
 import { Kit, Flag } from '../components/Badges.jsx'
 import { CondBar } from '../components/Rating.jsx'
 import { PRESETS, ROLE_LABEL, buildSlots, fitOf, fitTone, parseShape, roleOf } from '../engine/formation.js'
@@ -79,12 +79,13 @@ export function FormationPicker({ value, onChange }) {
 }
 
 /** 세로 경기장 위의 포메이션 자리. 자리를 누르면 onSlot(i) */
-export function SlotPitch({ team, formation, lineup, onSlot, active = null, status = {}, dnd = null, edit = false, onLayout = null }) {
+export function SlotPitch({ team, formation, lineup, onSlot, active = null, status = {}, dnd = null, edit = false, onLayout = null, tactics = null }) {
   const base = buildSlots(formation)
   const [moving, setMoving] = useState(null) // 자리 조정 중: { i, pos: [{x,y}] }
   const ref = useRef(null)
   const slots = moving ? base.map((s, i) => (i === 0 ? s : { role: roleAt(moving.pos[i].x, moving.pos[i].y), x: moving.pos[i].x, y: moving.pos[i].y })) : base
   const byId = Object.fromEntries(team.players.map((p) => [p.id, p]))
+  const mark = (s) => (tactics ? slotRoleMark(s.role, tactics, s.x) : null) // 고른 역할을 자리 옆 화살표로
   // 자리 조정: 누른 자리를 손가락·마우스를 따라 옮기고, 떼면 저장 (골키퍼는 고정)
   const startMove = (i, e) => {
     if (!edit || i === 0 || e.button > 0) return
@@ -126,6 +127,7 @@ export function SlotPitch({ team, formation, lineup, onSlot, active = null, stat
             {p && <span className="slot-name">{p.name.split(' ').at(-1)}</span>}
             {p && <span className="slot-ovr" title={`이 자리 능력 (적합도 ${Math.round(fit * 100)}%)`}>{Math.round(roleScore(p, s.role) * fit)}<small>{Math.round(fit * 100)}%</small></span>}
             {out && <span className={`slot-out ${out.kind}`}>{out.icon} {out.label}</span>}
+            {mark(s) && <span className="slot-mark" title={`역할: ${mark(s).name}`}>{mark(s).arrow}</span>}
           </button>
         )
       })}
@@ -146,8 +148,10 @@ function LayoutEffects({ formation }) {
 }
 
 /** 자리 하나에 넣을 선수 고르기 */
-export function SlotSheet({ team, formation, lineup, index, status, onPick, onClear, onClose }) {
+export function SlotSheet({ team, formation, lineup, index, status, onPick, onClear, onClose, tactics, onTactics }) {
   const slot = buildSlots(formation)[index]
+  const role = tactics && onTactics ? slotRoleOf(slot.role) : null
+  const roleNow = role ? tactics[role.key] || 'normal' : null
   const current = lineup[index]
   const where = Object.fromEntries(lineup.map((id, i) => [id, i]).filter(([id]) => id))
   const slots = buildSlots(formation)
@@ -161,6 +165,15 @@ export function SlotSheet({ team, formation, lineup, index, status, onPick, onCl
           <h3>{slot.role} <span className="muted small">{ROLE_LABEL[slot.role]} 자리</span></h3>
           <button className="btn ghost small" onClick={onClose}>닫기</button>
         </div>
+        {role && (
+          <div className="slot-roles">
+            <b className="small">이 자리의 역할 <span className="muted">· {role.label} 모두에게 적용</span></b>
+            <div className="seg small">
+              {role.opts.map(([k, l]) => <button key={k} className={roleNow === k ? 'on' : ''} onClick={() => onTactics({ [role.key]: k === 'normal' ? null : k })}>{l}</button>)}
+            </div>
+            <p className="small muted">→ {role.opts.find(([k]) => k === roleNow)?.[2]}</p>
+          </div>
+        )}
         <p className="small muted" style={{ marginTop: 0 }}>오른쪽 숫자는 이 자리에서 실제로 내는 능력치입니다 (OVR × 적합도). <b>선발</b> 표시가 붙은 선수를 고르면 두 선수가 자리를 맞바꿉니다.</p>
         <ul className="pick-list">
           {list.map(({ p, fit }) => {
@@ -302,7 +315,7 @@ export default function Tactics() {
           <button className={`btn small ${edit ? '' : 'ghost'}`} onClick={() => setEdit(!edit)}>{edit ? '✔ 자리 조정 끝' : '📐 자리 조정'}</button>
           {isCustom(formation) && <button className="btn small ghost" onClick={() => update({ formation: baseOf(formation), layout: null })}>↺ 기본 위치로</button>}
         </div>
-        <SlotPitch team={myTeam} formation={formation} lineup={lineup} onSlot={setSlot} active={slot} status={status} dnd={edit ? null : dnd} edit={edit}
+        <SlotPitch team={myTeam} formation={formation} lineup={lineup} onSlot={setSlot} active={slot} status={status} dnd={edit ? null : dnd} edit={edit} tactics={myTactics(save)}
           onLayout={(pos) => { const name = `${baseOf(formation)}*`; update({ formation: name, layout: { name, pos } }) }} />
         <p className="small muted dnd-hint">{edit ? '자리 표시를 끌어 원하는 위치로 옮기세요. 위치에 따라 역할이 바뀌고(예: 중앙 미드를 앞으로 → 공격형 미드), 수비 라인 높이·폭·간격이 전술에 반영됩니다.' : '선수를 끌어 다른 자리에 놓으면 맞바꾸고, 벤치 선수를 끌어 자리에 놓으면 투입합니다. 짧게 누르면 선수 목록이 열립니다.'}</p>
         <LayoutEffects formation={formation} />
@@ -361,7 +374,7 @@ export default function Tactics() {
       </div>
 
       {slot !== null && (
-        <SlotSheet team={myTeam} formation={formation} lineup={lineup} index={slot} status={status}
+        <SlotSheet team={myTeam} formation={formation} lineup={lineup} index={slot} status={status} tactics={myTactics(save)} onTactics={update}
           onPick={(id) => { update({ lineup: placeInSlot(lineup, slot, id) }); setSlot(null) }}
           onClear={() => { const next = [...lineup]; next[slot] = null; update({ lineup: next }); setSlot(null) }}
           onClose={() => setSlot(null)} />

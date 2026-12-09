@@ -1,5 +1,6 @@
 // 경기장 화면: 위치 계산은 engine/positions.js, 연속 재생은 engine/playback.js. 여기서는 Canvas에 매 프레임 그리기만 한다
 import { useEffect, useRef, useState } from 'react'
+import { slotRoleMark, slotRoleOf } from '../engine/tactics.js'
 import { ink, short } from '../store.jsx'
 import { clockText } from '../engine/match.js'
 import { H, W } from '../engine/positions.js'
@@ -52,7 +53,17 @@ function drawPitch(g, w, h, land) {
  *        (타이머로 장면을 넘기면 키커를 기다리느라 길어진 장면이 잘리거나 문구와 어긋난다)
  * frozen: 일시정지·교체 화면 중에는 그 자리에서 멈춘다
  */
-export default function MatchPitch({ home, away, lineups, tick, nextTick = null, speed = 1, frozen = false, instant = false, onReveal = null, onEnd = null, scorerName, idleLabel = '킥오프 대기', myIdx = 0, caption = null, tactics = null, score = null }) {
+export default function MatchPitch({ home, away, lineups, tick, nextTick = null, speed = 1, frozen = false, instant = false, onReveal = null, onEnd = null, scorerName, idleLabel = '킥오프 대기', myIdx = 0, caption = null, tactics = null, score = null, onPlayer = null }) {
+  const hitRef = useRef({ items: [], R: 10 }) // 지금 그려진 선수 자리 (눌러서 고르기)
+  // 내 선수를 누르면 그 자리의 역할을 고를 수 있다 (역할이 있는 자리만)
+  const pick = (e) => {
+    if (!onPlayer) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - r.left, y = e.clientY - r.top
+    let best = null, bd = Math.max(22, hitRef.current.R * 1.8)
+    for (const it of hitRef.current.items) { if (it.si !== myIdx || !slotRoleOf(it.p.slot)) continue; const d = Math.hypot(it.x - x, it.y - y); if (d < bd) { bd = d; best = it } }
+    if (best) onPlayer(best.p)
+  }
   const stageRef = useRef(null)
   const planeRef = useRef(null)
   const canvasRef = useRef(null)
@@ -150,6 +161,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
       const items = []
       L.lineups.forEach((side, si) => side.forEach((p) => { const q = sim.pos[p.id]; if (q) { const [mx, my] = map(q.x, q.y); items.push({ p, si, x: mx * w, y: my * h }) } }))
       items.sort((a, b) => a.y - b.y)
+      hitRef.current = { items, R }
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       for (const it of items) {
@@ -167,6 +179,10 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
         g.fillStyle = gk ? '#fff' : ink(team.color)
         g.font = `900 ${Math.round(R * 1.05)}px system-ui, sans-serif`
         g.fillText(String(it.p.number ?? (String(it.p.name || '').split(' ').at(-1)[0] || '')), it.x, it.y + 0.5) // 등번호가 비어 있는 선수(번호 중복으로 지워진 경우)는 성의 첫 글자
+        if (it.si === L.myIdx) { // 고른 역할을 선수 옆 노란 표시로
+          const mk = slotRoleMark(it.p.slot, L.tactics?.[L.myIdx] || {})
+          if (mk) { const bx = it.x - R * 0.95, by = it.y - R * 0.95, br = Math.max(5.5, R * 0.55); g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fillStyle = '#facc15'; g.fill(); g.fillStyle = '#14111f'; g.font = `900 ${Math.round(br * 1.5)}px system-ui, sans-serif`; g.fillText(mk.arrow, bx, by + 0.5) }
+        }
         if (has) {
           // 공 가진 선수 이름
           const name = String(it.p.name || '').split(' ').at(-1)
@@ -205,7 +221,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
         {attackLabel}
       </div>
       <div className="pitch-plane" ref={planeRef}>
-        <canvas ref={canvasRef} className="pitch-canvas" />
+        <canvas ref={canvasRef} className="pitch-canvas" onClick={pick} />
       </div>
       <div className="pitch-legend">
         <span style={{ '--c': mine.color }}><i />{land ? '▶' : '▲'} {short(mine)} (내 팀)</span>

@@ -1754,3 +1754,17 @@ a.dt-chip { color: inherit; text-decoration: none; }
 .pen-banner.goal { color: #fde047; }
 .pen-tip { margin: 10px 2px; font-size: .8rem; color: var(--muted); line-height: 1.45; }
 .pen-shoot { width: 100%; font-size: 1.05rem; padding: 14px; }
+
+/* 자리 옆 역할 표시 (전술 탭 포메이션 그림): 고른 역할이 화살표로 보인다 */
+.slot-mark { position: absolute; top: -4px; left: 4px; z-index: 2; min-width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: .72rem; font-weight: 900; border-radius: 8px; background: #facc15; color: #14111f; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.slot-roles { margin: 0 0 12px; padding: 10px 12px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.slot-roles .seg { margin: 8px 0 6px; background: transparent; padding: 0; border: 0; }
+.slot-roles p { margin: 0 0 8px; }
+/* 경기 화면: 내 선수를 누르면 경기장 바로 아래에 뜨는 역할 고르기 */
+.role-bar { margin: 8px 0 0; padding: 10px 12px 4px; border: 1px solid #facc15; border-radius: 12px; background: var(--panel); }
+.role-bar .seg { margin: 8px 0 6px; }
+.role-bar p { margin: 0 0 6px; }
+.pitch-canvas { cursor: pointer; }
+/* 긴 경기장을 보고 있어도 보이게 화면 아래에 붙는다 (모바일은 아래 메뉴 위) */
+.role-bar { position: sticky; bottom: 12px; z-index: 30; box-shadow: 0 6px 24px rgba(0,0,0,.55); }
+@media (max-width: 1023px) { .role-bar { bottom: 78px; } }

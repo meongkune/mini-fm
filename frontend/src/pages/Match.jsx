@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { buildSlots, fitOf, fitTone } from '../engine/formation.js'
 import { AI_STYLE, aiStyle, CORNER_EDGE, MAX_SUBS, advance, benchOf, clockText, createMatch, halfOver, dropInjured, fillVacant, moveToVacant, predict, ratings, reshape, step, substitute, summarize, swapPositions, tacticalEdges } from '../engine/match.js'
-import { SHOUTS, adjText, applyShout, styleName, tacOf } from '../engine/tactics.js'
+import { SHOUTS, adjText, applyShout, slotRoleOf, styleName, tacOf } from '../engine/tactics.js'
 import { TEAM_TALKS, teamTalkEffect, unavailable as outReason } from '../game/season.js'
 import Rating, { CondBar } from '../components/Rating.jsx'
 import { Crest, Flag, Kit } from '../components/Badges.jsx'
@@ -63,6 +63,7 @@ export default function Match() {
   const [flag, setFlag] = useState(null) // 개발 중: '이 장면 이상함'으로 저장한 장면 { id, n, note, state }
   const [speed, setSpeed] = useState('1x')
   const [sheet, setSheet] = useState(null) // 'subs' | 'tactics'
+  const [rolePick, setRolePick] = useState(null) // 경기장에서 누른 내 선수의 자리 (역할 고르기)
   const [interrupt, setInterrupt] = useState(null)
   const [talk, setTalk] = useState(null)
   const [tab, setTab] = useState('stats')
@@ -390,7 +391,14 @@ export default function Match() {
         scorerName={lastTick?.p ? byId[lastTick.p]?.name : ''}
         idleLabel={phase === 'ht' ? '하프타임' : phase === 'ft' ? '경기 종료' : paused ? '일시정지' : '킥오프 대기'}
         caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#7c5cff') }}
+        onPlayer={phase === 'ft' ? null : (p) => setRolePick(p.slot)}
       />
+      {rolePick && slotRoleOf(rolePick) && (() => { const r = slotRoleOf(rolePick); const now = mySide.tactics[r.key] || 'normal'; return (
+        <div className="role-bar">
+          <div className="row between"><b className="small">{r.label} 역할 <span className="muted">· 고르면 바로 반영</span></b><button className="linkish small" onClick={() => setRolePick(null)}>닫기</button></div>
+          <div className="seg small">{r.opts.map(([k, l]) => <button key={k} className={now === k ? 'on' : ''} onClick={() => setTactics({ [r.key]: k === 'normal' ? null : k })}>{l}</button>)}</div>
+          <p className="small muted">→ {r.opts.find(([k]) => k === now)?.[2]}</p>
+        </div>) })()}
       </div>
       <div className="ml-side">
 
