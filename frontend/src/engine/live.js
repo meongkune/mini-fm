@@ -29,7 +29,9 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.3, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.4, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  gkSweep: 1, // 공을 처리하러 나선 골키퍼는 상대보다 먼저 닿는 한 박스 밖이라도 끝까지 간다 (0이면 예전 방식)
+  spread: 1, // 프리킥·스로인·골킥 때 같은 팀 둘이 붙어 서지 않는다 (0이면 예전 방식)
   softEdge: 1, // 터치라인 쪽으로 주는 땅볼은 약하게 (0이면 예전 방식)
   deflectAt: 1, // 막히거나 굴절된 공은 맞은 선수의 자리에서 꺾인다 (0이면 예전 방식)
   setPlayShape: 1, // 페널티킥 때 박스를 비우고, 프리킥 크로스 때 박스 앞에 줄을 선다 (0이면 예전 방식)
@@ -669,6 +671,19 @@ export function stepLive(L, dt = LIVE.dt) {
         // 상대는 공이 살아날 때까지 박스 밖에 있는다
         for (const o of L.players) if (o.side === os && uOf(ks, o.tx) < 18.5 && Math.abs(o.ty - H / 2) < 21) o.tx = xOf(18.5)
       }
+      if (LIVE.spread && (d.type === 'fk' || d.type === 'throw' || d.type === 'goalkick')) {
+        // 같은 팀 둘이 한자리에 붙어 서지 않는다: 목표 자리가 5m 안에 겹치면 서로 밀어 벌린다
+        for (let pass = 0; pass < 2; pass++) for (let i = 0; i < L.players.length; i++) for (let j = i + 1; j < L.players.length; j++) {
+          const p = L.players[i], q = L.players[j]
+          if (p.side !== q.side || p.gk || q.gk || p.id === tk.id || q.id === tk.id) continue
+          let dx = q.tx - p.tx, dy = q.ty - p.ty; const dd = Math.hypot(dx, dy)
+          if (dd >= 5) continue
+          if (dd < 0.3) { dx = 0; dy = 1 } else { dx /= dd; dy /= dd }
+          const push = (5 - dd) / 2
+          p.tx = clamp(p.tx - dx * push, 2, W - 2); p.ty = clamp(p.ty - dy * push, 3, H - 3)
+          q.tx = clamp(q.tx + dx * push, 2, W - 2); q.ty = clamp(q.ty + dy * push, 3, H - 3)
+        }
+      }
       if (!d.snapped) {
         // 장면 전환: 모두 준비된 자리에 선 모습으로 바로 넘어간다 (자리 잡으러 뛰어가는 과정은 보여 주지 않는다)
         d.snapped = true
@@ -796,12 +811,20 @@ export function stepLive(L, dt = LIVE.dt) {
     { let x = b.x, y = b.y, vx = b.vx, vy = b.vy, z = b.z, vz = b.vz
       for (let i = 1; i <= 14; i++) { for (let k = 0; k < 2; k++) { x += vx * 0.1; y += vy * 0.1; if (z > 0 || vz > 0) { vz -= 9.8 * 0.1; z = Math.max(0, z + vz * 0.1) } else { vx *= 0.94; vy *= 0.94 } } fut.push({ t: i * 0.2, x: clamp(x, 0, W), y: clamp(y, 0, H), z }) } }
     const eta = (p) => { for (const f of fut) if (f.z < (p.gk ? 2.5 : 1.9) && dist(p, f) <= p.pace * f.t * (p.id === b.to ? 1 : 0.86) + 0.45 + (p.posn ?? 70) / 220 - (p.id === b.to || !b.q ? 0 : (b.q - 72) / 90)) return f; return null } // 위치 선정이 좋으면 한 발 먼저 읽는다
+    // 골키퍼의 판단: 한번 공을 처리하러 나섰으면, 공이 박스 밖에 멈추더라도 상대보다 먼저 닿는 한 끝까지 간다 (나오다 말고 돌아서지 않는다)
+    const sweepOk = (p) => {
+      if (!LIVE.gkSweep || L.t - (p.swpT ?? -9) > 0.3) return false
+      const end = fut.at(-1)
+      if (Math.abs(end.x - (p.side === 0 ? 0 : W)) > 30 || end.z > 0.5) return false
+      let opp = 9; for (const o of L.players) if (o.side !== p.side) opp = Math.min(opp, dist(o, end) / o.pace)
+      return dist(p, end) / p.pace - 0.15 < opp
+    }
     for (const side of [0, 1]) {
       const since = L.t - (b.kickT ?? -9)
       const kicker = b.from ? L.byId[b.from] : null
-      const c = L.players.filter((p) => p.side === side && p.stun <= 0 && p.noTouch <= 0 && (p.id === b.to || !kicker || since >= (kicker.side === side ? 0.15 : inBox(kicker.side, p.x, p.y) ? 0.18 : clamp(0.42 - ((p.posn ?? 70) - 70) / 150, 0.25, 0.6))) && (!p.gk || inBox(1 - side, b.x, b.y) || fut.some((f) => inBox(1 - side, f.x, f.y) && f.z < 2.4)))
+      const c = L.players.filter((p) => p.side === side && p.stun <= 0 && p.noTouch <= 0 && (p.id === b.to || !kicker || since >= (kicker.side === side ? 0.15 : inBox(kicker.side, p.x, p.y) ? 0.18 : clamp(0.42 - ((p.posn ?? 70) - 70) / 150, 0.25, 0.6))) && (!p.gk || inBox(1 - side, b.x, b.y) || fut.some((f) => inBox(1 - side, f.x, f.y) && f.z < 2.4) || sweepOk(p)))
         .map((p) => ({ p, f: eta(p) })).filter((q) => q.f || q.p.id === b.to).sort((q, r) => (q.f?.t ?? 9) - (r.f?.t ?? 9)).slice(0, 2)
-      for (const q of c) { const f = q.f || fut.at(-1); q.p.tx = f.x; q.p.ty = f.y; q.p.sprint = true }
+      for (const q of c) { const f = q.f || fut.at(-1); q.p.tx = f.x; q.p.ty = f.y; q.p.sprint = true; if (q.p.gk) q.p.swpT = L.t }
       // 세컨드볼: 뜬 공이 떨어질 곳에서 자기 골문 쪽으로 6m — 경합에서 흐른 공을 받을 자리
       if (b.loft && b.z > 1.5) {
         const land = fut.find((f) => f.z < 0.3) || fut.at(-1)
