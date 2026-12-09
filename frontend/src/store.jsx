@@ -3,6 +3,7 @@ import { api, loadSeasonFile, loadStadiums } from './api.js'
 import { playerOvrOf, roundRobin } from './engine/engine.js'
 import { available } from './engine/match.js'
 import { assignSlots, buildSlots, fitOf, setCustomLayout, shapeNeeds } from './engine/formation.js'
+import { realStadium, starterStadium, startWork, repairCost, crowdOf } from './game/stadium.js'
 import { applyCupMatch, applyRound, customTalk, engineStatus, news, playerTalk, resolveTalk } from './game/season.js'
 import { cleanName, effectiveTeams } from './game/roster.js'
 import { applyTalkResult } from './game/aiTalk.js'
@@ -297,6 +298,13 @@ export function GameProvider({ children }) {
     }
   }, [data, save.teamId, save.board])
 
+  // 홈구장: 새 게임은 작은 구장(이사회 기금 포함), 예전 세이브는 실제 구장 그대로
+  useEffect(() => {
+    if (!data || !save.teamId || save.stadium || !save.finance?.base || !Object.keys(stadiums).length) return
+    const ref = stadiums[save.league]?.[save.teamId]?.cap ?? Object.values(stadiums).map((x) => x?.[save.teamId]?.cap).find(Boolean) ?? 20000
+    setSave((s) => (s.stadium || s.teamId !== save.teamId ? s : { ...s, stadium: s.stadiumNew ? starterStadium(ref, s.finance?.base || 40) : realStadium(ref) }))
+  }, [data, save.teamId, !!save.stadium, !!save.finance?.base, stadiums])
+
   // 재정 5판으로 옮기기: 매출 고정 · 운영비 · 이사회 예산(이적 자금/임금 예산) · 이적료 분할
   useEffect(() => {
     if (!data || !save.teamId || !save.finance?.base || save.finance.wageModel !== 4 || save.finance.fm >= FIN_MODEL) return
@@ -585,6 +593,11 @@ export function GameProvider({ children }) {
       if (!st) return null
       let rate = 0.82 + ((([...String(`${homeId}-${seed}`)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)) % 1000) / 1000) * 0.17
       if (homeId === save.teamId && save.finance) rate = gateModel(save.finance, save.fans ?? 60, save).att
+      // 내 구장(새 게임: 직접 키우는 구장)은 좌석 수와 팬 수요로
+      if (homeId === save.teamId && save.stadium && !save.stadium.real) {
+        const cw = crowdOf(save.stadium, rate)
+        return { name: st.name, cap: cw.seats, crowd: cw.crowd, rate: cw.seats ? cw.crowd / cw.seats : 0, demand: cw.demand, sellout: cw.sellout, ref: save.stadium.ref }
+      }
       return { name: st.name, cap: st.cap, crowd: st.cap ? Math.round(st.cap * Math.min(1, rate)) : null, rate }
     }
     return {
@@ -601,7 +614,7 @@ export function GameProvider({ children }) {
       chooseTeam(teamId) {
         const lineup = autoSlots(teamsById[teamId], '4-4-2', {})
         const base = effectiveTeams(data.teams, EMPTY_SAVE)
-        setSave((s) => ({ ...EMPTY_SAVE, league: s.league, season: s.season, teamId, lineup, slotLineup: true, board: newBoard(base, teamId, null, data.leagueId) }))
+        setSave((s) => ({ ...EMPTY_SAVE, league: s.league, season: s.season, teamId, lineup, slotLineup: true, board: newBoard(base, teamId, null, data.leagueId), stadiumNew: true })) // 새 게임은 작은 구장에서 시작
       },
       seasonText: data ? `${data.leagueInfo.name} ${seasonLabel(data.season, save.seasonNo)}` : '',
       review: data && save.teamId && save.round >= data.schedule.length ? seasonReview(save, computeStandings(teams, save.results, penaltyOf(save))) : null,
@@ -671,7 +684,10 @@ export function GameProvider({ children }) {
             ...(ffp.penalty ? [news(0, 'finance', '⚖️ FFP 위반 징계', `최근 3시즌 손익 ${eur(ffp.st.total)} (허용 -${eur(ffp.st.allowance)}) · 매출 대비 연봉 ${Math.round(ffp.st.ratio * 100)}%. 벌금 ${eur(ffp.penalty.fine)}, 이번 시즌 선수 영입 금지${ffp.penalty.points ? `, 승점 ${ffp.penalty.points}점 감점` : ''}.`)] : []),
             ...(leaving.length ? [news(0, 'contract', `📄 계약 만료 ${leaving.length}명 이탈`, `${leaving.map((id) => byIdNow[id]?.name).join(', ')} 선수가 계약이 끝나 팀을 떠났습니다. FA 시장에서 다시 영입할 수 있습니다.`)] : []),
           ]
-          r.save = { ...r.save, finance, owner, rosters, released, lineup: r.save.lineup.map((id) => (leaving.includes(id) ? null : id)), inbox: [...closing, ...(r.save.inbox || [])].slice(0, 80) }
+          // 구장 기금: 새 시즌마다 이사회가 조금 더 넣는다 (목표를 이루면 더)
+          const sd = r.save.stadium || s.stadium
+          const stadium = sd && !sd.real ? { ...sd, fund: Math.round(((sd.fund || 0) + (finance.base || 40) * (r.review.success ? 0.05 : 0.03)) * 10) / 10 } : sd
+          r.save = { ...r.save, finance, owner, rosters, released, ...(stadium ? { stadium } : {}), lineup: r.save.lineup.map((id) => (leaving.includes(id) ? null : id)), inbox: [...closing, ...(r.save.inbox || [])].slice(0, 80) }
           const nextTeams = effectiveTeams(data.teams, r.save)
           const mine = nextTeams.find((t) => t.id === s.teamId)
           const keep = Object.fromEntries(r.save.lineup.map((id, i) => [i, id]).filter(([, id]) => id && mine.players.some((p) => p.id === id)))
@@ -961,6 +977,27 @@ export function GameProvider({ children }) {
           // 같은 선수에게 온 다른 구단 제안은 자동으로 취소 (이미 팔린 선수)
           return { ...sold, inbox: sold.inbox.map((x) => (x.id !== id && x.offer?.playerId === playerId && !x.resolved ? { ...x, resolved: 'void', reply: `${p.name}이(가) 다른 구단으로 이적해 이 제안은 취소됐습니다.`, read: true } : x)) }
         })
+      },
+      /** 구장 공사 시작 (구장 기금 먼저, 모자라면 현금) → { ok, text } */
+      buildStadium(key) {
+        const r = startWork(save.stadium, key, save.finance?.cash)
+        if (r.error) return { ok: false, text: r.error }
+        setSave((s) => {
+          const again = startWork(s.stadium, key, s.finance?.cash)
+          if (again.error) return s
+          // 시설 투자는 FFP 손익에 넣지 않는다 (실제 UEFA 규정도 경기장·훈련장 투자는 제외)
+          const finance = again.fromCash ? cashOnly(s.finance, -again.fromCash) : s.finance
+          const ss = finance.season || {}
+          return { ...s, stadium: again.stadium, finance: { ...finance, season: { ...ss, infra: Math.round(((ss.infra || 0) + again.work.cost) * 10) / 10 } }, inbox: [news(s.round, 'stadium', `🏗️ 착공: ${again.work.title}`, `공사비 €${again.work.cost}M (구장 기금 €${Math.round(again.fromFund * 10) / 10}M${again.fromCash ? ` + 현금 €${again.fromCash}M` : ''}). ${again.work.total}라운드 뒤 완공 예정입니다.`, { read: true }), ...(s.inbox || [])].slice(0, 80) }
+        })
+        return { ok: true, text: `${r.work.title} 착공 — ${r.work.total}라운드 뒤 완공` }
+      },
+      /** 구장 보수: 노후도 100으로 (현금) */
+      repairStadium() {
+        const cost = repairCost(save.stadium)
+        if ((save.finance?.cash || 0) < cost) return { ok: false, text: `돈이 모자랍니다 (필요 €${cost}M)` }
+        setSave((s) => ({ ...s, stadium: { ...s.stadium, cond: 100 }, finance: book(s.finance, -cost, '구장 보수') }))
+        return { ok: true, text: `보수 완료 — €${cost}M` }
       },
       /** 구단주 결정 실행 → { title, text, good } */
       ownerDecide(key) {

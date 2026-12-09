@@ -10,6 +10,7 @@ import PlayerSheet from '../components/PlayerSheet.jsx'
 import CurrencyToggle from '../components/CurrencyToggle.jsx'
 import NeedTeam from './NeedTeam.jsx'
 import StadiumCard from '../components/StadiumCard.jsx'
+import { crowdOf } from '../game/stadium.js'
 
 export default function Club() {
   const { myTeam, save, data, ownerDecide, setTicket, setWageRatio, setBudgetShift, contractOf, totalRounds } = useGame()
@@ -164,7 +165,8 @@ function BudgetCard({ f, bill, setBudgetShift }) {
 function FinancePanel({ f, bill, save, setTicket, setWageRatio, setBudgetShift, fans, totalRounds }) {
   const pct = ticketPct(f)
   const g = gateModel(f, fans, save, pct)
-  const perGame = ((f.base || 40) * 0.3) / (totalRounds / 2) * g.revenueK
+  const cw = crowdOf(save.stadium, g.att) // 내 구장 좌석이 팬 수요보다 적으면 그만큼만
+  const perGame = ((f.base || 40) * 0.3) / (totalRounds / 2) * g.revenueK * cw.k
   const ffp = ffpStatus(f, bill)
   const budget = wageBudget(f)
   const ss = f.season || { rev: 0, exp: 0 }
@@ -252,7 +254,9 @@ function FinancePanel({ f, bill, save, setTicket, setWageRatio, setBudgetShift, 
         <input className="ticket-range" type="range" min={-50} max={100} step={5} value={pct} onChange={(e) => setTicket(Number(e.target.value))} />
         <div className="tp-ends"><small>-50% 반값</small><small>기준</small><small>+100% 두 배</small></div>
         <div className="ffp-grid">
-          <div><span>예상 관중</span><b>{Math.round(g.att * 100)}%</b></div>
+          {save.stadium && !save.stadium.real
+            ? <div><span>예상 관중</span><b>{cw.crowd.toLocaleString()}명</b>{cw.sellout && <small className="good-text"> 매진 (원하는 팬 {cw.demand.toLocaleString()}명)</small>}</div>
+            : <div><span>예상 관중</span><b>{Math.round(g.att * 100)}%</b></div>}
           <div><span>홈경기당 관중 수입</span><b>{eur(perGame)}</b></div>
           <div><span>홈경기마다 민심</span><b className={g.dFans < 0 ? 'bad-text' : g.dFans > 0 ? 'good-text' : ''}>{g.dFans > 0 ? '+' : ''}{g.dFans}</b></div>
         </div>

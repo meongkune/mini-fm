@@ -143,6 +143,22 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     const roofMat = track(new THREE.MeshLambertMaterial({ color: '#d9dde3', transparent: true, opacity: 0.3, side: THREE.DoubleSide }))
     const steelMat = track(new THREE.MeshLambertMaterial({ color: '#8b93a1' }))
     const flagGroups = []
+    const scaffoldMat = track(new THREE.MeshLambertMaterial({ color: '#f59e0b', transparent: true, opacity: 0.45 }))
+    const craneMat = track(new THREE.MeshLambertMaterial({ color: '#facc15' }))
+    const makeCrane = (h) => {
+      const c = new THREE.Group()
+      const mast = new THREE.Mesh(unit, craneMat)
+      mast.scale.set(1.4, h, 1.4)
+      mast.position.y = h / 2
+      const jib = new THREE.Mesh(unit, craneMat)
+      jib.scale.set(1, 1, 34)
+      jib.position.set(0, h, -10)
+      const cab = new THREE.Mesh(unit, craneMat)
+      cab.scale.set(2.4, 2, 2.4)
+      cab.position.set(0, h - 1.6, 0)
+      c.add(mast, jib, cab)
+      return c
+    }
     let seed = 1
     for (const c of String(name)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0
 
@@ -198,7 +214,16 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
         pickables.push(wall)
       }
       // 옆 벽 (끝을 막는다)
-      for (const s of [-1, 1]) {
+      if (st.tiers === 0) {
+        // 아직 스탠드가 없는 빈 땅: 흙 둔덕
+        const bank = new THREE.Mesh(unit, track(new THREE.MeshLambertMaterial({ color: '#5b6b45' })))
+        bank.scale.set(L, 1.2, 10)
+        bank.position.set(0, 0.6, 5)
+        bank.userData.side = side
+        grp.add(bank)
+        pickables.push(bank)
+      }
+      for (const s of st.tiers ? [-1, 1] : []) {
         const w = new THREE.Mesh(unit, mat)
         w.scale.set(1, topY, depth + 1.2)
         w.position.set(s * (L / 2 + 0.5), topY / 2, (depth + 1.2) / 2)
@@ -242,6 +267,21 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
         ban.rotation.y = Math.PI
         grp.add(ban)
       }
+      // 공사 중: 새 층 자리에 비계(주황 반투명) + 크레인
+      for (const w of (model.works || []).filter((x) => x.side === side)) {
+        if (w.kind === 'tier') {
+          const rows = tierRows(st.tiers)
+          const last = rows.at(-1)
+          const h = last.y + 1.4
+          const sc = new THREE.Mesh(unit, scaffoldMat)
+          sc.scale.set(L, h, last.v + ROW_D)
+          sc.position.set(0, h / 2, (last.v + ROW_D) / 2)
+          grp.add(sc)
+        }
+        const crane = makeCrane(Math.max(30, topY + 22))
+        crane.position.set(L / 2 - 10, 0, Math.max(depth, 6) + 8)
+        grp.add(crane)
+      }
       grp.userData.top = topY
       scene.add(grp)
     }
@@ -254,6 +294,12 @@ export default function Stadium3D({ model, rate = 0.8, color = '#7c5cff', color2
     scene.add(seatMesh)
     pickables.push(seatMesh)
 
+    if ((model.works || []).some((w) => !w.side)) {
+      const c = makeCrane(40)
+      c.position.set(-(PITCH_L / 2 + 30), 0, PITCH_W / 2 + 26)
+      c.rotation.y = Math.PI / 4
+      scene.add(c)
+    }
     // ── 조명탑 (모서리) ──
     const lights = []
     const towerSpots = model.lights >= 4 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, -1], [1, 1]]

@@ -2085,3 +2085,35 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .std-why { margin: 0; }
 .std-card.big { position: fixed; inset: 0; z-index: 200; margin: 0; border-radius: 0; overflow: auto; grid-template-rows: auto auto 1fr auto; }
 .std-card.big .std3d-canvas { height: 100%; min-height: 60vh; }
+.std-stats .money { border-color: rgba(250,204,21,.3); }
+.std-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.std-fx > small { width: 100%; color: var(--muted); font-size: .7rem; font-weight: 700; }
+.std-fx span { padding: 3px 8px; border-radius: 6px; font-size: .76rem; background: rgba(255,255,255,.06); }
+.std-fx span.up { background: rgba(34,197,94,.12); color: #86efac; }
+.std-fx span.down { background: rgba(239,68,68,.12); color: #fca5a5; }
+.std-cond { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.std-cond > div:first-child { display: grid; }
+.std-cond > div:first-child small { color: var(--muted); font-size: .68rem; font-weight: 700; }
+.std-cond > small { grid-column: 1 / 3; font-size: .72rem; }
+.std-cond > button { grid-column: 3; grid-row: 1 / 3; }
+.std-works { display: grid; gap: 6px; }
+.std-works > small { color: var(--muted); font-size: .7rem; font-weight: 700; }
+.std-work { display: grid; grid-template-columns: 1fr 90px auto; align-items: center; gap: 8px; font-size: .8rem; padding: 6px 10px; border-radius: 8px; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.3); }
+.std-work em { font-style: normal; font-size: .72rem; color: #fcd34d; white-space: nowrap; }
+.std-build { display: grid; gap: 8px; }
+.std-build-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(124,92,255,.35); background: rgba(124,92,255,.1); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.std-build-head small { color: var(--muted); font-size: .72rem; text-align: right; }
+.std-build-head i { font-style: normal; color: var(--muted); }
+.std-build ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.std-build li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.std-build li.off { opacity: .6; }
+.sb-main { display: grid; gap: 2px; min-width: 0; }
+.sb-main b { font-size: .86rem; }
+.sb-main small { font-size: .72rem; color: var(--muted); }
+.sb-main small.good-text { color: #86efac; }
+.sb-side { display: grid; justify-items: end; gap: 3px; }
+.sb-side b { color: #fde68a; font-size: .86rem; }
+.sb-side small { color: var(--muted); font-size: .68rem; }
+.std-msg { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: .8rem; }
+.std-msg.ok { background: rgba(34,197,94,.12); color: #86efac; }
+.std-msg.no { background: rgba(239,68,68,.12); color: #fca5a5; }

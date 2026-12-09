@@ -1,6 +1,7 @@
 // 구단 재정·계약 (단위: 백만 유로 €M). 내 구단만 계산한다.
 import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
+import { crowdOf, opsK, sponsorK, tickStadium, tvK } from './stadium.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -256,26 +257,28 @@ export function settleMatch(save, { team, leagueId, home, result, totalRounds, c
   const items = []
   const base = f.base || 40
   if (!cupStage) {
-    items.push(['중계권', r1((base * 0.45) / totalRounds)])
+    items.push(['중계권', r1(((base * 0.45) / totalRounds) * tvK(save.stadium))])
     // 스폰서: 민심이 높을수록 더 낸다 (0.85~1.15배)
-    items.push(['스폰서', r1(((base * 0.25) / totalRounds) * (1 + (save.owner?.sponsorBoost || 0)) * fanMoneyK(fans))])
+    items.push(['스폰서', r1(((base * 0.25) / totalRounds) * (1 + (save.owner?.sponsorBoost || 0)) * fanMoneyK(fans) * sponsorK(save.stadium))])
     const nm = save.owner?.naming
     if (nm && nm.until >= (save.seasonNo || 1)) items.push(['명명권', r2(nm.per / totalRounds)])
   }
   // 무료 입장의 날: 그 홈경기 입장 수입은 없고 관중석은 꽉 찬다
   const free = home && !cupStage && save.owner?.freeGate
+  // 내 구장 좌석이 팬 수요보다 적으면 그만큼만 들어온다 (작은 구장에서 시작하는 새 게임)
+  const cw = crowdOf(save.stadium, free ? 1 : tk.att)
   if (home) {
-    items.push(['관중 수입', free ? 0 : r1(((base * 0.3) / (totalRounds / 2)) * tk.revenueK * (cupStage ? 0.8 + 0.6 * cupPay : 1))])
+    items.push(['관중 수입', free ? 0 : r1(((base * 0.3) / (totalRounds / 2)) * tk.revenueK * cw.k * (cupStage ? 0.8 + 0.6 * cupPay : 1))])
     items.push(['상품 판매', r1(((base * 0.06) / (totalRounds / 2)) * (0.5 + fans / 100))])
   }
   // 대회 수당·상금은 대회 쪽(cup.js cupPrizes)에서 장부에 넣는다. 여기서는 홈경기 관중 수입만
   // 운영비: 직원·구장·유스·원정 (매출의 31%, 리그 라운드마다)
-  if (!cupStage && v5(f)) items.push(['운영비', -r2((base * REV_K * OPEX) / totalRounds)])
+  if (!cupStage && v5(f)) items.push(['운영비', -r2(((base * REV_K * OPEX) / totalRounds) * opsK(save.stadium))])
   const wages = cupStage ? 0 : r1(wageBill(save, team, leagueId) / totalRounds)
   if (wages) items.push(['주급', -wages])
   const net = r1(items.reduce((s, [, v]) => s + v, 0))
   f.cash = r1(f.cash + net)
-  f.last = { items, net, ...(home ? { att: free ? 1 : tk.att, pct: free ? -100 : tk.pct } : {}) }
+  f.last = { items, net, ...(home ? { att: free ? 1 : tk.att, pct: free ? -100 : tk.pct, ...(save.stadium && !save.stadium.real ? { crowd: cw.crowd, seats: cw.seats } : {}) } : {}) }
   f.ledger = [...(f.ledger || []), { r: save.round, net }].slice(-40)
   // 시즌 손익 누적 (FFP 판단용)
   const ss = { rev: 0, exp: 0, wages: 0, ...(f.season || {}) }
@@ -284,7 +287,14 @@ export function settleMatch(save, { team, leagueId, home, result, totalRounds, c
   ss.cats = cats
   f.season = ss
   const dFans = fanDelta(fans, result, oppGap) + (home ? (free ? 8 : tk.dFans) : 0)
-  return { finance: f, fans: clamp(r1(fans + dFans), 0, 100) }
+  const out = { finance: f, fans: clamp(r1(fans + dFans), 0, 100) }
+  // 구장: 리그 라운드마다 공사가 한 칸씩 진행되고, 홈경기마다 조금씩 낡는다
+  if (save.stadium && !cupStage) {
+    const t = tickStadium(save.stadium, { home })
+    out.stadium = t.stadium
+    if (t.done.length) out.inbox = [...t.done.map((w) => news(save.round, 'stadium', `🏗️ 완공: ${w.title}`, `${w.title} 공사가 끝났습니다. 다음 홈경기부터 반영됩니다. (공사비 €${w.cost}M)`)), ...(save.inbox || [])].slice(0, 80)
+  }
+  return out
 }
 
 // ── 팬 민심 ──

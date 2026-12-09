@@ -15,12 +15,12 @@ import { applyDeal, situationOf } from '../game/aiTalk.js'
 import TalkLog, { talkOf } from '../components/TalkLog.jsx'
 
 const NL = String.fromCharCode(10)
-export const ICON = { 'talk-log': '🗣️', offer: '💰', contract: '📝', finance: '💼', owner: '🏢', press: '📰', talk: '💬', promise: '💔', request: '✈️', sulk: '😤', injury: '🚑', susp: '🟥', mom: '🏅', board: '🏛️', trade: '🔄', season: '🏁', youth: '🌱', cup: '🏆', streak: '📈' }
+export const ICON = { 'talk-log': '🗣️', offer: '💰', contract: '📝', finance: '💼', owner: '🏢', press: '📰', talk: '💬', promise: '💔', request: '✈️', sulk: '😤', injury: '🚑', susp: '🟥', mom: '🏅', board: '🏛️', trade: '🔄', season: '🏁', youth: '🌱', cup: '🏆', streak: '📈', stadium: '🏗️' }
 // 메시지 분류: 색·필터
 export const CAT = {
   squad: ['선수단', ['injury', 'susp', 'mom', 'sulk', 'request', 'talk', 'talk-log', 'promise', 'youth', 'contract']],
   transfer: ['이적', ['offer', 'trade']],
-  club: ['재정·구단', ['finance', 'owner', 'board', 'press']],
+  club: ['재정·구단', ['finance', 'owner', 'board', 'press', 'stadium']],
   season: ['시즌·대회', ['season', 'cup']],
 }
 export const catOf = (type) => Object.entries(CAT).find(([, [, ts]]) => ts.includes(type))?.[0] || 'club'
