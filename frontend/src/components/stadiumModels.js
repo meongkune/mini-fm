@@ -6,14 +6,15 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const PART_NAMES = ['seat', 'fan', 'floodlight', 'house', 'tree']
+export const PART_NAMES = ['seat', 'fan', 'floodlight', 'house', 'tree', 'stand']
+const MODULAR = new Set(['stand']) // 객체(모듈)마다 따로: stand.tier0, stand.roof2 …
 let cache = null
 let pending = null
 
-function toParts(gltf) {
+function toParts(root) {
   const groups = {}
-  gltf.scene.updateMatrixWorld(true)
-  gltf.scene.traverse((o) => {
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
     if (!o.isMesh) return
     const mats = Array.isArray(o.material) ? o.material : [o.material]
     const src = o.geometry
@@ -46,9 +47,11 @@ function toParts(gltf) {
 export function loadParts() {
   if (cache !== null) return Promise.resolve(cache)
   if (pending) return pending
+  // 비교용: 주소에 ?boxes3d 를 붙이면 예전(상자) 모양으로 그린다
+  if (typeof location !== 'undefined' && /[?&]boxes3d/.test(location.search)) { cache = false; return Promise.resolve(false) }
   const base = `${import.meta.env.BASE_URL || '/'}models/`
   const loader = new GLTFLoader()
-  pending = Promise.all(PART_NAMES.map((n) => loader.loadAsync(`${base}${n}.glb`).then((g) => [n, toParts(g)])))
+  pending = Promise.all(PART_NAMES.map((n) => loader.loadAsync(`${base}${n}.glb`).then((g) => [n, MODULAR.has(n) ? Object.fromEntries(g.scene.children.map((c) => [c.name, toParts(c)])) : toParts(g.scene)])))
     .then((list) => (cache = Object.fromEntries(list)))
     .catch(() => (cache = false))
   return pending

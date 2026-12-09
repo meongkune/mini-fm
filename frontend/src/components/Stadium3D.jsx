@@ -178,6 +178,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     const seatColor = cBase.clone().lerp(new THREE.Color('#9aa0a8'), 0.18) // 빈 자리는 구단 색 플라스틱 의자
     const shirts = [cBase, cBase, cBase, cAlt, new THREE.Color('#2a2d34'), new THREE.Color('#3b3f48'), new THREE.Color('#d8d3ca'), new THREE.Color('#1f2a3a')]
     const unit = track(new THREE.BoxGeometry(1, 1, 1))
+    const instancedStand = []
     const seatsAll = [] // { side, m: Matrix4, c: Color }
     const fansAll = [] // 모델이 있을 때: 앉은 관중 { side, m, c(셔츠), k(피부), h(머리) }
     const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#8d5a3b', '#5c3a24'].map((c) => new THREE.Color(c))
@@ -215,6 +216,8 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       return c
     }
 
+    const SP = P?.stand || null // Blender 스탠드 모듈 (한 칸 폭 8)
+    const bays = [] // { mod, side, m }
     for (const [side, , kind] of SIDES) {
       const st = model.stands[side] || { tiers: 1, roof: false }
       const L = STAND_LEN[kind]
@@ -226,6 +229,16 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       if (side === 'E') { grp.position.x = off; grp.rotation.y = Math.PI / 2 }
       if (side === 'W') { grp.position.x = -off; grp.rotation.y = -Math.PI / 2 }
       grp.updateMatrixWorld(true)
+      const nb = Math.max(1, Math.round(L / 8))
+      const addBays = (mod) => {
+        if (!SP?.[mod]) return false
+        for (let i = 0; i < nb; i++) {
+          const m = new THREE.Matrix4().compose(new THREE.Vector3(-L / 2 + (i + 0.5) * (L / nb), 0, 0), new THREE.Quaternion(), new THREE.Vector3(L / nb / 8, 1, 1))
+          m.premultiply(grp.matrixWorld)
+          bays.push({ mod: typeof mod === 'function' ? mod(i) : mod, side, m })
+        }
+        return true
+      }
       const mat = track(new THREE.MeshStandardMaterial({ color: '#d4d4d0', map: concreteTex, roughness: 0.92 }))
       standMats[side] = mat
       // 한 층씩: 계단 + 앞 난간(구단 색) + 뒤 외벽
@@ -234,14 +247,25 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       for (let t = 0; t < st.tiers; t++) {
         const rows = tierRows(t)
         const geo = track(new THREE.BoxGeometry(L, 1, ROW_D))
+        const modTier = SP ? (t === 0 ? 'tier0' : `tier${t}`) : null
+        if (SP && SP[modTier]) {
+          // 출입구 있는 칸을 한 칸 건너 하나씩
+          for (let i = 0; i < nb; i++) {
+            const m = new THREE.Matrix4().compose(new THREE.Vector3(-L / 2 + (i + 0.5) * (L / nb), 0, 0), new THREE.Quaternion(), new THREE.Vector3(L / nb / 8, 1, 1))
+            m.premultiply(grp.matrixWorld)
+            bays.push({ mod: t === 0 && i % 3 === 1 && SP.tier0_vom ? 'tier0_vom' : modTier, side, m })
+          }
+        }
         for (const r of rows) {
           const h = r.y - r.base
-          const step = shadowy(new THREE.Mesh(geo, mat))
-          step.scale.y = h
-          step.position.set(0, r.base + h / 2, r.v)
-          step.userData.side = side
-          grp.add(step)
-          pickables.push(step)
+          if (!(SP && SP[modTier])) {
+            const step = shadowy(new THREE.Mesh(geo, mat))
+            step.scale.y = h
+            step.position.set(0, r.base + h / 2, r.v)
+            step.userData.side = side
+            grp.add(step)
+            pickables.push(step)
+          }
           // 좌석: 길이 방향으로 1.5마다 (가운데 계단 통로 두 줄은 비운다)
           const n = Math.floor(L / 1.5)
           for (let i = 0; i < n; i++) {
@@ -270,13 +294,14 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
         }
         // 앞 난간: 아래층은 낮은 벽, 위층은 구단 색 띠
         const r0 = rows[0]
+        const last = rows.at(-1)
+        topY = last.y + 1.4
+        depth = last.v + ROW_D
+        if (SP && SP[modTier]) continue
         const fasc = shadowy(new THREE.Mesh(unit, t ? accentMat : mat))
         fasc.scale.set(L, t ? 1.5 : 1.1, 0.35)
         fasc.position.set(0, t ? r0.base + 0.1 : 0.55, r0.v - ROW_D / 2 - 0.18)
         grp.add(fasc)
-        const last = rows.at(-1)
-        topY = last.y + 1.4
-        depth = last.v + ROW_D
         // 뒤 외벽 (바깥 면만 외벽 무늬)
         const wall = shadowy(new THREE.Mesh(unit, [mat, mat, mat, mat, facadeMats[kind], mat]))
         wall.scale.set(L, topY + 0.6, 1.2)
@@ -285,6 +310,8 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
         grp.add(wall)
         pickables.push(wall)
       }
+      // Blender 외벽: 맨 위층 높이에 맞는 한 벌만 (아래층 벽을 덮는다)
+      if (st.tiers) addBays(`wall${st.tiers}`)
       if (st.tiers === 0) {
         // 아직 스탠드가 없는 빈 땅: 잔디 둔덕 + 임시 펜스
         const bank = shadowy(new THREE.Mesh(unit, track(new THREE.MeshStandardMaterial({ color: '#56693f', roughness: 1 }))))
@@ -305,9 +332,11 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
         grp.add(w)
       }
       // 지붕: 금속판 + 앞 끝 구단 색 테 + 위로 올라온 트러스 + 뒤 기둥
+      const blenderRoof = st.roof && st.tiers && addBays(`roof${st.tiers}`)
       if (st.roof) {
         const ry = topY + 5
         const span = depth + 6
+        if (blenderRoof) { /* 지붕판·테두리·트러스·기둥은 Blender 모듈이 그린다 */ } else {
         const roof = shadowy(new THREE.Mesh(unit, roofMat))
         roof.scale.set(L + 2, 0.4, span)
         roof.position.set(0, ry, span / 2 - 4)
@@ -317,6 +346,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
         edge.scale.set(L + 2.2, 1.1, 0.5)
         edge.position.set(0, ry - 0.25 + Math.sin(0.06) * (span / 2), -4)
         grp.add(edge)
+        }
         if (night) {
           const strip = new THREE.Mesh(unit, roofLightMat)
           strip.scale.set(L, 0.12, 0.3)
@@ -324,7 +354,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
           grp.add(strip)
         }
         const beamGeo = track(new THREE.CylinderGeometry(0.35, 0.45, ry, 10))
-        for (let x = -L / 2 + 4; x <= L / 2 - 3; x += 18) {
+        for (let x = -L / 2 + 4; !blenderRoof && x <= L / 2 - 3; x += 18) {
           const b = shadowy(new THREE.Mesh(beamGeo, steelMat))
           b.position.set(x, ry / 2, depth + 1.6)
           grp.add(b)
@@ -400,6 +430,38 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       }
       grp.userData.top = topY
       scene.add(grp)
+    }
+    // Blender 스탠드 모듈: (모듈, 재질)마다 InstancedMesh 하나
+    const concreteIMs = []
+    if (SP && bays.length) {
+      const glassMat = night ? track(new THREE.MeshBasicMaterial({ color: '#ffd9a0' })) : track(new THREE.MeshStandardMaterial({ color: '#4d6274', roughness: 0.1, metalness: 0.5 }))
+      const MAT = {
+        concrete: track(new THREE.MeshStandardMaterial({ color: '#ffffff', map: concreteTex, roughness: 0.92 })),
+        accent: accentMat,
+        glass: glassMat,
+        void: track(new THREE.MeshStandardMaterial({ color: '#141519', roughness: 1 })),
+        steel: track(new THREE.MeshStandardMaterial({ color: '#9aa3ae', roughness: 0.35, metalness: 0.75, side: THREE.DoubleSide })),
+        trim: track(new THREE.MeshStandardMaterial({ color: '#efeee9', roughness: 0.7 })),
+        roof: roofMat,
+      }
+      const byMod = {}
+      for (const b of bays) (byMod[b.mod] ||= []).push(b)
+      const base = new THREE.Color('#d4d4d0')
+      for (const [mod, list] of Object.entries(byMod)) {
+        for (const [mname, geo] of Object.entries(SP[mod] || {})) {
+          if (mname === '__box') continue
+          const im = new THREE.InstancedMesh(geo, MAT[mname] || MAT.concrete, list.length)
+          list.forEach((b, i) => { im.setMatrixAt(i, b.m); if (mname === 'concrete') im.setColorAt(i, base) })
+          im.instanceMatrix.needsUpdate = true
+          im.userData.sides = list.map((b) => b.side)
+          im.castShadow = true
+          im.receiveShadow = true
+          scene.add(im)
+          instancedStand.push(im)
+          if (mname === 'concrete') concreteIMs.push(im)
+          if (mname !== 'steel') pickables.push(im)
+        }
+      }
     }
     // 관중석: 한 번에 그린다 (수천 개)
     const instanced = []
@@ -592,7 +654,12 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     loop()
 
     api.current = {
-      highlight(side) { for (const [k, m] of Object.entries(standMats)) m.color.set(k === side ? '#c9b8ff' : '#d4d4d0') },
+      highlight(side) {
+        for (const [k, m] of Object.entries(standMats)) m.color.set(k === side ? '#c9b8ff' : '#d4d4d0')
+        const on = new THREE.Color('#c9b8ff')
+        const off = new THREE.Color('#d4d4d0')
+        for (const im of concreteIMs) { im.userData.sides.forEach((sd, i) => im.setColorAt(i, sd === side ? on : off)); im.instanceColor.needsUpdate = true }
+      },
     }
 
     return () => {
@@ -603,6 +670,7 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
       renderer.domElement.removeEventListener('pointerup', onUp)
       controls.dispose()
       instanced.forEach((im) => im.dispose())
+      instancedStand.forEach((im) => im.dispose())
       disposables.forEach((d) => d.dispose?.())
       lights.forEach((l) => l.dispose?.())
       envRT.dispose()
