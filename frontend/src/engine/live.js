@@ -61,6 +61,7 @@ export const LIVE = {
   devFinish: 0.3, // 마무리: 동료가 다 모였거나 기다릴 만큼 기다렸으면 망설이지 않고 때리고 올린다
   devShoot: { possession: 1.3, balanced: 1.25, direct: 1, counter: 1 }, // 전개 단계를 켜면 기다리는 팀(점유·균형)의 슛이 준다 — 그만큼 되돌리는 슛 보정 (100경기 분포로 맞춤)
   devSpace: 6, // 전개 중 공격 팀 동료끼리 벌려 서는 거리(m)
+  devStagger: 1, // 박스 앞에 한 줄로 몰리지 않게: 측면 미드필더는 폭을 지키고, 수비형 미드필더가 없으면 가운데 미드필더 하나가 공 뒤에서 받쳐 준다 (0이면 예전처럼 모두 박스 앞으로)
   devShot: 1.6, devXg: 0.09, // 기다리는 동안 참는 슛: 득점 확률이 이보다 낮은 것만 (괜찮은 기회는 혼자여도 때린다) // 기다리는 동안 확률 낮은 슛을 참는 정도
   devCalm: { possession: 0.7, balanced: 0.55, direct: 0.15, counter: 0 }, // 동료가 다 와 있어도, 전개 시간 안에서는 가망 없는 먼 슛과 위험한 패스를 아끼는 정도
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
@@ -959,6 +960,13 @@ export function stepLive(L, dt = LIVE.dt) {
       rest = new Map()
       for (const m of cand) { if (n >= want) break; rest.set(m.id, m.slot === 'DM' ? 'dm' : 'fb'); n++ }
     }
+    // 박스 앞 한 줄 막기: 수비형 미드필더가 없는 대형이면 공 반대쪽 가운데 미드필더 하나가 공 뒤에 남아 받쳐 준다
+    const stagger = DEV && !!LIVE.devStagger
+    let stay = null
+    if (stagger && rest && TT(L, side).midfield !== 'forward' && TT(L, side).midfield !== 'hold') {
+      const cms = L.players.filter((m) => m.side === side && m.slot === 'CM')
+      if (cms.length >= 2 && !L.players.some((m) => m.side === side && m.slot === 'DM')) stay = cms.sort((p, q) => ((A[p.id]?.y ?? p.y) - (A[q.id]?.y ?? q.y)) * L.bSide[side] || (p.id < q.id ? -1 : 1))[0].id
+    }
     for (const p of L.players) {
       if (p.gk || p.id === b.owner || p.sprint) continue
       if (p.side === side && rest && rest.has(p.id) && p.id !== b.to) {
@@ -1002,7 +1010,12 @@ export function stepLive(L, dt = LIVE.dt) {
           if (midRole === 'hold' && uo > 40 && uOf(side, p.tx) > uo - 8) { const nu = uo - 8; p.tx = side === 0 ? nu : W - nu } // 자리 지키는 미드필더: 공보다 앞서 나가지 않는다
           if (midRole === 'forward' && p.slot === 'CM' && uo > 46 && !p.run && p.id !== b.to) { const nu = Math.min(uo + 6, line - 0.6); if (nu > uOf(side, p.tx)) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 8) p.sprint = true } } // 뛰어드는 미드필더: 공보다 앞으로 나가 공격수 사이로 들어간다
           // 2선 가담: 공이 상대 골문 앞 3분의 1에 들어가면 가운데 미드필더는 박스 앞(골문 18~22m)까지 올라와 흘러나오는 공·컷백·중거리 슛 자리를 잡는다
-          if (p.pos === 'MF' && p.slot !== 'DM' && !p.run && uo > 70 && p.id !== b.to && midRole !== 'hold') {
+          if (stay === p.id && uo > 66 && !p.run && p.id !== b.to) {
+            // 받쳐 주는 미드필더: 공 뒤 10m, 가운데와 공 사이에서 되받아 줄 자리 (박스 앞 줄에 끼지 않는다)
+            const nu = clamp(uo - 10, 56, 78)
+            p.tx = side === 0 ? nu : W - nu
+            p.ty = lerp(H / 2, yB, 0.4)
+          } else if (p.pos === 'MF' && p.slot !== 'DM' && !p.run && uo > 70 && p.id !== b.to && midRole !== 'hold' && !(stagger && WINGS.has(p.slot))) {
             const edge = midRole === 'forward' ? clamp(uo + 8, 88, line - 0.6) : clamp(uo + 1, 80, 86.5) // 뛰어드는 미드필더는 박스 앞이 아니라 박스 안까지 들어간다
             if (uOf(side, p.tx) < edge) {
               p.tx = side === 0 ? edge : W - edge
