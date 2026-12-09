@@ -29,7 +29,9 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.36, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  deflectAt: 1, // 막히거나 굴절된 공은 맞은 선수의 자리에서 꺾인다 (0이면 예전 방식)
+  setPlayShape: 1, // 페널티킥 때 박스를 비우고, 프리킥 크로스 때 박스 앞에 줄을 선다 (0이면 예전 방식)
   saveAtGk: 1, // 선방은 골키퍼가 서 있는 곳에서 (0이면 예전처럼 골라인 앞에서)
   lastMan: 1, // 골문 앞에서는 공보다 골문 쪽에 있는 수비가 막으러 나간다 (0이면 예전 방식)
   wingCut: 0.8, // 윙어·공격형 미드필더가 상대 골문 앞에서 안쪽으로 몰고 들어가는 정도
@@ -515,7 +517,13 @@ function act(L, p, c) {
       const gk = L.players.find((o) => o.side !== side && o.gk)
       if (gk && (gk.x - p.x) * dirOf(side) > 1) { end.x = gk.x - dirOf(side) * 0.4; end.y = gk.y + j * 1.6 } // 골키퍼가 슛하는 선수보다 골문 쪽에 있을 때
     }
-    const target = end || { x: lerp(p.x, g.x, 0.35), y: lerp(p.y, g.y, 0.35) }
+    // 막힌 슛: 슛 길에 가장 가까이 선 수비가 몸으로 막는다 — 공은 그 선수에게 가서 맞는다
+    let blocker = null
+    if (res === 'block' && LIVE.deflectAt) {
+      let bd = 1e9
+      for (const o of L.players) if (o.side !== side && !o.gk) { const l = laneDist(o, p, g); const far = dist(o, p); if (l.k < 0.03 || far > 26) continue; const c = l.d * 2 + far * 0.25; if (c < bd) { bd = c; blocker = o } }
+    }
+    const target = blocker ? { x: blocker.x, y: blocker.y } : end || { x: lerp(p.x, g.x, 0.35), y: lerp(p.y, g.y, 0.35) }
     const dd = Math.max(0.5, dist(p, target))
     b.owner = null; b.to = null; b.from = p.id
     b.vx = ((target.x - p.x) / dd) * LIVE.shotSpeed; b.vy = ((target.y - p.y) / dd) * LIVE.shotSpeed
@@ -523,7 +531,7 @@ function act(L, p, c) {
     p.noTouch = 0.6
     const assist = p.recvFrom && L.byId[p.recvFrom] && L.byId[p.recvFrom].side === side ? p.recvFrom : null
     const sp = L.setPlay && L.t < L.setPlay.until && L.setPlay.side === side ? 'corner' : c.fk ? 'fk' : null
-    L.shot = { side, p: p.id, res, at: L.t + dd / LIVE.shotSpeed, end: target, xg, d, assist, head: !!c.head, sp }
+    L.shot = { side, p: p.id, res, at: L.t + dd / LIVE.shotSpeed, end: target, xg, d, assist, head: !!c.head, sp, blocker: blocker ? blocker.id : null }
     L.events.push({ t: L.t, type: 'shot', side, p: p.id, res, xg, d, assist, head: !!c.head, sp })
   }
 }
@@ -586,6 +594,39 @@ export function stepLive(L, dt = LIVE.dt) {
         if (near2[0]) { near2[0].tx = clamp(d.spot.x + dir * 7, 2, W - 2); near2[0].ty = d.spot.y + inY * 4 }
         if (near2[1]) { near2[1].tx = clamp(d.spot.x - dir * 4, 2, W - 2); near2[1].ty = d.spot.y + inY * 9 }
       }
+      if (LIVE.setPlayShape && d.type === 'pen') {
+        // 페널티킥: 박스 안에는 차는 선수와 골키퍼뿐. 나머지는 박스와 아크 밖에서 기다린다
+        const gxp = goalX(tk.side)
+        for (const o of L.players) {
+          if (o.id === tk.id) continue
+          if (o.gk && o.side !== tk.side) { o.tx = gxp - dir * 0.4; o.ty = H / 2; continue }
+          if (o.gk) continue
+          if (Math.abs(o.tx - gxp) < BOX_X + 1.5 && Math.abs(o.ty - H / 2) < BOX_HALF + 1) o.tx = gxp - dir * (BOX_X + 1.5 + (hashId(o.id) % 30) / 10)
+          const dd = Math.hypot(o.tx - d.spot.x, o.ty - d.spot.y)
+          if (dd < 9.6) { const dy = clamp(o.ty - d.spot.y, -9.5, 9.5); o.tx = d.spot.x - dir * (Math.sqrt(9.6 * 9.6 - dy * dy) + 0.3) } // 아크 밖
+        }
+      }
+      if (LIVE.setPlayShape && d.type === 'fkx') {
+        // 프리킥 크로스: 공중볼 좋은 다섯이 박스 앞 수비 줄에 맞춰 서고(오프사이드가 되지 않게), 둘은 박스 앞에서 흐르는 공을, 나머지는 뒤에 남는다. 수비는 줄을 맞추고 한 명씩 맡는다
+        const gxf = goalX(tk.side)
+        const spotD = Math.abs(d.spot.x - gxf)
+        const lineD = clamp(spotD * 0.55, 9, 17) // 골라인에서 수비 줄까지
+        const att = L.players.filter((o) => o.side === tk.side && !o.gk && o.id !== tk.id).sort((a, c) => (c.aerial ?? 60) - (a.aerial ?? 60) || (a.id < c.id ? -1 : 1))
+        const far = d.spot.y > H / 2 ? -1 : 1 // 공 반대쪽
+        const ys = [far * 2, -far * 3.5, far * 7, -far * 8.5, far * 11.5]
+        att.forEach((o, i) => {
+          if (i < 5) { o.tx = gxf - dir * (lineD + 1.2); o.ty = H / 2 + ys[i] }
+          else if (i < 7) { o.tx = gxf - dir * (lineD + 8); o.ty = H / 2 + (i === 5 ? -6 : 7) }
+          else { o.tx = gxf - dir * Math.max(lineD + 28, 42); o.ty = H / 2 + (i - 8) * 12 }
+        })
+        const def = L.players.filter((o) => o.side !== tk.side && !o.gk).sort((a, c) => (c.aerial ?? 60) - (a.aerial ?? 60) || (a.id < c.id ? -1 : 1))
+        def.forEach((o, i) => {
+          if (i < 5) { o.tx = gxf - dir * lineD; o.ty = H / 2 + ys[i] + (ys[i] > 0 ? -0.8 : 0.8) }
+          else if (i === 5) { o.tx = gxf - dir * lineD; o.ty = H / 2 - far * 13 } // 공 쪽 끝
+          else if (i < 8) { o.tx = gxf - dir * (lineD + 6); o.ty = H / 2 + (i === 6 ? -5 : 6) }
+          else { o.tx = gxf - dir * (lineD + 16 + (i - 8) * 6); o.ty = H / 2 + (i === 8 ? -far * 12 : 0) }
+        })
+      }
       // 상대는 프리킥·코너킥에서 9m 떨어진다
       for (const o of L.players) if (o.side !== tk.side && dist({ x: o.tx, y: o.ty }, d.spot) < 9.15 && d.type !== 'goalkick') { const dd = Math.max(0.1, dist({ x: o.tx, y: o.ty }, d.spot)); o.tx = d.spot.x + ((o.tx - d.spot.x) / dd) * 9.3; o.ty = d.spot.y + ((o.ty - d.spot.y) / dd) * 9.3 }
       if (d.type === 'goalkick') {
@@ -637,7 +678,7 @@ export function stepLive(L, dt = LIVE.dt) {
           const dirA = dirOf(tk.side)
           const gxA = goalX(tk.side)
           const routine = d.type === 'corner' ? L.tactics?.[tk.side]?.corner : null
-          const cands = L.players.filter((p) => p.side === tk.side && !p.gk && p.id !== tk.id && Math.abs(p.x - gxA) < 15 && Math.abs(p.y - H / 2) < 15)
+          const cands = L.players.filter((p) => p.side === tk.side && !p.gk && p.id !== tk.id && Math.abs(p.x - gxA) < (LIVE.setPlayShape && d.type === 'fkx' ? 19.5 : 15) && Math.abs(p.y - H / 2) < 15)
           let target = null
           if (cands.length) {
             const ws = cands.map((p) => Math.max(2, (p.aerial ?? 65) - 52) ** 2)
@@ -1081,6 +1122,7 @@ export function stepLive(L, dt = LIVE.dt) {
 /** 수비가 건드린 공이 자기 골라인 밖으로 흘러 나간다 → 코너킥 (공이 실제로 나간 뒤에 선언된다 — 공중에 있는 공이 갑자기 코너로 옮겨지지 않게) */
 function deflectOut(L, by) {
   const b = L.ball
+  if (LIVE.deflectAt && Math.hypot(by.x - b.x, by.y - b.y) > 0.8) { b.x = by.x; b.y = by.y } // 공은 맞은 선수의 자리에서 꺾인다 (아무도 없는 데서 꺾이지 않게)
   const gx = by.side === 0 ? 0 : W // 그 선수가 지키는 골라인
   const sy = b.y < H / 2 ? -1 : 1
   const ty = clamp(b.y + sy * (5 + Math.abs(b.y - H / 2) * 0.3), 1, H - 1)
@@ -1114,7 +1156,9 @@ function finishShot(L) {
     else { b.vx = -b.vx * 0.3 + (rng.random() - 0.5) * 8; b.vy = (rng.random() - 0.5) * 14; b.vz = 3; b.from = gk?.id ?? null } // 쳐낸 공이 흐른다
   } else if (s.res === 'block') {
     L.events.push({ t: L.t, type: 'block', side: dfn })
-    if (rng.random() < (L.t - (L.lastCorner ?? -99) < 7 ? 0.2 : 0.55)) { deflectOut(L, nearest(L, dfn, b) || gk) }
+    const blk = s.blocker ? L.byId[s.blocker] : null
+    if (blk) { b.x = blk.x; b.y = blk.y } // 막은 선수의 몸에 맞았다
+    if (rng.random() < (L.t - (L.lastCorner ?? -99) < 7 ? 0.2 : 0.55)) { deflectOut(L, blk || nearest(L, dfn, b) || gk) }
     else { b.vx = -b.vx * 0.25 + (rng.random() - 0.5) * 6; b.vy = (rng.random() - 0.5) * 12; b.vz = 2; b.z = 0.3; b.from = null }
   } else restart(L, 'goalkick', dfn, { x: dfn === 0 ? 5.5 : W - 5.5, y: H / 2 + (b.y < H / 2 ? -7 : 7) })
 }
