@@ -31,13 +31,21 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0)
 const pct = (n, m) => (m ? (100 * n) / m : 0)
 
 function measure(extra) {
-  const M = { games: 0, goals: 0, shots: 0, dLen: [], dWid: [], dBack: [], dBackBy: [[], [], []], aLen: [], aWid: [], free3: 0, free5: 0, attN: 0, attNear: [], gap: [], flat: [], still: 0, stillN: 0, mate: [], bunch: 0, bunchN: 0, pressD: [], walk: {}, walkN: {}, midGap: [], aN: 0, box: [], slot: [0, 0, 0, 0], wideL: 0, wideR: 0, wideBoth: 0, rest: [], restAhead: [], sup: [], cover: 0, coverN: 0, crossBox: [], shotBox: [] }
+  const M = { games: 0, goals: 0, shots: 0, dLen: [], dWid: [], dBack: [], dBackBy: [[], [], []], aLen: [], aWid: [], free3: 0, free5: 0, attN: 0, attNear: [], gap: [], flat: [], still: 0, stillN: 0, mate: [], bunch: 0, bunchN: 0, pressD: [], walk: {}, walkN: {}, midGap: [], aN: 0, box: [], slot: [0, 0, 0, 0], wideL: 0, wideR: 0, wideBoth: 0, rest: [], restAhead: [], sup: [], cover: 0, coverN: 0, crossBox: [], shotBox: [], hShots: 0, hGoals: 0, shotPos: {} }
   for (let g = 0; g < N; g++) {
     const a = d.teams[(g * 3) % 20], b = d.teams[(g * 7 + 5) % 20]; if (a === b) continue
     const L = LV.createLive({ lineups: [xi(a, FM[g % 4]), xi(b, FM[(g + 1) % 4])], tactics: [tac({ formation: FM[g % 4], ...extra }), tac({ formation: FM[(g + 1) % 4] })], rng: rngOf(7000 + g) })
     M.games++
-    let n = 0, prev = null
+    let n = 0, prev = null, ei = 0
     LV.runLive(L, (S) => {
+      for (; ei < S.events.length; ei++) {
+        const e = S.events[ei]
+        if (e.side !== 0 || (e.type !== 'cross' && e.type !== 'shot') || e.pen) continue
+        const who = e.type === 'cross' ? e.from : e.p
+        const inb = S.players.filter((p) => p.side === 0 && !p.gk && p.id !== who && p.x > 88.5 && Math.abs(p.y - 34) < 20.16).length
+        ;(e.type === 'cross' ? M.crossBox : M.shotBox).push(inb)
+        if (e.type === 'shot') { M.hShots++; if (e.res === 'goal') M.hGoals++; const sp = S.byId[e.p]; if (sp) M.shotPos[sp.pos] = (M.shotPos[sp.pos] || 0) + 1 }
+      }
       // 이동 거리(홈 팀)
       if (prev) for (const p of S.players) { const q = prev[p.id]; if (q && p.side === 0 && !p.gk) { M.walk[p.pos] = (M.walk[p.pos] || 0) + Math.hypot(p.x - q.x, p.y - q.y) } }
       prev = Object.fromEntries(S.players.map((p) => [p.id, { x: p.x, y: p.y }]))
@@ -117,6 +125,8 @@ for (const [name, extra] of Object.entries(SCEN)) {
     '공 가진 상대 9m 안 골문 쪽에 수비 둘 이상': pct(M.cover, M.coverN).toFixed(0) + '%',
     '[공격 3분의 1] 박스 안 동료 수': mean(M.box).toFixed(2),
     ' └ 가까운 포스트/지점/먼 포스트/컷백': M.slot.map((n) => pct(n, M.aN).toFixed(0)).join('/') + '%',
+    ' └ 크로스/슛 순간 박스 안 동료': mean(M.crossBox).toFixed(2) + '/' + mean(M.shotBox).toFixed(2),
+    ' └ 크로스(경기당) · 홈 슛 FW/MF/DF': (M.crossBox.length / M.games).toFixed(1) + ' · ' + ['FW', 'MF', 'DF'].map((k) => pct(M.shotPos[k] || 0, M.hShots).toFixed(0)).join('/') + '%',
     ' └ 양쪽 폭을 다 잡음': pct(M.wideBoth, M.aN).toFixed(0) + '%',
     ' └ 공 22m 뒤에 남은 우리/상대': mean(M.rest).toFixed(1) + '/' + mean(M.restAhead).toFixed(1),
     ' └ 공 가진 선수 14m 안 동료': mean(M.sup).toFixed(1),

@@ -29,7 +29,10 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.185, teamShoot: 1.12, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.26, teamShoot: 1.45, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamTuck: 0.3, // 수비 줄 좁히기(0~0.4): 수비수들이 서는 폭을 그만큼 줄인다
+  teamCover: 0, // 커버 임무: 압박하는 선수 뒤를 받치는 한 명 (0 끔 · 1 켬)
+  teamBox: 0, teamWide: 0, // 공격 배정: 박스 자리(0 끔 · 1 기본)와 폭 담당(0 끔 · 1 켬)
   team: 1, // 팀 판단(team.ts): 1이면 수비 전담을 팀이 한 번에 배정하고, 내려앉은 팀은 앞뒤 간격을 좁힌다. 0이면 예전 방식 그대로
 }
 
@@ -151,7 +154,7 @@ function anchors(L) {
     const side = L.poss
     const u = uOf(side, b.x)
     const holder = b.owner || nearest(L, side, b)?.id
-    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9 }).pos
+    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9, tuck: LIVE.team ? LIVE.teamTuck : 0 }).pos
   }
   L.anchors = pos
   L.anchorAt = L.t
@@ -523,7 +526,7 @@ export function stepLive(L, dt = LIVE.dt) {
 
   // ── 목표 자리 ──
   for (const p of L.players) { const a = A[p.id]; p.tx = a ? a.x : p.x; p.ty = a ? a.y : p.y; p.sprint = false; if (p.stun > 0) p.stun -= dt; if (p.noTouch > 0) p.noTouch -= dt }
-  const TS = LIVE.team ? updateTeam(L) : null
+  const TS = LIVE.team ? updateTeam(L, { attack: LIVE.teamBox || LIVE.teamWide ? { box: LIVE.teamBox, wide: LIVE.teamWide } : null, cover: LIVE.teamCover }) : null
   if (TS && !L.dead) {
     // 앞뒤 간격: 내려앉는 팀일수록 앞선이 수비 줄 쪽으로 내려와 촘촘하게 선다 (공 없는 팀만)
     const ds = 1 - L.poss
@@ -758,6 +761,15 @@ export function stepLive(L, dt = LIVE.dt) {
     for (const p of L.players) {
       if (p.gk || p.id === b.owner || p.sprint) continue
       if (p.side === side) {
+        const ad = TS ? TS.atk[p.id] : null
+        if (ad && (ad.s >= 10 || !p.run)) {
+          // 팀이 정해 준 공격 자리: 오프사이드가 되지 않는 데까지(공보다 뒤면 괜찮다) 들어가 선다
+          const lim = !b.owner && b.loft ? 104 : Math.max(line - 0.5, uOf(side, b.x)) // 공이 떠서 날아오는 동안에는 자리로 뛰어든다 (오프사이드는 찬 순간에 정해졌다)
+          const tu = Math.min(uOf(side, ad.x), lim)
+          p.tx = side === 0 ? tu : W - tu; p.ty = ad.y
+          if (dist(p, { x: p.tx, y: p.ty }) > 5) p.sprint = true
+          continue
+        }
         // 같이 올라간다: 공 가진 동료보다 한참 뒤에 처진 미드필더·공격수는 따라붙는다 (혼자 몰고 가다 뒤로 돌릴 곳밖에 없는 장면을 줄인다)
         if (p.slot === 'ST' && !p.run) {
           const uo = uOf(side, b.x)
@@ -849,6 +861,8 @@ export function stepLive(L, dt = LIVE.dt) {
           if (d < md) { md = d; m = a; far = d0 > 9 && !ballSide }
         }
         if (m && far) marked.step = true
+        const cvr = TS && !tm ? TS.duty[p.id] : null
+        if (cvr && cvr.k === 'cover') { p.tx = cvr.x; p.ty = cvr.y; if (dist(p, { x: p.tx, y: p.ty }) > 5) p.sprint = true }
         if (tm) {
           // 팀이 정해 준 전담: 골문에 가까울수록 바짝 붙는다 (골문 쪽 한 발, 안쪽 반 발)
           const du = uOf(1 - side, tm.x)
