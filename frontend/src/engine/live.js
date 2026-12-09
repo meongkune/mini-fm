@@ -474,7 +474,8 @@ function act(L, p, c) {
     if (LIVE.softEdge && !c.loft) {
       const edgeD = Math.min(c.lead.y, H - c.lead.y)
       const outward = (c.lead.y - p.y) * (c.lead.y > H / 2 ? 1 : -1) > 1
-      if (edgeD < 8 && outward) weight = Math.min(weight, clamp(0.5 * (dist(p, c.lead) + edgeD + 2), 7.5, LIVE.passSpeed))
+      // 공이 가는 방향으로 줄까지 남은 거리를 재서, 받는 선수가 놓쳐도 줄 앞에서 멈출 세기로
+      if (edgeD < 16 && outward) { const dl = dist(p, c.lead); const toLine = dl * (1 + edgeD / Math.max(0.5, Math.abs(c.lead.y - p.y))); weight = Math.min(weight, clamp(0.6 * (toLine - 1.5), 7.5, LIVE.passSpeed)) }
     }
     kickTo(L, p, c.lead, weight, c.loft, toBox, toBox ? p.cross ?? p.pass : p.pass + (c.loft && TT(L, side).phil === 'direct' ? 7 : 0)) // 박스 안으로 띄운 공은 머리 높이 (크로스 능력). 길게 치는 팀은 긴 패스가 손에 익다
     // 압박 신호: 자기 진영 쪽으로 길게 돌린 백패스 — 상대가 압박을 걸 줄 아는 팀이면 뛰어나온다
