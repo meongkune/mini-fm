@@ -127,9 +127,10 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
   const defend = (side, bu, bv, halfW = null) => {
     const t = T[side]
     const counter = t.approach === 'counter'
-    let back = 14 + 22 * (t.line / 100) + (bu - 52.5) * 0.45 // 라인 높이 + 공을 따라 물러서고 올라옴
+    let back = (live?.lineK ? 25 + (t.line - 50) * 0.34 * live.lineK : 14 + 22 * (t.line / 100)) + (bu - 52.5) * 0.45 // 라인 높이 + 공을 따라 물러서고 올라옴
     if (t.press >= 60 && bu > 62) back += ((t.press - 50) / 50) * 9 // 전방 압박: 상대 진영에서 블록
-    const len = 34 - ((t.press - 50) / 50) * 3 - (counter ? 4 : 0)
+    // 실시간 엔진: 라인이 높은 팀은 블록 전체가 공 쪽으로 붙어 올라선다 (블록이 짧아진다) — 그래야 '라인 높이' 지시가 화면에서 보인다
+    const len = 34 - ((t.press - 50) / 50) * 3 - (counter ? 4 : 0) - (live?.lineK ? Math.max(0, t.line - 50) * 0.22 * live.lineK : 0)
     const lift = live?.lift ? live.lift * clamp((bu - 22) / 16, 0, 1) : 0 // 실시간 엔진: 공이 박스에서 멀면 라인을 올려 미드필드와 간격을 좁힌다 (자기 박스 앞에서는 그대로)
     back = clamp(Math.min(back + lift, bu - 3, bu - len + (t.press >= 60 ? 5 : 2) + lift), 6, 62) // 블록은 공과 자기 골문 사이에 선다 (앞선만 공 높이까지 나간다) // 두 줄 사이 간격: 내려앉는 팀일수록 촘촘
     const half = halfW ?? 19 - (counter ? 2 : 0) // 수비 블록 폭 약 38m (전술 탭에서 좌우로 벌려 놓은 만큼)
@@ -138,7 +139,8 @@ export function computeFrame(lineups, tick, sub, shotStage, tactics = [null, nul
       const n = N[side][p.id]
       if (n.pos === 'GK') { out[p.id] = { u: clamp(3 + (back - 14) * 0.18, 2.5, 11), v: H / 2 + (bv - H / 2) * 0.22 }; continue }
       const v = clamp(H / 2 + n.l * half * (live?.tuck && n.pos === 'DF' ? 1 - live.tuck : 1) + (bv - H / 2) * 0.5, 2.5, H - 2.5) // 실시간 엔진: 수비 줄은 미드필드 줄보다 좁게 서서 수비수 사이 틈을 줄인다
-      out[p.id] = { u: back + n.d * len - Math.min(5, Math.abs(v - bv) * 0.12), v } // 공 쪽 선수가 나가고 먼 쪽은 비스듬히 받쳐 선다 (일자로 서지 않는다)
+      const outlet = live?.lineK && counter && n.slot === 'ST' ? 9 * live.lineK : 0 // 실시간 엔진: 역습 팀의 스트라이커는 블록에 묻히지 않고 앞에 남아 뺏은 공을 받을 준비를 한다
+      out[p.id] = { u: back + n.d * len - Math.min(5, Math.abs(v - bv) * 0.12) + outlet, v } // 공 쪽 선수가 나가고 먼 쪽은 비스듬히 받쳐 선다 (일자로 서지 않는다)
     }
     return { out, back }
   }

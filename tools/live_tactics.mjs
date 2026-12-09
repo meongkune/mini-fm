@@ -33,10 +33,23 @@ console.log('홈 팀만 전술을 바꾼다 (같은 선수단). 값은 홈 : 원
 for (const [name, a, b] of CASES) {
   if (ONLY && !ONLY.some((k) => name.includes(k))) continue
   const S = { g: [0, 0], sh: [0, 0], poss: 0, pass: [0, 0], ok: [0, 0], tk: [0, 0], foul: [0, 0], off: [0, 0], w: [0, 0, 0], winU: [0, 0], winN: [0, 0], loft: [0, 0], pn: [0, 0], tired: [0, 0], tkN: [0, 0], gh: [[0, 0], [0, 0]] }
+  const z = () => [0, 0]; const M = { line: z(), len: z(), dn: z(), winU: z(), winN: z(), winHigh: z(), shotT: z(), shotP: z(), shotN: z(), fast: z(), pressN: z(), pn2: z() }
   for (let g = 0; g < N; g++) {
     const team = d.teams[(g * 3) % d.teams.length]
     const L = LV.createLive({ lineups: [xi(team, '_a'), xi(team, '_b')], tactics: [tac(a), tac(b)], rng: rngOf(9000 + g) })
-    LV.runLive(L)
+    // 화면에 보이는 모양: 수비 줄 높이 · 공을 되찾은 자리 · 되찾은 뒤 슛까지 · 상대 진영 압박 인원 · 수비 블록 길이
+    let ps = -1, won = null, ei = 0
+    LV.runLive(L, (X) => {
+      const o = X.ball.owner ? X.byId[X.ball.owner] : null
+      for (; ei < X.events.length; ei++) { const e = X.events[ei]; if (e.type === 'shot' && won && won.side === e.side) { M.shotT[e.side] += X.t - won.t; M.shotP[e.side] += won.p; M.shotN[e.side]++; if (X.t - won.t < 8) M.fast[e.side]++ } if (e.type === 'pass' && won && won.side === e.side) won.p++ }
+      if (!o || X.dead) return
+      const U = (side, x) => (side === 0 ? x : 105 - x)
+      if (o.side !== ps) { ps = o.side; won = { side: o.side, t: X.t, p: 0 }; M.winU[o.side] += U(o.side, o.x); M.winN[o.side]++; if (U(o.side, o.x) > 60) M.winHigh[o.side]++ }
+      const dfn = 1 - o.side, D = X.players.filter((p) => p.side === dfn && !p.gk)
+      const us = D.map((p) => U(dfn, p.x)).sort((a, b) => a - b)
+      M.line[dfn] += (us[0] + us[1] + us[2] + us[3]) / 4; M.len[dfn] += us[9] - us[0]; M.dn[dfn]++
+      if (U(o.side, o.x) < 40) { M.pressN[dfn] += D.filter((p) => Math.hypot(p.x - o.x, p.y - o.y) < 10).length; M.pn2[dfn]++ }
+    })
     for (const i of [0, 1]) { const s = L.stats[i]; S.g[i] += s.goals; S.sh[i] += s.shots; S.pass[i] += s.passes; S.ok[i] += s.passOk; S.tk[i] += s.tackles; S.foul[i] += s.fouls; S.off[i] += s.offsides }
     S.poss += L.stats[0].possT / Math.max(1, L.stats[0].possT + L.stats[1].possT)
     S.w[L.score[0] > L.score[1] ? 0 : L.score[0] === L.score[1] ? 1 : 2]++
@@ -45,6 +58,9 @@ for (const [name, a, b] of CASES) {
     for (const e of L.events) { if (e.type === 'pass') { S.pn[e.side]++; if (e.loft) S.loft[e.side]++ } }
   }
   const f = (v, k = 1) => (v / N).toFixed(k)
+  const r = (a, b, k = 1) => [0, 1].map((i) => (a[i] / Math.max(1, b[i])).toFixed(k)).join(':')
+  const shape = `  모양 — 수비 줄 높이 ${r(M.line, M.dn, 0)}m · 블록 길이 ${r(M.len, M.dn, 0)}m · 공 되찾은 자리 ${r(M.winU, M.winN, 0)}m (상대 진영에서 ${[0, 1].map((i) => (M.winHigh[i] / N).toFixed(1)).join(':')}번) · 상대 빌드업 때 10m 안 압박 ${r(M.pressN, M.pn2, 2)}명 · 되찾고 슛까지 ${r(M.shotT, M.shotN)}초·패스 ${r(M.shotP, M.shotN)}개 · 8초 안 슛 ${[0, 1].map((i) => (M.fast[i] / N).toFixed(1)).join(':')}`
   console.log(`\n${name}\n  승무패 ${S.w.join('-')} · 골 ${f(S.g[0], 2)}:${f(S.g[1], 2)} · 슛 ${f(S.sh[0])}:${f(S.sh[1])} · 점유율 ${((S.poss / N) * 100).toFixed(0)}% · 패스 ${f(S.pass[0], 0)}:${f(S.pass[1], 0)} (성공 ${((S.ok[0] / S.pass[0]) * 100).toFixed(0)}%:${((S.ok[1] / S.pass[1]) * 100).toFixed(0)}%) · 긴 패스 ${((S.loft[0] / S.pn[0]) * 100).toFixed(0)}%:${((S.loft[1] / S.pn[1]) * 100).toFixed(0)}% · 태클 ${f(S.tk[0])}:${f(S.tk[1])} · 파울 ${f(S.foul[0])}:${f(S.foul[1])} · 오프사이드 ${f(S.off[0])}:${f(S.off[1])}
-  끝날 때 피로 ${((S.tired[0] / N) * 100).toFixed(0)}%:${((S.tired[1] / N) * 100).toFixed(0)}% · 전반 골 ${f(S.gh[0][0], 2)}:${f(S.gh[1][0], 2)} · 후반 골 ${f(S.gh[0][1], 2)}:${f(S.gh[1][1], 2)}`)
+  끝날 때 피로 ${((S.tired[0] / N) * 100).toFixed(0)}%:${((S.tired[1] / N) * 100).toFixed(0)}% · 전반 골 ${f(S.gh[0][0], 2)}:${f(S.gh[1][0], 2)} · 후반 골 ${f(S.gh[0][1], 2)}:${f(S.gh[1][1], 2)}
+${shape}`)
 }

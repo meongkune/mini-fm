@@ -30,6 +30,7 @@ export const LIVE = {
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
   teamXg: 1.28, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  tacShape: 1, // 전술 지시가 모양으로 보이게: 라인 높이의 폭을 키우고, 강한 압박은 더 앞에서·한 명 더, 역습 팀은 뺏은 뒤 더 오래 앞으로 (0이면 예전 방식)
   weakSide: 1, // 공 반대쪽 선수들은 안으로 좁혀 선다 — 먼 쪽 풀백이 터치라인에 붙어 있지 않는다 (0이면 예전 방식)
   passFree: 1, // 막 찬 공은 길 위에 선 상대만 끊는다 (0이면 예전 방식)
   passCare: 1, // 먼 땅볼 패스를 꺼리고 가까이 열린 동료를 먼저 본다 (0이면 예전 방식)
@@ -170,7 +171,7 @@ function anchors(L) {
     const side = L.poss
     const u = uOf(side, b.x)
     const holder = b.owner || nearest(L, side, b)?.id
-    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9, weak: LIVE.weakSide, tuck: LIVE.team ? LIVE.teamTuck : 0 }).pos
+    pos = computeFrame(L.lineups, { t: side, m: Math.floor(L.clock / 7), i: 0, k: 'build', ev: 'build' }, 0, false, L.tactics, { x: clamp(b.x, 2, W - 2), y: clamp(b.y, 2, H - 2), prog: clamp((u - 28) / 55, 0, 1), holder, lift: 9, lineK: LIVE.tacShape, weak: LIVE.weakSide, tuck: LIVE.team ? LIVE.teamTuck : 0 }).pos
   }
   L.anchors = pos
   L.anchorAt = L.t
@@ -190,7 +191,7 @@ function turnover(L, winSide) {
   const cp = al === 'press' ? mine >= 2 && mine >= theirs - 1 : al === 'drop' ? false : press >= 50 && mine >= theirs && mine >= 2
   if (cp) { L.trig = { side: lose, until: L.t + 4, why: 'counter' }; L.events.push({ t: L.t, type: 'counterpress', side: lose }) }
   else L.trig = null
-  L.brk = { side: winSide, until: L.t + 4 }
+  L.brk = { side: winSide, until: L.t + 4 + (LIVE.tacShape && L.tactics?.[winSide]?.phil === 'counter' ? 2.5 : 0) } // 역습 팀은 뺏은 뒤 더 오래 앞만 본다
 }
 function nearest(L, side, pt, skip = null) {
   let best = null
@@ -261,7 +262,7 @@ function decide(L, p) {
   const brk = L.brk && L.brk.side === side && L.t < L.brk.until // 공을 막 뺏은 직후: 빠르게 앞으로
   const riskW = (LIVE.riskW[phil] ?? 1.25) * (1 - ((T.mentality ?? 50) - 50) / 220) * (brk ? (T.afterWin === 'go' ? 0.88 : T.afterWin === 'keep' ? 1.2 : 1) : 1) // 공격 가담이 높을수록 위험한 패스도 한다
   const build = !brk && uOf(side, p.x) < 48 ? clamp(0.62 + (T.tempo ?? 50) / 250 + ((T.passing ?? 50) - 50) / 300, 0.55, 1) : 1 // 템포가 빠르거나 길게 치는 팀은 덜 기다린다
-  const gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : 1.35) : build)
+  const gainW = (LIVE.gainW[phil] ?? 1) * (brk ? (T.afterWin === 'go' ? 1.65 : T.afterWin === 'keep' ? 1 : LIVE.tacShape && phil === 'counter' ? 1.75 : 1.35) : build)
   const u = uOf(side, p.x)
   const pressure = nearOppDist(L, p)
   const g = { x: goalX(side), y: H / 2 }
@@ -321,6 +322,7 @@ function decide(L, p) {
     // 박스 앞으로 올라온 2선에게 내준다 (공격수만 슛하지 않게)
     { const dg = dist(lead, g); if (m.pos !== 'FW' && dg > 14 && dg < 26 && Math.abs(lead.y - H / 2) < 17 && space > 0.4 && u > 64) v += 0.6 }
     if (len > 18 && m.run && um > u + 8) v += (0.3 + (phil === 'direct' || phil === 'counter' ? 0.25 : 0)) * (0.6 + (p.vision ?? 70) / 175) // 시야가 좋을수록 침투를 본다
+    if (LIVE.tacShape && brk && phil === 'counter' && um > u + 10 && !off) v += 0.3 + (m.pos === 'FW' ? 0.2 : 0) // 역습 팀: 뺏은 직후에는 앞에 있는 공격수부터 찾는다
     // 수비 라인이 높을수록 그 뒤로 넘겨 주는 공이 위협적이다 (하이 블록의 대가)
     if (loft && m.run && um > u + 10) v += clamp((105 - line - 30) / 55, 0, 0.55)
     if (T.passing != null && gain > 0) v += ((T.passing - 50) / 100) * clamp((len - 18) / 40, -0.4, 0.6) // 패스 길이 지시
@@ -770,10 +772,10 @@ export function stepLive(L, dt = LIVE.dt) {
         if (k > 0) { const fb = dfn[k]; dfn.splice(k, 1); dfn.unshift(fb); L.wideFb = fb.id } else L.wideFb = k === 0 ? dfn[0].id : null
       } else L.wideFb = null
       // 블록 높이와 압박 강도는 별개다: 블록 높이 = 어디서부터 압박을 시작하나 (하이 블록은 상대 박스 앞부터, 로우 블록은 자기 진영에 들어와야)
-      const engageU = clamp(68 - (T2.line ?? 50) * 0.6, 14, 60)
+      const engageU = clamp(68 - (T2.line ?? 50) * 0.6 - (LIVE.tacShape ? Math.max(0, press - 50) * 0.3 : 0), 14, 60) // 강하게 압박하는 팀은 같은 블록 높이에서도 더 앞에서 덤빈다
       const trig = !!L.trig && L.trig.side === 1 - owner.side && L.t < L.trig.until // 압박 신호(백패스·불안한 첫 터치) 또는 역압박
       const engaged = uo >= engageU || trig || (!!L.wideFb && uo > 55)
-      const n = !engaged ? 1 : Math.max(L.wideFb && uo > 55 ? 2 : 1, (trig ? 1 : 0) + (uo > 62 || press >= 65 ? 2 : 1))
+      const n = !engaged ? 1 : Math.max(L.wideFb && uo > 55 ? 2 : 1, (trig ? 1 : 0) + (uo > 62 || press >= 65 ? 2 : 1) + (LIVE.tacShape && press >= 75 && uo < 55 ? 1 : 0)) // 아주 강한 압박: 상대 진영에서는 한 명 더 붙는다
       const inside = Math.sign(H / 2 - owner.y) || 1
       dfn.slice(0, n).forEach((o, i) => {
         if (!engaged) { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * 1.6 } // 지켜본다: 중앙 패스 길을 등 뒤로 가리며 선다 (커버 섀도)
