@@ -17,7 +17,7 @@ import { updateTeam, markOf, adherence } from './team.ts'
 /** 조정 손잡이 */
 export const LIVE = {
   dt: 0.1,
-  playSeconds: 670, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
+  playSeconds: 750, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
   thinkMin: 0.55, thinkMax: 1.5, // 공 가진 선수가 다음 판단까지 걸리는 시간
   tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.109,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
@@ -29,7 +29,7 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.36, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.3, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
   roles: 1, // 역할: 안쪽 풀백 · 벌리는/파고드는 윙어 · 내려오는/뒤를 노리는 스트라이커 (전술의 fullbacks·wingers·striker)
   patience: 1, // 동료가 따라 올라오기 전에는 혼자 내달리지 않고 공을 돌린다 (0이면 예전 방식)
   tacShape: 1, // 전술 지시가 모양으로 보이게: 라인 높이의 폭을 키우고, 강한 압박은 더 앞에서·한 명 더, 역습 팀은 뺏은 뒤 더 오래 앞으로 (0이면 예전 방식)
@@ -51,6 +51,20 @@ export const LIVE = {
   teamTuck: 0.3, // 수비 줄 좁히기(0~0.4): 수비수들이 서는 폭을 그만큼 줄인다
   teamCover: 0, // 커버 임무: 압박하는 선수 뒤를 받치는 한 명 (0 끔 · 1 켬)
   teamBox: 0, teamWide: 0, // 공격 배정: 박스 자리(0 끔 · 1 기본)와 폭 담당(0 끔 · 1 켬)
+  passWeight: 1, // 짧은 땅볼은 거리에 맞는 세기로 찬다 — 5m 앞 동료에게 20m짜리 세기로 차서 발 옆을 지나쳐 흐르지 않게 (0이면 예전 방식)
+  develop: 1, // 전개 단계: 상대 진영에서 곁의 동료가 모자라면 서둘러 끝내지 않고 공을 지키며 기다리고, 동료는 패스가 떠난 순간 함께 올라가고, 공 뒤에는 정해진 인원이 남는다 (0이면 예전 방식)
+  devNeed: { possession: 6, balanced: 6, direct: 4, counter: 3 }, // 공 곁(공보다 14m 뒤부터 앞)에 이만큼 모일 때까지 기다린다
+  devMax: { possession: 11, balanced: 9.5, direct: 3.5, counter: 2.5 }, // 상대 진영에 들어간 뒤 기다려 주는 가장 긴 시간(초)
+  restN: { possession: 3, balanced: 3, direct: 4, counter: 4 }, // 공 뒤에 남는 필드 선수 수(레스트 디펜스)
+  devReach: { possession: 20, balanced: 24, direct: 40, counter: 99 }, devStretch: 0.7, // 팀의 몸통(필드 선수 평균 높이)보다 이만큼(m) 넘게 앞선 동료에게 주는 공은 아낀다 — 혼자 받게 만들지 않는다 (역습 상황은 예외)
+  devRisk: 2.6, devFwd: 0.7, // 전개 중에는 수비가 붙어 있는 앞쪽 동료에게 찔러 넣는 공을 아낀다 (옆·뒤로 돌리며 틈을 기다린다) // 전개 중에는 끊길 수 있는 길을 이만큼 더 꺼린다 (길이 열릴 때까지 돌린다)
+  devFinish: 0.3, // 마무리: 동료가 다 모였거나 기다릴 만큼 기다렸으면 망설이지 않고 때리고 올린다
+  devShoot: { possession: 1.3, balanced: 1.25, direct: 1, counter: 1 }, // 전개 단계를 켜면 기다리는 팀(점유·균형)의 슛이 준다 — 그만큼 되돌리는 슛 보정 (100경기 분포로 맞춤)
+  devSpace: 6, // 전개 중 공격 팀 동료끼리 벌려 서는 거리(m)
+  devShot: 1.6, devXg: 0.09, // 기다리는 동안 참는 슛: 득점 확률이 이보다 낮은 것만 (괜찮은 기회는 혼자여도 때린다) // 기다리는 동안 확률 낮은 슛을 참는 정도
+  devCalm: { possession: 0.7, balanced: 0.55, direct: 0.15, counter: 0 }, // 동료가 다 와 있어도, 전개 시간 안에서는 가망 없는 먼 슛과 위험한 패스를 아끼는 정도
+  shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
+  contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
   team: 1, // 팀 판단(team.ts): 1이면 수비 전담을 팀이 한 번에 배정하고, 내려앉은 팀은 앞뒤 간격을 좁힌다. 0이면 예전 방식 그대로
 }
 
@@ -138,6 +152,7 @@ function restart(L, type, side, spot, extra = {}) {
   const b = L.ball
   Object.assign(b, { x: spot.x, y: spot.y, z: 0, vx: 0, vy: 0, vz: 0, owner: null, to: null, from: null, loft: false })
   L.shot = null
+  L.dev = null
   L.poss = side
   let taker
   if (type === 'goalkick') taker = L.players.find((p) => p.side === side && p.gk)
@@ -289,6 +304,29 @@ function decide(L, p) {
     wait = clamp(Math.max((lag - want) / 10, young), 0, 1) * LIVE.patience * (pressure < 2.5 ? 0.4 : 1)
     gainW *= 1 - 0.5 * wait
   }
+  // 전개 단계: 상대 진영에 들어왔는데 곁의 동료가 모자라면 서둘러 끝내지 않는다 — 공을 지키거나 올라오는 동료에게 내주며 기다린다. 얼마나 모여야 하고 얼마나 기다리는지는 철학마다 다르다(역습 상황이면 기다리지 않는다)
+  let dev = 0
+  let calm = 0
+  let devReady = false
+  let fin = 0
+  let boxN = 0
+  if (LIVE.develop && !brk && !(L.dead && L.dead.taker === p.id) && u > 62 && L.dev && L.dev.side === side) {
+    let sup = 0
+    for (const m of L.players) if (m.side === side && !m.gk && m.id !== p.id) { if (uOf(side, m.x) > u - 14 && dist(m, p) < 36) sup++; if (inBox(side, m.x, m.y)) boxN++ }
+    const need = LIVE.devNeed[phil] ?? 5
+    const maxT = (LIVE.devMax[phil] ?? 8) * (1.2 - (T.tempo ?? 50) / 250)
+    const left = clamp((maxT - (L.t - L.dev.at)) / 2, 0, 1) * LIVE.develop
+    // 동료가 모자라면(곁의 인원·박스 안 둘) 온전히 기다리고, 다 모였어도 남은 시간 동안은 철학만큼 침착하게 — 길이 열릴 때까지 돌린다
+    const ready = sup >= need && (boxN >= 2 || u < 74)
+    calm = left * (LIVE.devCalm[phil] ?? 0.5)
+    dev = ready ? calm : left * clamp(0.5 + (need - sup) / 4 + (boxN < 2 && u >= 74 ? 0.25 : 0), 0, 1)
+    gainW *= 1 - 0.4 * dev
+    devReady = ready
+    fin = u > 70 && (ready || left < 0.5) ? LIVE.devFinish * LIVE.develop : 0
+  }
+  let teamU = 0
+  const reach = LIVE.develop && !brk && !(L.dead && L.dead.taker === p.id) ? LIVE.devReach[phil] ?? 28 : 99
+  if (reach < 99) { let n = 0; for (const m of L.players) if (m.side === side && !m.gk) { teamU += uOf(side, m.x); n++ } teamU /= Math.max(1, n) }
   const g = { x: goalX(side), y: H / 2 }
   const dGoal = dist(p, g)
   const opps = L.players.filter((o) => o.side !== side)
@@ -299,7 +337,7 @@ function decide(L, p) {
   let best = { kind: 'dribble', v: -9 }
   if (xg > 0.014 && dGoal < 27) { // 들어갈 가망이 거의 없는 먼 거리 슛은 하지 않는다
     // 좋은 자리가 아니어도 때린다: 실제 축구의 슛 대부분은 득점 확률 10% 안팎이다
-    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.5 : 0.38) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.85 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) - (p.pos === 'FW' && (!LIVE.teamWing || p.slot === 'ST') && dGoal > 18 && Math.abs(p.y - H / 2) < 12 ? LIVE.fwFar : 0) + (LIVE.teamWing && WINGS.has(p.slot) && dGoal < 24 ? LIVE.teamWing * 0.3 : 0) - (p.slot === 'ST' && xg < 0.13 ? LIVE.stPick * clamp((0.13 - xg) / 0.08, 0, 1) : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * shootBias() // 골문이 열렸으면 망설이지 않는다
+    const v = (xg * 2.2 + (dGoal < 16 ? 0.55 : dGoal < 22 ? 0.5 : 0.38) + (pressure > 2.5 ? 0.12 : 0) + (p.pos === 'MF' && dGoal > 15 ? 0.85 : 0) + (p.pos === 'DF' && dGoal < 24 ? 0.25 : 0) - (p.pos === 'FW' && (!LIVE.teamWing || p.slot === 'ST') && dGoal > 18 && Math.abs(p.y - H / 2) < 12 ? LIVE.fwFar : 0) + (LIVE.teamWing && WINGS.has(p.slot) && dGoal < 24 ? LIVE.teamWing * 0.3 : 0) - (p.slot === 'ST' && xg < 0.13 ? LIVE.stPick * clamp((0.13 - xg) / 0.08, 0, 1) : 0) + (dGoal < 20 && xg > 0.07 ? 0.45 : 0) + (dGoal < 12 ? 0.35 : 0) - (phil === 'possession' && dGoal > 19 ? 0.18 : phil === 'direct' && dGoal > 19 ? -0.06 : 0) + (dGoal > 17 ? clamp(((p.shot ?? 70) - 74) / 70, -0.25, 0.25) : 0) + (dGoal > 18 ? (T.longShots === 'more' ? 0.22 : T.longShots === 'less' ? -0.3 : 0) : 0)) * shootBias() * (LIVE.develop ? LIVE.devShoot[phil] ?? 1 : 1) + (fin > 0 && xg >= 0.05 ? fin : 0) - (dev > 0 && xg < LIVE.devXg ? dev * LIVE.devShot * clamp((LIVE.devXg - xg) / 0.05, 0, 1) : 0) - (calm > 0 && xg < (devReady ? 0.035 : 0.06) ? calm * clamp(((devReady ? 0.035 : 0.06) - xg) / 0.03, 0, 1) : 0) // 골문이 열렸으면 망설이지 않는다 (동료를 기다리는 중이면 확률 낮은 슛은 참는다)
     if (v > best.v) best = { kind: 'shoot', v, xg }
   }
   // ── 패스 ──
@@ -314,7 +352,7 @@ function decide(L, p) {
     const giveGo = !!m.oneTwo && m.oneTwo.with === p.id && L.t < m.oneTwo.until && um > u - 2 // 나에게 주고 뛰어든 동료
     const third = !!m.third && m.third.for === p.id && L.t < m.third.until // 제3자: 내가 받는 사이 앞으로 뛰어든 동료
     const lap = !!m.lap && m.lap.for === p.id && L.t < m.lap.until // 바깥으로 돌아 뛰는 동료
-    const lk = giveGo || third || lap ? 1.2 : Math.min(0.7, 0.12 + len / 22) // 뛰는 방향 앞으로 준다 (가까우면 공이 금방 닿으니 발밑으로)
+    const lk = giveGo || third || lap ? (LIVE.passWeight ? 0.9 : 1.2) : Math.min(0.7, 0.12 + len / 22) // 뛰는 방향 앞으로 준다 (가까우면 공이 금방 닿으니 발밑으로)
     const lead = { x: clamp(m.x + m.vx * lk, 1.5, W - 1.5), y: clamp(m.y + m.vy * lk, LIVE.softEdge ? 4.5 : 3.2, H - (LIVE.softEdge ? 4.5 : 3.2)) }
     const cross = !dead && u > 76 && Math.abs(p.y - H / 2) > 15 && len > 11 && inBox(side, m.x, m.y) && Math.abs(m.y - H / 2) < 13 // 측면에서 박스 안 동료에게 올리는 크로스
     const loft = cross || len > (um < u + 3 && !dead ? 35 : 27)
@@ -337,12 +375,12 @@ function decide(L, p) {
     //   그리고 끊길 것 같은 길로 보낸 공은 그만큼 전진의 값이 깎인다 (닿아야 전진이다)
     const openRun = m.run && space > LIVE.runSpace // 뛰어든다고 다 열린 게 아니다: 수비가 붙어 따라오면 막힌 길이다
     const room = (openRun || giveGo || third || lap || dead ? 1 : 0.35 + 0.65 * space) * clamp(1 - risk * (0.7), 0.25, 1)
-    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !openRun ? 0.25 : 0) + box - riskW * risk + (mxg > xg * LIVE.shareAt ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
+    let v = gainW * (gain < 0 ? Math.max(gain, -0.6) * 0.5 : gain * room) + (loft ? 0.55 : 0.8) * space - (!loft && space < 0.3 && !openRun ? 0.25 : 0) + box - (riskW + LIVE.devRisk * Math.max(dev, calm)) * risk + (mxg > xg * LIVE.shareAt ? mxg * 2.4 : mxg * 0.8) * (0.65 + (p.vision ?? 70) / 200) // 나보다 훨씬 좋은 자리일 때만 내준다 (시야가 좋을수록 그 자리를 본다)
     // 먼 땅볼은 가는 동안 읽혀서 끊긴다(25m 넘는 땅볼은 열에 넷만 닿았다): 멀수록 꺼리고, 가까이 열린 동료를 먼저 본다. 길게 치는 팀은 덜 꺼린다
     if (LIVE.passCare && !loft && !dead) v -= LIVE.passCare * clamp((len - 16) / 12, 0, 1) * (phil === 'direct' || phil === 'counter' ? 0.3 : 0.5) - (len < 15 && space > 0.45 ? LIVE.passCare * 0.12 : 0)
     // 긴 패스: 반대편으로 넓게 벌려 주거나, 뒷공간으로 뛰는 동료에게 넘겨 준다
     if (loft && space > 0.8 && Math.abs(m.y - p.y) > 22) v += 0.35
-    if (cross) v += LIVE.crossV + ((m.aerial ?? 65) - 65) / 50 + ((p.cross ?? p.pass) - 70) / 80
+    if (cross) v += LIVE.crossV + ((m.aerial ?? 65) - 65) / 50 + ((p.cross ?? p.pass) - 70) / 80 - (dev > 0 && boxN < 2 ? dev * 0.5 : 0) + (fin > 0 && boxN >= 2 ? fin : 0) // 박스에 받을 사람이 모자라면 일찍 올리지 않는다 · 다 들어와 있으면 올린다
     // 박스 앞으로 올라온 2선에게 내준다 (공격수만 슛하지 않게)
     { const dg = dist(lead, g); if (m.pos !== 'FW' && dg > 14 && dg < 26 && Math.abs(lead.y - H / 2) < 17 && space > 0.4 && u > 64) v += 0.6 }
     if (len > 18 && m.run && um > u + 8) v += (0.3 + (phil === 'direct' || phil === 'counter' ? 0.25 : 0)) * (0.6 + (p.vision ?? 70) / 175) // 시야가 좋을수록 침투를 본다
@@ -364,7 +402,11 @@ function decide(L, p) {
     if (third && !off) v += 0.45 + (pressure < 3 ? 0.2 : 0) // 압박받는 선수가 뛰어드는 제3자에게 한 번에 내준다
     if (lap && !off) v += T.fullbacks === 'attack' ? 0.95 : 0.65
     if (pressure < 2.2 && gain < 0.1) v += 0.3 // 압박받으면 안전하게 뒤로
-    if (!dead && gain < -0.45 && pressure > 2.8 && u > 45) v -= 0.3 + (-gain - 0.45) * 0.8 // 압박도 없는데 상대 진영에서 10m 넘게 뒤로 돌리는 패스는 꺼린다
+    if (dev > 0 && !loft && risk < 0.15 && space > 0.45 && len < 22) v += dev * 0.3 // 기다리는 중: 가까이 열린 동료에게 내주고 다시 받는다
+    if (reach < 99 && um > u + 6 && um - teamU > reach) v -= clamp((um - teamU - reach) / 12, 0, 1) * LIVE.devStretch * LIVE.develop // 팀이 따라오지 못할 만큼 앞선 동료에게는 서둘러 주지 않는다
+    if (dev > 0 && gain > 0.2 && !giveGo && !third && !lap) v -= dev * LIVE.devFwd * clamp(1.15 - space * 1.4, 0, 1)
+    if (calm > 0 && loft && gain < 0) v -= calm * 0.4 // 전개 중: 뒤로 길게 띄워 처음부터 다시 하지 않는다
+    if (!dead && gain < -0.45 && pressure > 2.8 && u > 45 && dev < 0.3) v -= 0.3 + (-gain - 0.45) * 0.8 // 압박도 없는데 상대 진영에서 10m 넘게 뒤로 돌리는 패스는 꺼린다
     if (phil === 'possession' && risk < 0.12 && len < 20) v += 0.22 // 점유: 확실한 짧은 패스를 먼저 본다
     if (!dead && !loft && risk < 0.1 && space > 0.7 && u < 68) v += /*circ*/ (u < 48 ? 0.3 : 0.18) // 확실하게 비어 있는 동료에게 돌린다 (앞이 막혔으면 뒤·옆으로 돌리며 기다린다)
     if (dead === 'kickoff') v += um < u - 3 && len < 30 ? 0.9 : -0.4 // 킥오프는 뒤에서 받는 동료에게 내주고 시작한다
@@ -394,7 +436,7 @@ function decide(L, p) {
       for (const o of opps) { const t = dist(o, lead) / (o.gk ? o.pace * 0.75 : o.pace); if (t < dOpp) dOpp = t }
       const race = clamp((dOpp - dm) * 0.5, -0.6, 0.6)
       if (race < -0.15) continue // 수비가 먼저 닿을 공은 차지 않는다
-      const v = gainW * ((tu - u) / 20) * 0.7 + clamp((behind - 22) / 40, 0, 0.7) + race - riskW * risk - LIVE.throughCost + ((p.vision ?? 70) - 70) / 60 + (phil === 'counter' || phil === 'direct' ? 0.15 : 0) + (rng.random() - 0.5) * 0.25
+      const v = gainW * ((tu - u) / 20) * 0.7 - (reach < 99 && tu - teamU > reach + 8 ? clamp((tu - teamU - reach - 8) / 12, 0, 1) * LIVE.devStretch * 0.6 : 0) + clamp((behind - 22) / 40, 0, 0.7) + race - (riskW + LIVE.devRisk * Math.max(dev, calm)) * risk - LIVE.throughCost + ((p.vision ?? 70) - 70) / 60 + (phil === 'counter' || phil === 'direct' ? 0.15 : 0) + (rng.random() - 0.5) * 0.25
       if (v > best.v) best = { kind: 'pass', v, to: m.id, lead, loft, off: false, through: true }
     }
   }
@@ -403,8 +445,8 @@ function decide(L, p) {
     let ahead = 99
     for (const o of opps) { const dx = (o.x - p.x) * dir; if (dx > 0 && dx < 7 && Math.abs(o.y - p.y) < 3.5) ahead = Math.min(ahead, dx) }
     const held = L.t - (p.gotAt ?? L.t)
-    const v = 0.3 - wait * 0.15 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 : 0) - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25 + (LIVE.wingCut && (WINGS.has(p.slot) || p.slot === 'AM') && u > 64 && dGoal > 13 && dGoal < 30 && ahead > 3.5 ? LIVE.wingCut : 0) // 윙어·공격형 미드필더: 앞이 열려 있으면 내주기 전에 골문 쪽으로 몰고 들어간다
-    if (v > best.v) best = { kind: 'dribble', v, wait }
+    const v = 0.3 - wait * 0.15 + (ahead > 6 ? 0.45 : ahead > 3.5 ? 0.1 : -0.25 + (p.tech - 72) / 60) + (u > 60 ? 0.1 : 0) - (pressure < 1.5 ? 0.35 * (1 - dev) : 0) + dev * 0.3 - (held > 4 ? (held - 4) * 0.35 : 0) + (rng.random() - 0.5) * 0.25 + (LIVE.wingCut && (WINGS.has(p.slot) || p.slot === 'AM') && u > 64 && dGoal > 13 && dGoal < 30 && ahead > 3.5 ? LIVE.wingCut : 0) // 윙어·공격형 미드필더: 앞이 열려 있으면 내주기 전에 골문 쪽으로 몰고 들어간다
+    if (v > best.v) best = { kind: 'dribble', v, wait: Math.max(wait, dev), shield: dev > 0.2 && (pressure < 3.4 || ahead < 5) }
     // 1대1: 3.5m 안에서 앞을 막아선 수비
     let d1 = null
     let dd1 = 3.6
@@ -414,7 +456,7 @@ function decide(L, p) {
       for (const o of opps) if (!o.gk && o.id !== d1.id) { const dx = (o.x - d1.x) * dir; if (dx > -1 && dx < 7 && Math.abs(o.y - d1.y) < 5) cover++ }
       const wide = Math.abs(p.y - H / 2) > 16
       const edge = (p.tech - (d1.tackle * 0.6 + (d1.posn ?? d1.tackle) * 0.4)) / 40 + (p.pace - d1.pace) * 0.3
-      const tv = 0.3 + edge + (u > 62 ? 0.3 : 0) + (wide ? 0.15 : 0) - cover * 0.3 + ((T.mentality ?? 50) - 50) / 250 + (T.dribbling === 'more' ? 0.2 : T.dribbling === 'less' ? -0.3 : 0) + (rng.random() - 0.5) * 0.3
+      const tv = 0.3 + edge + (u > 62 ? 0.3 : 0) + (wide ? 0.15 : 0) - cover * 0.3 + ((T.mentality ?? 50) - 50) / 250 + (T.dribbling === 'more' ? 0.2 : T.dribbling === 'less' ? -0.3 : 0) - (dev > 0 && !devReady ? dev * 0.35 : 0) + (rng.random() - 0.5) * 0.3
       if (tv > best.v) best = { kind: 'takeon', v: tv, vs: d1.id, cover }
     }
   }
@@ -441,6 +483,7 @@ function kickTo(L, p, target, speed, loft, head = false, acc = p.pass) {
   b.soft = false
   b.from = p.id
   b.q = acc // 패스의 질: 받는 선수가 받기 쉽고, 상대가 끊기 어렵다
+  b.dest = { x: tx, y: ty } // 공이 갈 곳: 동료는 공이 도착하기 전에 그 자리를 기준으로 움직인다
   b.kickT = L.t // 찬 시각: 상대는 공이 떠난 것을 보고 나서야 움직인다 (반응 시간)
   p.noTouch = 0.45
   if (!head) for (const o of L.players) {
@@ -504,6 +547,7 @@ function act(L, p, c) {
     }
     const toBox = c.loft && inBox(side, c.lead.x, c.lead.y)
     let weight = c.through && !c.loft ? clamp(dist(p, c.lead) * 0.6, 9, LIVE.passSpeed) : c.loft ? LIVE.loftSpeed : LIVE.passSpeed // 뒷공간 땅볼은 그 자리에서 멈출 만큼만
+    if (LIVE.passWeight && !c.loft && !c.through) weight = Math.min(weight, clamp((1.5 * dist(p, c.lead) + 2.5) / 1.22, 7.5, LIVE.passSpeed)) // 도착할 때쯤 받기 좋게 느려지는 세기
     // 터치라인 쪽으로 내주는 땅볼은 세기를 죽인다: 받는 선수가 한 발 늦어도 공이 줄 밖으로 굴러 나가지 않게
     if (LIVE.softEdge && !c.loft) {
       const edgeD = Math.min(c.lead.y, H - c.lead.y)
@@ -586,6 +630,11 @@ export function stepLive(L, dt = LIVE.dt) {
   const A = anchors(L)
   const owner = b.owner ? L.byId[b.owner] : null
   if (owner) { L.poss = owner.side; if (!L.dead) L.stats[owner.side].possT += dt }
+  if (LIVE.develop && owner && !L.dead) {
+    const uw = uOf(owner.side, owner.x)
+    if (L.dev && (L.dev.side !== owner.side || uw < 50)) L.dev = null
+    if (!L.dev && uw > 62) L.dev = { side: owner.side, at: L.t }
+  }
   if (!L.dead) L.clock += dt
 
   // ── 목표 자리 ──
@@ -779,6 +828,13 @@ export function stepLive(L, dt = LIVE.dt) {
         const lapper = L.players.find((m) => m.side === owner.side && m.lap && m.lap.for === owner.id && L.t < m.lap.until && dist(m, owner) < 16)
         // 기다리는 중: 내달리지 않고 공을 지키며 천천히 나아간다 (동료가 올라올 시간)
         if (c.wait > 0) { owner.drib = { x: clamp(owner.x + dir * 3.5, 2, W - 2), y: owner.drib.y }; owner.hold = L.t + 0.9 }
+        if (c.shield) {
+          // 등지고 지킨다: 가장 가까운 수비 반대쪽으로 한두 발 물러서며 몸으로 공을 가린다 (동료가 올라올 시간을 번다)
+          const o = nearest(L, 1 - owner.side, owner)
+          const dd = o ? Math.max(0.5, dist(o, owner)) : 1
+          owner.drib = { x: clamp(owner.x + (o ? ((owner.x - o.x) / dd) * 1.5 : 0) - dir * 1.2, 2, W - 2), y: clamp(owner.y + (o ? ((owner.y - o.y) / dd) * 1.5 : 0), 3, H - 3) }
+          owner.hold = L.t + 1.2; owner.shield = L.t + 1.3
+        }
         if (lapper) { owner.drib = { x: clamp(owner.x + dir * 3, 2, W - 2), y: clamp(owner.y + Math.sign(owner.y - lapper.y || H / 2 - owner.y) * 4, 2, H - 2) }; owner.hold = L.t + 0.3 }
       } else if (c.kind === 'takeon') act(L, owner, c)
       else { owner.drib = null; act(L, owner, c) }
@@ -804,6 +860,9 @@ export function stepLive(L, dt = LIVE.dt) {
       const engaged = uo >= engageU || trig || (!!L.wideFb && uo > 55)
       const n = !engaged ? 1 : Math.max(L.wideFb && uo > 55 ? 2 : 1, (trig ? 1 : 0) + (uo > 62 || press >= 65 ? 2 : 1) + (LIVE.tacShape && press >= 75 && uo < 55 ? 1 : 0)) // 아주 강한 압박: 상대 진영에서는 한 명 더 붙는다
       const inside = Math.sign(H / 2 - owner.y) || 1
+      const dGo = dist(owner, { x: goalX(owner.side), y: H / 2 })
+      const contain = !!LIVE.contain && !!LIVE.develop && uo > 60 && (dGo > 23 || (Math.abs(owner.y - H / 2) > 17 && dGo > 13)) && !trig && press < 65 && !inBox(owner.side, owner.x, owner.y) // 슛 거리 밖이거나 측면이면 덤비지 않는다
+      const shielded = !!LIVE.develop && (owner.shield ?? 0) > L.t
       dfn.slice(0, n).forEach((o, i) => {
         if (!engaged) { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * 1.6 } // 지켜본다: 중앙 패스 길을 등 뒤로 가리며 선다 (커버 섀도)
         else if (i === 0 && uo > 45 && uo < 80 && (() => {
@@ -815,18 +874,19 @@ export function stepLive(L, dt = LIVE.dt) {
           }
           return false
         })()) { /* 지연: 공 가진 선수의 앞을 막되 옆으로 내주는 길도 가린다 — 동료가 돌아오면(비어 있는 공격수가 없어지면) 붙는다 */ }
+        else if (contain) { if (i === 0) { o.tx = owner.x + dir * 2.3; o.ty = owner.y + inside * 0.7; o.sprint = dist(o, owner) > 4 } else { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * (i === 1 ? 4 : -4.5); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 5 } } // 막아서기: 골문에서 먼 곳에서는 덤비지 않고 두 발 앞에서 길을 막는다 (둘째는 안쪽 패스 길)
         else if (i === 0) { o.tx = owner.x + dir * 0.6; o.ty = owner.y + inside * 0.5; o.sprint = true; o.hard = uo < 66 } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
         else if (i === 1) { o.tx = owner.x + dir * 2.4; o.ty = owner.y + inside * 2.2; o.sprint = true; o.hard = uo < 66 } // 커버: 첫 수비가 뚫렸을 때의 안쪽 길
         else { o.tx = owner.x + dir * 3.2; o.ty = owner.y - inside * 3; o.sprint = true; o.hard = uo < 66 } // 균형: 반대 출구
       })
       L.tackleT -= dt
       const tk = dfn[0]
-      if (tk && dist(tk, owner) < (uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
+      if (tk && dist(tk, owner) < (contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
         L.tackleT = LIVE.tackleEvery * (uo > 68 ? 0.9 : 1.2 - press / 300) // 압박이 강하면 더 자주 달려든다. 자기 골문 앞에서는 누구나 붙는다
         const r = rng.random()
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
-        const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) // 지친 선수는 태클이 늦다
-        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.35 : 1) // 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
+        const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) * (shielded ? LIVE.shieldK : 1) // 지친 선수는 태클이 늦다 · 등지고 지키는 공은 뺏기 어렵다
+        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.35 : 1) * (shielded ? 1.3 : 1) // 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
         if (r < pWin && uOf(tk.side, tk.x) < 20 && L.t - (L.lastCorner ?? -99) > 12 && rng.random() < 0.45) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); deflectOut(L, tk) } // 걷어낸 공이 골라인 밖으로
         else if (r < pWin) { L.stats[tk.side].tackles++; b.owner = tk.id; tk.think = 0.4; owner.stun = 0.7; b.from = null; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id }); turnover(L, tk.side) }
         else if (r < pWin + pFoul) {
@@ -878,8 +938,40 @@ export function stepLive(L, dt = LIVE.dt) {
     const dir = dirOf(side)
     const line = offsideLine(L, side)
     const marked = new Set()
+    // 같이 올라간다: 패스가 떠난 순간부터 공이 갈 곳을 기준으로 움직인다 (공이 도착한 뒤에야 출발하면 늘 늦는다)
+    const DEV = !!LIVE.develop
+    const toMate = DEV && !b.owner && b.to && b.dest && L.byId[b.to]?.side === side
+    const uB = toMate ? Math.max(uOf(side, b.x), uOf(side, b.dest.x)) : uOf(side, b.x)
+    const yB = toMate ? b.dest.y : b.y
+    // 공 뒤에 남는 수비(레스트 디펜스): 센터백 + 모자라면 수비형 미드필더 → 공 반대쪽 풀백 → 공 쪽 풀백 순서로 남는다. 나머지 풀백은 공 높이까지 올라간다
+    let rest = null
+    if (DEV && uB > 52) {
+      const phR = L.tactics?.[side]?.phil || 'balanced'
+      const TR = TT(L, side)
+      L.bSide = L.bSide || [1, 1]
+      if (Math.abs(yB - H / 2) > 7) L.bSide[side] = Math.sign(yB - H / 2) // 공이 가운데를 오갈 때 남는 풀백이 자꾸 바뀌지 않게
+      const want = (LIVE.restN[phR] ?? 3) + ((TR.mentality ?? 50) < 35 ? 1 : (TR.mentality ?? 50) > 75 ? -1 : 0)
+      const mates = L.players.filter((m) => m.side === side && !m.gk)
+      let n = mates.filter((m) => m.slot === 'CB').length
+      const isFb = (m) => m.slot === 'LB' || m.slot === 'RB' || m.slot === 'LWB' || m.slot === 'RWB'
+      const farK = (m) => (Math.sign((A[m.id]?.y ?? m.y) - H / 2) === L.bSide[side] ? 1 : 0)
+      const cand = [...mates.filter((m) => isFb(m) && TR.fullbacks === 'stay'), ...mates.filter((m) => m.slot === 'DM').sort((p, q) => (p.id < q.id ? -1 : 1)), ...mates.filter((m) => isFb(m) && TR.fullbacks !== 'stay' && TR.fullbacks !== 'invert').sort((p, q) => farK(p) - farK(q) || (p.id < q.id ? -1 : 1))]
+      rest = new Map()
+      for (const m of cand) { if (n >= want) break; rest.set(m.id, m.slot === 'DM' ? 'dm' : 'fb'); n++ }
+    }
     for (const p of L.players) {
       if (p.gk || p.id === b.owner || p.sprint) continue
+      if (p.side === side && rest && rest.has(p.id) && p.id !== b.to) {
+        // 뒤에 남는 선수: 수비형 미드필더는 공 뒤 가운데에서 되받아 줄 자리, 풀백은 센터백 옆으로 좁혀 선다 (앞으로 뛰어들지 않는다)
+        const dm = rest.get(p.id) === 'dm'
+        const tu = dm ? clamp(uB - 13, 34, 74) : clamp(uB - 21, 30, 66)
+        const sg = Math.sign((A[p.id]?.y ?? p.y) - H / 2) || 1
+        p.tx = side === 0 ? tu : W - tu
+        p.ty = dm ? lerp(H / 2, yB, 0.45) : H / 2 + sg * 13
+        p.run = false
+        if (dist(p, { x: p.tx, y: p.ty }) > 9) p.sprint = true
+        continue
+      }
       if (p.side === side) {
         const ad = TS ? TS.atk[p.id] : null
         if (ad && (ad.s >= 10 || !p.run)) {
@@ -902,11 +994,11 @@ export function stepLive(L, dt = LIVE.dt) {
           if (uOf(side, p.tx) < high) p.tx = side === 0 ? Math.min(high, 100) : W - Math.min(high, 100)
         }
         if (p.pos !== 'DF' && !dropST) {
-          const uo = uOf(side, b.x)
+          const uo = uB
           const ut = uOf(side, p.tx)
           const midRole = LIVE.roles && (p.slot === 'CM' || p.slot === 'DM') ? TT(L, side).midfield : 'normal'
           const want = uo - (p.pos === 'FW' ? -3 : midRole === 'hold' ? 13 : 5) // 자리 지키는 미드필더는 공 뒤 13m에서 받쳐 준다
-          if (uo > 42 && ut < want) { const nu = Math.min(want, line - 0.6); if (nu > ut) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 7) p.sprint = true } }
+          if (uo > 42 && ut < want) { const nu = Math.min(want, line - 0.6); if (nu > ut) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - (DEV && uo > 55 ? 4 : 7)) p.sprint = true } }
           if (midRole === 'hold' && uo > 40 && uOf(side, p.tx) > uo - 8) { const nu = uo - 8; p.tx = side === 0 ? nu : W - nu } // 자리 지키는 미드필더: 공보다 앞서 나가지 않는다
           if (midRole === 'forward' && p.slot === 'CM' && uo > 46 && !p.run && p.id !== b.to) { const nu = Math.min(uo + 6, line - 0.6); if (nu > uOf(side, p.tx)) { p.tx = side === 0 ? nu : W - nu; if (uOf(side, p.x) < nu - 8) p.sprint = true } } // 뛰어드는 미드필더: 공보다 앞으로 나가 공격수 사이로 들어간다
           // 2선 가담: 공이 상대 골문 앞 3분의 1에 들어가면 가운데 미드필더는 박스 앞(골문 18~22m)까지 올라와 흘러나오는 공·컷백·중거리 슛 자리를 잡는다
@@ -915,7 +1007,7 @@ export function stepLive(L, dt = LIVE.dt) {
             if (uOf(side, p.tx) < edge) {
               p.tx = side === 0 ? edge : W - edge
               p.ty = H / 2 + clamp(p.ty - H / 2, -13, 13)
-              if (uOf(side, p.x) < edge - 8) p.sprint = true
+              if (uOf(side, p.x) < edge - (DEV ? 4 : 8)) p.sprint = true
             }
           }
         }
@@ -932,17 +1024,18 @@ export function stepLive(L, dt = LIVE.dt) {
         }
         // 공격 대형: 풀백은 공 높이까지 넓게 올라와 옆에서 받아 주고, 센터백 라인도 공을 따라 올라온다 (뒤에 남아 구경하지 않는다)
         if (p.pos === 'DF' && !(L.trig && L.trig.side !== side && L.t < L.trig.until)) {
-          const uo = uOf(side, b.x) // 공이 패스로 이동 중일 때도 같은 대형을 유지한다
+          const uo = uB // 공이 패스로 이동 중일 때도 같은 대형을 유지한다
           const fbk = TT(L, side).fullbacks
           const wideD = p.slot === 'LB' || p.slot === 'RB' || p.slot === 'LWB' || p.slot === 'RWB'
           if (wideD && uo > 28 && !(LIVE.roles && fbk === 'invert')) {
-            const want = clamp(uo + (fbk === 'attack' ? 4 : fbk === 'stay' ? -16 : -4) + ((TT(L, side).mentality ?? 50) - 50) / 8, 18, 84)
+            const want = clamp(uo + (fbk === 'attack' ? 4 : fbk === 'stay' ? -16 : rest ? -1 : -4) + ((TT(L, side).mentality ?? 50) - 50) / 8, 18, rest ? 90 : 84) // 뒤에 남을 사람이 정해졌으면 나머지 풀백은 공 높이까지 올라가 옆에서 받아 준다
             if (uOf(side, p.tx) < want) p.tx = side === 0 ? want : W - want
             const sgn = Math.sign(p.ty - H / 2) || 1
             p.ty = lerp(p.ty, H / 2 + sgn * 25.5, 0.7)
-            if (uOf(side, p.x) < want - 10) p.sprint = true
+            if (uOf(side, p.x) < want - (rest ? 5 : 10)) p.sprint = true
           } else if (!wideD && uo > 34) {
-            const want = clamp(uo - 24, 16, 58)
+            const phC = DEV ? L.tactics?.[side]?.phil : null
+            const want = phC === 'possession' ? clamp(uo - 22, 16, 64) : phC === 'direct' || phC === 'counter' ? clamp(uo - 28, 16, 54) : clamp(uo - 24, 16, 58) // 짧게 푸는 팀은 뒷줄이 따라 올라와 좁히고, 길게 치는 팀은 뒷줄이 깊게 남는다
             if (uOf(side, p.tx) < want) p.tx = side === 0 ? want : W - want
           }
         }
@@ -1059,6 +1152,8 @@ export function stepLive(L, dt = LIVE.dt) {
   }
 
   // 같은 팀 선수끼리 겹쳐 서지 않는다 (목표 자리가 1.6m 안으로 붙으면 서로 비켜 선다)
+  //   전개 중인 공격 팀은 더 넓게: 공 주변에 서넛이 한 뭉치로 서면 패스 길이 하나뿐이다 — 6m(박스 안은 3.5m)씩 벌려 선택지를 여럿으로 만든다
+  const devSide = LIVE.develop && LIVE.devSpace && !L.dead && owner && b.owner === owner.id && uOf(owner.side, owner.x) > 60 ? owner.side : -1
   for (let i = 0; i < L.players.length; i++) for (let j = i + 1; j < L.players.length; j++) {
     const p = L.players[i]
     const q = L.players[j]
@@ -1066,8 +1161,9 @@ export function stepLive(L, dt = LIVE.dt) {
     const dx = q.tx - p.tx
     const dy = q.ty - p.ty
     const dd = Math.hypot(dx, dy)
-    if (dd >= 1.6) continue
-    const push = (1.6 - dd) / 2
+    const minD = p.side === devSide && p.id !== b.owner && q.id !== b.owner ? (inBox(p.side, p.tx, p.ty) && inBox(q.side, q.tx, q.ty) ? 3.5 : LIVE.devSpace) : 1.6
+    if (dd >= minD) continue
+    const push = (minD - dd) / 2
     const ux = dd > 0.01 ? dx / dd : (i % 2 ? 1 : -1)
     const uy = dd > 0.01 ? dy / dd : 0.5
     if (p.id !== b.owner && p.id !== b.to) { p.tx -= ux * push; p.ty -= uy * push }
