@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LIVE, createLive, resolvePen, secondHalf, stepLive } from '../engine/live.js'
 import { buildSlots } from '../engine/formation.js'
+import { tacOf } from '../engine/tactics.js'
 import { H, W } from '../engine/positions.js'
 
 const rngOf = (seed) => { let a = seed | 0; return { random: () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } } }
@@ -16,6 +17,9 @@ const EV = { half: '후반 시작', goal: '⚽ 골!', save: '🧤 선방', block
 const DEAD = { kickoff: '킥오프', goalkick: '골킥', corner: '코너킥', fk: '프리킥', fkx: '프리킥', throw: '스로인', pen: '페널티킥' }
 const PHILS = [['possession', '점유'], ['balanced', '균형'], ['counter', '역습'], ['direct', '직선']]
 const ink = (c) => { const n = parseInt(String(c).replace('#', ''), 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#111' : '#fff' }
+
+// 시험용: 주소에 ?lab=slot 을 붙이면 등번호 대신 자리 이름(ST·LW…)을 적는다
+const SLOT_LABEL = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lab') === 'slot'
 
 export default function LiveDemo() {
   const cvRef = useRef(null)
@@ -37,9 +41,17 @@ export default function LiveDemo() {
   useEffect(() => {
     if (!data) return
     const home = data.teams[cfg.home], away = data.teams[cfg.away]
-    const lineups = [xiOf(home, '4-3-3'), xiOf(away, '4-4-2')]
-    const tactics = [{ formation: '4-3-3', phil: cfg.ph }, { formation: '4-4-2', phil: cfg.pa }]
+    // 시험용: 주소에 ?th={"striker":"drop"}&ta={...}&fh=4-4-2 처럼 붙이면 홈·원정 전술 값을 덮어쓴다 (역할·라인·압박을 눈으로 확인)
+    const q = new URLSearchParams(window.location.search)
+    const over = (k) => { try { return JSON.parse(q.get(k) || '{}') } catch { return {} } }
+    const fh = q.get('fh') || '4-3-3', fa = q.get('fa') || '4-4-2'
+    const lineups = [xiOf(home, fh), xiOf(away, fa)]
+    // 경기 화면과 같게 tacOf를 거친 값(T)을 넣는다 (예전에는 철학만 넘겨 압박·라인이 비어 있었다)
+    const tac = (formation, phil, o) => { const raw = { phil, ...o }; const T = tacOf(raw); return { formation, phil: T.phil, ...raw, T } }
+    const tactics = [tac(fh, q.get('ph') || cfg.ph, over('th')), tac(fa, q.get('pa') || cfg.pa, over('ta'))]
     Object.assign(ref.current, { L: createLive({ lineups, tactics, rng: rngOf(cfg.seed * 7919 + cfg.home * 31 + cfg.away) }), teams: [home, away], text: '', seen: 0 })
+    // 개발 중에만: 콘솔에서 __live.step() 으로 한 틱씩 넘겨 원하는 장면에서 멈춰 볼 수 있다
+    if (import.meta.env.DEV) { window.__live = ref.current; ref.current.step = () => { const L = ref.current.L; if (L.clock >= LIVE.playSeconds) return false; if (L.dead && L.dead.type === 'pen' && L.dead.wait > 2.5) resolvePen(L); if (L.half === 1 && L.clock >= LIVE.playSeconds / 2) secondHalf(L); stepLive(L); return true } }
   }, [data, cfg])
   ref.current.speed = speed
   ref.current.paused = paused
@@ -102,7 +114,7 @@ export default function LiveDemo() {
         g.beginPath(); g.arc(it.x, it.y, Rr, 0, Math.PI * 2); g.fillStyle = it.p.gk ? '#111827' : team.color; g.fill()
         g.lineWidth = has ? 3 : 1.5; g.strokeStyle = has ? '#fde047' : 'rgba(255,255,255,.92)'; g.stroke()
         g.fillStyle = it.p.gk ? '#fff' : ink(team.color); g.font = `900 ${Math.round(Rr * 1.05)}px system-ui`
-        g.fillText(String(it.p.number ?? ''), it.x, it.y + 0.5)
+        g.fillText(SLOT_LABEL ? String(it.p.slot ?? '') : String(it.p.number ?? ''), it.x, it.y + 0.5)
         if (has) { const nm = it.p.name.split(' ').at(-1); g.font = `700 ${Math.round(Rr * 0.95)}px system-ui`; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(nm, it.x, it.y - Rr - 8); g.fillStyle = '#fff'; g.fillText(nm, it.x, it.y - Rr - 8) }
       }
       const [bx, by] = m(L.ball.x, L.ball.y)
