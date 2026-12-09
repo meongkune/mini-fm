@@ -29,7 +29,7 @@ export const LIVE = {
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.26, teamShoot: 1.45, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.33, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
   teamTuck: 0.3, // 수비 줄 좁히기(0~0.4): 수비수들이 서는 폭을 그만큼 줄인다
   teamCover: 0, // 커버 임무: 압박하는 선수 뒤를 받치는 한 명 (0 끔 · 1 켬)
   teamBox: 0, teamWide: 0, // 공격 배정: 박스 자리(0 끔 · 1 기본)와 폭 담당(0 끔 · 1 켬)

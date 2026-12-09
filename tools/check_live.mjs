@@ -1,3 +1,4 @@
+// 괄호 속 실제 값 = FotMob 프리미어리그 2025/26 (tools/real/pl_season_2025_26.json)
 // 내 경기 엔진(실시간 시뮬레이션) 검사: 수치 · 건너뛰기와 결과가 같은가 · 저장 후 이어 해도 같은가
 //   node tools/check_live.mjs [경기 수=60] [리그=premier-league]
 import fs from 'node:fs'
@@ -50,7 +51,7 @@ for (let g = 0; g < N; g++) {
 const f = (v, k = 2) => (v / n).toFixed(k)
 const gs = pos.FW + pos.MF + pos.DF + pos.GK || 1
 console.log(`${l.name || l.id} ${n}경기 · ${(T.ms / n).toFixed(0)}ms/경기 · 장면 ${f(T.ticks, 0)}개 · 화면 길이(1배속) ${(T.frames / n / 600).toFixed(1)}분`)
-console.log(`골 ${f(T.g)} (2.7~3.0) · 슛 ${f(T.sh, 1)} (25~27) · 유효 ${f(T.on, 1)} (8.5~9.5) · 홈승 ${((T.hw / n) * 100).toFixed(0)}% · 무 ${((T.dr / n) * 100).toFixed(0)}% (21~26) · 3골 차+ ${((T.big / n) * 100).toFixed(0)}% (10~15)`)
+console.log(`골 ${f(T.g)} (실제 2.75) · 슛 ${f(T.sh, 1)} (실제 약 25) · 유효 ${f(T.on, 1)} (실제 8.4) · 홈승 ${((T.hw / n) * 100).toFixed(0)}% · 무 ${((T.dr / n) * 100).toFixed(0)}% (실제 27) · 3골 차+ ${((T.big / n) * 100).toFixed(0)}% (실제 약 17)`)
 console.log(`득점 FW ${((pos.FW / gs) * 100).toFixed(0)}% · MF ${((pos.MF / gs) * 100).toFixed(0)}% · DF ${((pos.DF / gs) * 100).toFixed(0)}% · 세트피스 골 ${((T.sp / gs) * 100).toFixed(0)}%`)
 console.log(`코너 ${f(T.cor, 1)} · 파울 ${f(T.foul, 1)} · 오프사이드 ${f(T.off, 1)} · 경고 ${f(T.yc, 1)} · 퇴장 ${f(T.rc)} · 페널티 ${f(T.pens)} · 패스 ${f(T.pass, 0)} (성공 ${((T.ok / Math.max(1, T.pass)) * 100).toFixed(0)}%) · 홈 점유율 ${((T.poss / n) * 100).toFixed(0)}%`)
 console.log(`${skipBad ? '✖' : '✔'} 건너뛰기와 결과가 다른 경기 ${skipBad} · ${saveBad ? '✖' : '✔'} 저장 후 이어 하기와 다른 경기 ${saveBad}`)
