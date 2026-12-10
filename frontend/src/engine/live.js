@@ -28,7 +28,7 @@ export const LIVE = {
   headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
-  carry: 0.35, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
+  carry: 0.55, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
@@ -918,7 +918,7 @@ export function stepLive(L, dt = LIVE.dt) {
           return false
         })()) { /* 지연: 공 가진 선수의 앞을 막되 옆으로 내주는 길도 가린다 — 동료가 돌아오면(비어 있는 공격수가 없어지면) 붙는다 */ }
         else if (contain) { if (i === 0) { o.tx = owner.x + dir * 2.3; o.ty = owner.y + inside * 0.7; o.sprint = dist(o, owner) > 4 } else { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * (i === 1 ? 4 : -4.5); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 5 } } // 막아서기: 골문에서 먼 곳에서는 덤비지 않고 두 발 앞에서 길을 막는다 (둘째는 안쪽 패스 길)
-        else if (i === 0) { const wait = LIVE.jockey && L.tackleT > 0.35 && uo < 80 ? LIVE.jockey : 0.6; o.tx = owner.x + dir * wait; o.ty = owner.y + inside * 0.5; o.sprint = dist(o, { x: o.tx, y: o.ty }) > 1.2 || !wait; o.hard = uo < 66 } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
+        else if (i === 0) { const wait = LIVE.jockey && L.tackleT > 0.35 && uo < 80 ? LIVE.jockey : 0.6; o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
         else if (i === 1) { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD : 2.4; o.tx = owner.x + dir * cd; o.ty = owner.y + inside * (cd > 3 ? 3 : 2.2); o.sprint = cd < 3 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 3 && uo < 66 } // 커버: 첫 수비가 뚫렸을 때의 안쪽 길
         else { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD + 1 : 3.2; o.tx = owner.x + dir * cd; o.ty = owner.y - inside * (cd > 4 ? 5 : 3); o.sprint = cd < 4 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 4 && uo < 66 } // 균형: 반대 출구
       })
