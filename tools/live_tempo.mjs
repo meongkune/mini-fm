@@ -20,6 +20,7 @@ const tac = (o) => { const T = tacOf(o); return { ...o, phil: T.phil, press: T.p
 const FM = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2']
 const PH = process.env.PH ? process.env.PH.split(',') : [undefined, undefined]
 const E = {}, ends = {}, T = { games: 0, t: 0, clock: 0, poss: 0, possDur: 0, km: 0, walk: 0, samples: 0, third: [0, 0, 0], ms: 0 }
+const C = { own: 0, c15: 0, two: 0, three: 0, run: 0, id: null, eps: 0, dur: 0, long: 0, vlong: 0 }
 const add = (o, k, v = 1) => { o[k] = (o[k] || 0) + v }
 for (let g = 0; g < N; g++) {
   const a = d.teams[(g * 3) % 20], b = d.teams[(g * 7 + 5) % 20]; if (a === b) continue
@@ -32,6 +33,7 @@ for (let g = 0; g < N; g++) {
     for (; ei < S.events.length; ei++) { const e = S.events[ei]; add(E, e.type === 'result' ? 'res_' + e.res : e.type === 'restart' ? 'r_' + e.kind : e.type); if (e.type === 'shot') shot = true }
     if (S.poss !== cur || S.dead) { if (S.t - t0 > 0.5) { T.poss++; T.possDur += S.t - t0; add(ends, shot ? '슛' : S.dead ? '멈춘 공' : '뺏김') } cur = S.poss; t0 = S.t; shot = false }
     if (!S.dead) { const u = S.poss === 0 ? S.ball.x : 105 - S.ball.x; T.third[u < 35 ? 0 : u < 70 ? 1 : 2]++ }
+    { const o = S.ball.owner ? S.byId[S.ball.owner] : null; if (o && !o.gk && !S.dead) { let n15 = 0, n4 = 0; for (const p of S.players) if (p.side !== o.side && !p.gk) { const dd = Math.hypot(p.x - o.x, p.y - o.y); if (dd < 1.5) n15++; if (dd < 4) n4++ } C.own++; if (n15) C.c15++; if (n4 >= 2) C.two++; if (n4 >= 3) C.three++; if (n15 && C.id === o.id) C.run += LV.LIVE.dt; else { if (C.run > 0) { C.eps++; C.dur += C.run; if (C.run > 2) C.long++ ; if (C.run > 4) C.vlong++ } C.run = n15 ? LV.LIVE.dt : 0; C.id = o.id } } }
     for (const p of S.players) { if (p.gk) continue; const q = last[p.id]; if (q) { const dd = Math.hypot(p.x - q.x, p.y - q.y); if (dd < 3) { T.km += dd; T.samples++; if (dd / LV.LIVE.dt < 2) T.walk++ } } last[p.id] = { x: p.x, y: p.y } }
   })
   T.ms += Date.now() - t1; T.t += L.t; T.clock += L.clock
@@ -44,3 +46,4 @@ console.log(`태클 ${f('tackle')} · 차단 ${f('intercept')} · 1대1 ${f('tak
 console.log(`소유권 ${(T.poss / n).toFixed(0)}번 (약 200) · 한 번 ${(T.possDur / T.poss).toFixed(1)}초 (약 15) · 끝: ${Object.entries(ends).map(([k, v]) => `${k} ${((v / T.poss) * 100).toFixed(0)}%`).join(' · ')} (슛 약 12%)`)
 console.log(`공 위치(공 가진 팀 기준): 자기 진영 ${((T.third[0] / th) * 100).toFixed(0)}% · 가운데 ${((T.third[1] / th) * 100).toFixed(0)}% · 상대 진영 ${((T.third[2] / th) * 100).toFixed(0)}% (실제 약 30 · 45 · 25)`)
 console.log(`선수당 뛴 거리 ${(T.km / n / 20 / 1000).toFixed(1)}km (10~13) · 걷기 이하 ${((T.walk / T.samples) * 100).toFixed(0)}% (45~75)`)
+console.log(`붙은 수비: 공 가진 시간 중 1.5m 안에 수비 ${((C.c15 / C.own) * 100).toFixed(0)}% · 4m 안에 둘 이상 ${((C.two / C.own) * 100).toFixed(0)}% · 셋 이상 ${((C.three / C.own) * 100).toFixed(0)}% · 붙은 채 이어진 장면 ${(C.eps / n).toFixed(0)}번 평균 ${(C.dur / C.eps).toFixed(2)}초 · 2초 넘게 ${(C.long / n).toFixed(1)}번 · 4초 넘게 ${(C.vlong / n).toFixed(1)}번`)
