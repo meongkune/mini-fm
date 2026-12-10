@@ -24,6 +24,7 @@ export const LIVE = {
   pressOut: 1, // 압박 대응: 붙은 수비 앞에서는 침착성·드리블에 따라 0.4~1.2초 안에 결정하고, 잘 지키는 선수는 몰고 빠져나오고 못 지키는 선수는 급히 내준다 (0이면 예전 방식)
   backPen: [0.5, 0.3, 0.15], // 방금 나에게 공을 준 동료(가장 최근·그 앞·그 앞)에게 되돌려 주는 패스를 깎는 정도 — 둘이서만 주고받지 않게
   stroll: 1, // 갈 곳이 가까우면 뛰지 않고 걷는다(0 끔 · 1 켬) — 공과 먼 선수가 늘 조깅하지 않게
+  classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
   carry: 0.35, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
@@ -501,7 +502,7 @@ function kickTo(L, p, target, speed, loft, head = false, acc = p.pass) {
   const b = L.ball
   const d = Math.max(0.5, dist(p, target))
   const pressed = nearOppDist(L, p) < 2.5 ? clamp(1 + (75 - (p.calm ?? 70)) / 70, 0.8, 1.6) : 1 // 압박받으면 안정성이 낮은 선수의 패스가 흔들린다
-  const err = (1 - clamp(acc / 100, 0.4, 0.97)) * d * 0.24 * pressed // 패스 정확도: 멀수록·능력이 낮을수록 빗나간다
+  const err = (1 - clamp(acc / 100, 0.4, 0.97)) * d * 0.24 * pressed * clamp(1 + ((80 - acc) / 22) * LIVE.classK, 0.5, 1.8) // 패스 정확도: 멀수록·능력이 낮을수록 빗나간다
   const tx = target.x + (L.rng.random() - 0.5) * 2 * err
   const ty = target.y + (L.rng.random() - 0.5) * 2 * err
   const dd = Math.max(0.5, Math.hypot(tx - p.x, ty - p.y))
@@ -939,7 +940,7 @@ export function stepLive(L, dt = LIVE.dt) {
     const fut = []
     { let x = b.x, y = b.y, vx = b.vx, vy = b.vy, z = b.z, vz = b.vz
       for (let i = 1; i <= 14; i++) { for (let k = 0; k < 2; k++) { x += vx * 0.1; y += vy * 0.1; if (z > 0 || vz > 0) { vz -= 9.8 * 0.1; z = Math.max(0, z + vz * 0.1) } else { vx *= 0.94; vy *= 0.94 } } fut.push({ t: i * 0.2, x: clamp(x, 0, W), y: clamp(y, 0, H), z }) } }
-    const eta = (p) => { for (const f of fut) if (f.z < (p.gk ? 2.5 : 1.9) && dist(p, f) <= p.pace * f.t * (p.id === b.to ? 1 : 0.86) + 0.45 + (p.posn ?? 70) / 220 - (p.id === b.to || !b.q ? 0 : (b.q - 72) / 90)) return f; return null } // 위치 선정이 좋으면 한 발 먼저 읽는다
+    const eta = (p) => { for (const f of fut) if (f.z < (p.gk ? 2.5 : 1.9) && dist(p, f) <= p.pace * f.t * (p.id === b.to ? 1 : 0.86) + 0.45 + (p.posn ?? 70) / 220 - (p.id === b.to || !b.q ? 0 : (b.q - 72) / 90 + (LIVE.classK * (b.q - (p.posn ?? 72))) / 40)) return f; return null } // 위치 선정이 좋으면 한 발 먼저 읽는다
     // 골키퍼의 판단: 한번 공을 처리하러 나섰으면, 공이 박스 밖에 멈추더라도 상대보다 먼저 닿는 한 끝까지 간다 (나오다 말고 돌아서지 않는다)
     const sweepOk = (p) => {
       if (!LIVE.gkSweep || L.t - (p.swpT ?? -9) > 0.3) return false
