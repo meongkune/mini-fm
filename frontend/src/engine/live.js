@@ -24,6 +24,8 @@ export const LIVE = {
   pressOut: 1, // 압박 대응: 붙은 수비 앞에서는 침착성·드리블에 따라 0.4~1.2초 안에 결정하고, 잘 지키는 선수는 몰고 빠져나오고 못 지키는 선수는 급히 내준다 (0이면 예전 방식)
   backPen: [0.5, 0.3, 0.15], // 방금 나에게 공을 준 동료(가장 최근·그 앞·그 앞)에게 되돌려 주는 패스를 깎는 정도 — 둘이서만 주고받지 않게
   stroll: 1, // 갈 곳이 가까우면 뛰지 않고 걷는다(0 끔 · 1 켬) — 공과 먼 선수가 늘 조깅하지 않게
+  farShot: 0.2, // 박스 밖(17~27m)에서 수비가 붙지 않은 채 공을 잡았을 때 중거리 슛을 때릴 확률 — 슈팅 능력이 좋을수록, 전술의 중거리 지시가 「보이면 쏘기」일수록 높다 (한 번 잡을 때 한 번만 정한다)
+  headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
   carry: 0.35, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
@@ -495,6 +497,11 @@ function decide(L, p) {
   }
   // ── 걷어내기: 자기 박스 근처에서 압박받고 줄 곳이 없을 때 ──
   if (!dead && u < 24 && pressure < 2.5 && best.v < 0.15) best = { kind: 'clear', v: 0.2 }
+  // 중거리 슛: 점수 경쟁으로는 거의 뽑히지 않아서(득점 확률이 낮다) 따로 정한다 — 실제 슛의 열에 넷은 박스 밖에서 나온다
+  if (!dead && LIVE.farShot && best.kind !== 'shoot' && dGoal > 17 && dGoal < 27 && Math.abs(p.y - H / 2) < 20 && pressure > 2.5 && xg > 0.006 && !p.gk && p.pos !== 'DF') {
+    const pf = LIVE.farShot * clamp(1 + ((p.shot ?? 70) - 74) / 20, 0.4, 2) * (T.longShots === 'more' ? 2 : T.longShots === 'less' ? 0.3 : 1) * (phil === 'possession' ? 0.7 : 1) * (dGoal < 22 ? 1.3 : 0.7)
+    if (roll('far') < pf) best = { kind: 'shoot', v: 2, xg }
+  }
   return best
 }
 
@@ -1369,7 +1376,7 @@ export function stepLive(L, dt = LIVE.dt) {
         // 압박 탈출: 둘 이상이 달려든 압박 속에서 앞으로 나가는 패스가 연결되면, 몇 초 동안 수비가 정리되지 않은 틈을 빠르게 찌른다
         if (from && from.side === win.side && (L.pressN ?? 0) >= 2 && (win.x - from.x) * dirOf(win.side) > 9) { L.brk = { side: win.side, until: L.t + 4 }; L.trig = null; L.events.push({ t: L.t, type: 'escape', side: win.side }) }
         L.pressN = 0
-        if (b.z > 1 && !win.gk && inBox(win.side, win.x, win.y) && from && from.side === win.side) { b.owner = win.id; act(L, win, { kind: 'shoot', xg: headXg(L, win), head: true }); return L }
+        if (b.z > 1 && !win.gk && inBox(win.side, win.x, win.y) && from && from.side === win.side && (Math.hypot(goalX(win.side) - win.x, H / 2 - win.y) < LIVE.headAt || rng.random() < LIVE.headFar)) { b.owner = win.id; act(L, win, { kind: 'shoot', xg: headXg(L, win), head: true }); return L }
         b.owner = win.id; b.to = null; b.loft = false; b.z = 0
         if (!win.gk && from && from.side === win.side && nearOppDist(L, win) < 2.3 && rng.random() < clamp((80 - (win.calm ?? 70)) / 200, 0, 0.22)) {
           const dd = dirOf(win.side)

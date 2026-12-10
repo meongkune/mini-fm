@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const FE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'frontend')
 const imp = (f) => import(pathToFileURL(path.join(FE, 'src', f)).href)
 const LV = await imp('engine/live.js')
+if (process.env.LIVE) Object.assign(LV.LIVE, JSON.parse(process.env.LIVE))
 const { buildSlots } = await imp('engine/formation.js')
 const { tacOf } = await imp('engine/tactics.js')
 const N = Number(process.argv[2]) || 20
