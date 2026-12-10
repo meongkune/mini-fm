@@ -53,7 +53,7 @@ function drawPitch(g, w, h, land) {
  *        (타이머로 장면을 넘기면 키커를 기다리느라 길어진 장면이 잘리거나 문구와 어긋난다)
  * frozen: 일시정지·교체 화면 중에는 그 자리에서 멈춘다
  */
-export default function MatchPitch({ home, away, lineups, tick, nextTick = null, speed = 1, frozen = false, instant = false, onReveal = null, onEnd = null, scorerName, idleLabel = '킥오프 대기', myIdx = 0, caption = null, tactics = null, score = null, onPlayer = null }) {
+export default function MatchPitch({ home, away, lineups, tick, nextTick = null, speed = 1, ff = 1, keyFrom = Infinity, frozen = false, instant = false, onReveal = null, onEnd = null, scorerName, idleLabel = '킥오프 대기', myIdx = 0, caption = null, tactics = null, score = null, onPlayer = null }) {
   const hitRef = useRef({ items: [], R: 10 }) // 지금 그려진 선수 자리 (눌러서 고르기)
   // 내 선수를 누르면 그 자리의 역할을 고를 수 있다 (역할이 있는 자리만)
   const pick = (e) => {
@@ -75,7 +75,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
   const land = big && wide
   if (!simRef.current) simRef.current = makeSim()
   if (import.meta.env.DEV) window.__pitch = simRef.current // 개발 중 디버깅용: 지금 화면에 그려지는 장면
-  live.current = { lineups, tactics, tick, speed, frozen, onReveal, onEnd, myIdx, land, teams: [home, away] }
+  live.current = { lineups, tactics, tick, speed, ff, keyFrom, frozen, onReveal, onEnd, myIdx, land, teams: [home, away] }
 
   // 크게 보기: 전체 화면 API가 되면 그것으로, 안 되면 화면 고정. 가로가 더 길면 경기장을 눕힌다
   useEffect(() => {
@@ -135,7 +135,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
       // 대본 시간으로 환산: 1배속에서 대본 1초 = rate초. 장면은 대본이 끝날 때 끝난다 (기다리는 구간이 있으면 그만큼 길어진다)
       let left = L.frozen ? 0 : (real * (L.tick ? L.speed : 1)) / (sim.script?.rate || 1)
       if (sim.script?.live) { // 실시간 시뮬레이션: 프레임은 0.1초 간격 — 그 사이를 이어서 그린다
-        sim.tf += left * 10
+        sim.tf += left * 10 * (L.ff > 1 && sim.tf < L.keyFrom ? L.ff : 1) // '주요 장면' 보기: 슛 장면 앞까지는 빨리 감는다
         applyTrack(sim, sim.tick?.track)
         left = 0
       }

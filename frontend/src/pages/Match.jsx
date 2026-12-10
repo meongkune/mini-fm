@@ -21,6 +21,8 @@ import { FormationPicker, LINE_OPTS, MENTALITY, OptionGroup, PRESSING, TEMPO_OPT
 // 장면 하나(보통 1분)를 보여주는 시간(ms). 배속은 화면 속도만 바꾸고 경기 결과에는 영향이 없다
 // 배속: 장면 하나의 재생 시간 = 대본 길이(engine/playback.js clipMs) ÷ 배수. 1배속은 공이 오가는 것이 보이는 속도(한 분 2~5초)
 const SPEEDS = { '1x': 1, '2x': 2, '4x': 5, '8x': 14 }
+const FF = 12 // '주요 장면' 보기에서 슛 장면이 아닌 구간을 빨리 감는 배수
+const KEY_FRAMES = 140 // 슛 장면은 슛 14초 전부터 제 속도로 보여 준다
 const IDLE_MS = 650 // 다음 분을 계산하기 전 잠깐 (1배속 기준)
 // 상황별 장면 길이 배수 — 슈팅·세트피스·골은 천천히, 재개(골킥·스로인)는 조금 더
 const TICK_MULT = { build: 1, card: 2, clear: 2, miss: 2.5, save: 2.5, goal: 5 }
@@ -62,6 +64,7 @@ export default function Match() {
   const [paused, setPaused] = useState(false)
   const [flag, setFlag] = useState(null) // 개발 중: '이 장면 이상함'으로 저장한 장면 { id, n, note, state }
   const [speed, setSpeed] = useState('1x')
+  const [watch, setWatch] = useState('key') // 보는 방식: 'key' 슛·골 장면만 제 속도로(나머지는 빨리 감기) · 'full' 전부 제 속도로
   const [sheet, setSheet] = useState(null) // 'subs' | 'tactics'
   const [rolePick, setRolePick] = useState(null) // 경기장에서 누른 내 선수의 자리 (역할 고르기)
   const [interrupt, setInterrupt] = useState(null)
@@ -106,6 +109,7 @@ export default function Match() {
   if (import.meta.env.DEV) window.__match = match // 개발 중 디버깅용
   if (import.meta.env.DEV) window.__penTest = (mine = true, pen = 78, gk = 75) => setPen({ key: 'test-' + Date.now(), atk: mine ? myIdx : 1 - myIdx, mine, takerName: '테스트 키커', pen, gk, p: 0.76 }) // 개발 중: 페널티킥 화면만 띄워 본다
   const lastTick = match && shown >= 0 ? match.timeline[shown] : null
+  const keyTick = !!lastTick && (lastTick.k === 'goal' || lastTick.k === 'save' || lastTick.k === 'miss' || lastTick.sp === 'pen') // 슛이 나오는 장면
   // 개발 중: 지금 보고 있는 장면과 앞뒤 장면(22명 위치 기록·전술·점수)을 개발 서버에 보내 flags/ 폴더에 남긴다
   const shownAt = useRef(0)
   useEffect(() => { shownAt.current = performance.now() }, [shown])
@@ -147,11 +151,11 @@ export default function Match() {
     while (!halfOver(m, 2) && guard++ < 200) advance(m, c, 90)
   }
   const liveRef = useRef({})
-  liveRef.current = { phase, match, shown, speed }
+  liveRef.current = { phase, match, shown, speed, watch }
   // 다시 들어오면: 보관해 둔 화면 상태(전반/후반·장면 위치·배속)를 되살리고 멈춘 상태로 기다린다
   useEffect(() => {
     if (LIVE.match && LIVE.match === matchRef.current && LIVE.ui) {
-      setPhase(LIVE.ui.phase); setShown(LIVE.ui.shown); setSpeed(LIVE.ui.speed); setPaused(LIVE.ui.phase === 'live')
+      setPhase(LIVE.ui.phase); setShown(LIVE.ui.shown); setSpeed(LIVE.ui.speed); setWatch(LIVE.ui.watch || 'key'); setPaused(LIVE.ui.phase === 'live')
     }
   }, [])
   // 경기 중에 다른 탭으로 나가면: 경기를 멈춘 채 보관한다 (결과를 미리 정하지 않는다).
@@ -160,7 +164,7 @@ export default function Match() {
     const L = liveRef.current
     if (!L.match || frozen.current || !(L.phase === 'live' || L.phase === 'ht')) { if (frozen.current) { LIVE.match = null; LIVE.ui = null } return }
     LIVE.match = L.match
-    LIVE.ui = { phase: L.phase, shown: L.shown, speed: L.speed }
+    LIVE.ui = { phase: L.phase, shown: L.shown, speed: L.speed, watch: L.watch }
   }, [])
   // 경기 시작을 세이브에 표시 → 새로 고침·창 닫기로 빠져나가도 다음에 열면 끝까지 진행해 저장한다
   useEffect(() => {
@@ -384,6 +388,8 @@ export default function Match() {
         tick={live ? lastTick : null}
         nextTick={live && lastTick ? match.timeline[shown + 1] || null : null}
         speed={penRef.current ? 1 : SPEEDS[speed]}
+        ff={watch === 'key' && !penRef.current ? FF : 1}
+        keyFrom={keyTick ? Math.max(0, (lastTick.track?.f.length || 0) - KEY_FRAMES) : Infinity}
         instant={!!lastTick && lastTick === skipRef.current}
         frozen={paused || !!sheet || !!interrupt || !!pen}
         onReveal={(t) => { if (t === lastTick) setRevealed(true) }}
@@ -447,10 +453,17 @@ export default function Match() {
             <button className="btn small ghost" onClick={() => { setPaused(true); setSheet('tactics') }}>📋 전술</button>
             {import.meta.env.DEV && <button className="btn small ghost" onClick={flagScene} title="지금 장면과 앞뒤 20초가량을 기록으로 남깁니다 (개발 중에만 보입니다)">🚩 이 장면 이상함</button>}
             <span className="grow" />
+            <button className={`chip ${watch === 'key' ? 'on' : ''}`} onClick={() => setWatch('key')} title="슛·골 장면만 제 속도로 보고 나머지는 빨리 감습니다 (한 경기 10분 안팎)">주요 장면</button>
+            <button className={`chip ${watch === 'full' ? 'on' : ''}`} onClick={() => setWatch('full')} title="90분을 전부 제 속도로 봅니다 (1x면 한 시간쯤 — 배속으로 줄이세요)">전체</button>
             {Object.keys(SPEEDS).map((s) => (
               <button key={s} className={`chip ${speed === s ? 'on' : ''}`} onClick={() => setSpeed(s)}>{s}</button>
             ))}
             <button className="chip" onClick={skip} aria-label="하프·경기 끝까지 건너뛰기" title={halfOver(match, 1) ? '후반 끝까지 건너뛰기' : '전반 끝까지 건너뛰기'}>⏭ {halfOver(match, 1) ? '후반' : '전반'}</button>
+          </div>
+        )}
+        {phase === 'live' && !paused && (
+          <div style={{ fontSize: 12, opacity: 0.7, textAlign: 'right', marginTop: 4 }}>
+            {watch === 'key' ? (keyTick ? '▶ 슛 장면 — 제 속도로 보여 줍니다' : '⏩ 빨리 감는 중 — 슛 장면이 나오면 제 속도로 돌아옵니다 · 전부 보려면 「전체」') : '90분을 전부 보는 중 — 한 경기 1x 한 시간 · 2x 30분 · 4x 12분 · 8x 4분'}
           </div>
         )}
         {import.meta.env.DEV && flag && phase === 'live' && (

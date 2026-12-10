@@ -17,19 +17,22 @@ import { updateTeam, markOf, adherence } from './team.ts'
 /** 조정 손잡이 */
 export const LIVE = {
   dt: 0.1,
-  playSeconds: 750, // 한 경기의 실제 플레이 시간(초) — 이것이 90분으로 환산된다
+  playSeconds: 3300, // 한 경기에서 공이 살아 있는 시간(초) — 실제 경기와 같은 55분. 줄이지 않고 전부 계산한다 (750이면 예전의 압축 경기)
   thinkMin: 0.55, thinkMax: 1.5, // 공 가진 선수가 다음 판단까지 걸리는 시간
-  tackleEvery: 0.55, tackleBase: 0.2, foulBase: 0.109,
+  hold: 3.4, // 공을 잡고 다음 판단까지의 시간에 곱한다 (경기 박자)
+  throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
+  carry: 0.35, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
+  tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
-  shootBias: 1.0, // 슛을 고르는 정도
-  xgK: 1.08, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
-  tire: 0.0013, rest: 0.00012, pressTire: 3.2,
+  shootBias: 0.45, // 슛을 고르는 정도
+  xgK: 0.56, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
+  tire: 0.0003, rest: 0.00003, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
   gainW: { possession: 0.75, balanced: 1.0, counter: 1.25, direct: 1.3 },
   teamCompact: 0.6, teamTight: 0.2, teamClose: 1.6, teamMarkDF: 0.85, teamMarkMF: 0.7,
-  teamXg: 1.3, teamShoot: 1.2, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
+  teamXg: 1.3, teamShoot: 1, // 팀 판단을 켜면 수비가 촘촘해져 슛·골이 준다 — 그만큼 되돌리는 보정 (100경기 분포로 맞춤)
   roles: 1, // 역할: 안쪽 풀백 · 벌리는/파고드는 윙어 · 내려오는/뒤를 노리는 스트라이커 (전술의 fullbacks·wingers·striker)
   patience: 1, // 동료가 따라 올라오기 전에는 혼자 내달리지 않고 공을 돌린다 (0이면 예전 방식)
   tacShape: 1, // 전술 지시가 모양으로 보이게: 라인 높이의 폭을 키우고, 강한 압박은 더 앞에서·한 명 더, 역습 팀은 뺏은 뒤 더 오래 앞으로 (0이면 예전 방식)
@@ -54,12 +57,12 @@ export const LIVE = {
   passWeight: 1, // 짧은 땅볼은 거리에 맞는 세기로 찬다 — 5m 앞 동료에게 20m짜리 세기로 차서 발 옆을 지나쳐 흐르지 않게 (0이면 예전 방식)
   develop: 1, // 전개 단계: 상대 진영에서 곁의 동료가 모자라면 서둘러 끝내지 않고 공을 지키며 기다리고, 동료는 패스가 떠난 순간 함께 올라가고, 공 뒤에는 정해진 인원이 남는다 (0이면 예전 방식)
   devNeed: { possession: 6, balanced: 6, direct: 4, counter: 3 }, // 공 곁(공보다 14m 뒤부터 앞)에 이만큼 모일 때까지 기다린다
-  devMax: { possession: 11, balanced: 9.5, direct: 3.5, counter: 2.5 }, // 상대 진영에 들어간 뒤 기다려 주는 가장 긴 시간(초)
+  devMax: { possession: 33, balanced: 28, direct: 10, counter: 7 }, // 상대 진영에 들어간 뒤 기다려 주는 가장 긴 시간(초)
   restN: { possession: 3, balanced: 3, direct: 4, counter: 4 }, // 공 뒤에 남는 필드 선수 수(레스트 디펜스)
   devReach: { possession: 20, balanced: 24, direct: 40, counter: 99 }, devStretch: 0.7, // 팀의 몸통(필드 선수 평균 높이)보다 이만큼(m) 넘게 앞선 동료에게 주는 공은 아낀다 — 혼자 받게 만들지 않는다 (역습 상황은 예외)
   devRisk: 2.6, devFwd: 0.7, // 전개 중에는 수비가 붙어 있는 앞쪽 동료에게 찔러 넣는 공을 아낀다 (옆·뒤로 돌리며 틈을 기다린다) // 전개 중에는 끊길 수 있는 길을 이만큼 더 꺼린다 (길이 열릴 때까지 돌린다)
   devFinish: 0.3, // 마무리: 동료가 다 모였거나 기다릴 만큼 기다렸으면 망설이지 않고 때리고 올린다
-  devShoot: { possession: 1.3, balanced: 1.25, direct: 1, counter: 1 }, // 전개 단계를 켜면 기다리는 팀(점유·균형)의 슛이 준다 — 그만큼 되돌리는 슛 보정 (100경기 분포로 맞춤)
+  devShoot: { possession: 1, balanced: 1, direct: 1, counter: 1 }, // 전개 단계를 켜면 기다리는 팀(점유·균형)의 슛이 준다 — 그만큼 되돌리는 슛 보정 (100경기 분포로 맞춤)
   devSpace: 6, // 전개 중 공격 팀 동료끼리 벌려 서는 거리(m)
   build: 1, // 빌드업 단계: 자기 진영에서는 서둘러 앞으로 찌르지 않고, 뒷줄이 벌려 서고 한 명이 내려와 받아 주며 열린 선수를 찾아 나온다 (0이면 예전 방식)
   buildCalm: { possession: 1, balanced: 0.75, direct: 0.3, counter: 0.25 }, // 철학마다 빌드업에서 얼마나 참나
@@ -541,7 +544,7 @@ function act(L, p, c) {
       L.events.push({ t: L.t, type: 'takeon', side, p: p.id, vs: o.id, ok: false })
       L.events.push({ t: L.t, type: 'tackle', side: o.side, p: o.id, from: p.id, duel: true })
       turnover(L, o.side)
-    } else if (r < pBeat + (1 - pBeat) * 0.8) {
+    } else if (r < pBeat + (1 - pBeat) * (inBox(side, p.x, p.y) ? 0.65 : 0.74)) { // 박스 안에서는 수비가 발을 함부로 뻗지 않는다
       // 다리를 걸었다
       L.stats[o.side].fouls++
       const pen = inBox(side, p.x, p.y)
@@ -594,7 +597,7 @@ function act(L, p, c) {
   } else if (c.kind === 'clear') {
     const dir = dirOf(side)
     const far = c.short ? 15 + L.rng.random() * 11 : 42
-    kickTo(L, p, { x: clamp(p.x + dir * far, 3, W - 3), y: clamp(c.short ? p.y + (H / 2 - p.y) * 0.3 + (L.rng.random() - 0.5) * 14 : p.y + (p.y > H / 2 ? 10 : -10), 3, H - 3) }, c.short ? 14 : LIVE.loftSpeed, true)
+    kickTo(L, p, { x: clamp(p.x + dir * far, 3, W - 3), y: clamp(c.short ? p.y + (H / 2 - p.y) * 0.3 + (L.rng.random() - 0.5) * 14 : p.y + (p.y > H / 2 ? 10 : -10) * (LIVE.throwOut && Math.min(p.y, H - p.y) < 16 ? 2.2 : 1), LIVE.throwOut ? -4 : 3, H - (LIVE.throwOut ? -4 : 3)) }, c.short ? 14 : LIVE.loftSpeed, true)
     b.to = null
     L.events.push({ t: L.t, type: 'clear', side, from: p.id })
   } else if (c.kind === 'shoot') {
@@ -835,7 +838,7 @@ export function stepLive(L, dt = LIVE.dt) {
     const pressure = nearOppDist(L, owner)
     if (owner.think <= 0) {
       const c = decide(L, owner)
-      owner.think = lerp(LIVE.thinkMin, LIVE.thinkMax, rng.random()) * (pressure < 2.5 ? 0.7 : 1) * (owner.gk ? 1.8 : 1) * (1.25 - (TT(L, owner.side).tempo ?? 50) / 200) // 템포가 빠르면 공을 오래 끌지 않는다
+      owner.think = LIVE.hold * lerp(LIVE.thinkMin, LIVE.thinkMax, rng.random()) * (pressure < 2.5 ? 0.7 : 1) * (owner.gk ? 1.8 : 1) * (1.25 - (TT(L, owner.side).tempo ?? 50) / 200) // 템포가 빠르면 공을 오래 끌지 않는다
       if (c.kind === 'dribble') {
         // 골문 쪽으로, 앞이 막혔으면 빈 쪽으로 비켜서 몰고 간다
         const g = { x: goalX(owner.side), y: H / 2 }
@@ -905,8 +908,9 @@ export function stepLive(L, dt = LIVE.dt) {
         const r = rng.random()
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
         const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) * (shielded ? LIVE.shieldK : 1) // 지친 선수는 태클이 늦다 · 등지고 지키는 공은 뺏기 어렵다
-        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.35 : 1) * (shielded ? 1.3 : 1) // 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
-        if (r < pWin && uOf(tk.side, tk.x) < 20 && L.t - (L.lastCorner ?? -99) > 12 && rng.random() < 0.45) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); deflectOut(L, tk) } // 걷어낸 공이 골라인 밖으로
+        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.12 : 1) * (shielded ? 1.3 : 1) // 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
+        if (r < pWin && uOf(tk.side, tk.x) < 20 && L.t - (L.lastCorner ?? -99) > 12 && rng.random() < 0.3) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); deflectOut(L, tk) } // 걷어낸 공이 골라인 밖으로
+        else if (r < pWin && Math.min(owner.y, H - owner.y) < 17 && rng.random() < 0.6 * LIVE.throwOut) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); sideOut(L, tk) } // 옆줄 근처에서 걷어낸 공은 밖으로 나간다 → 스로인
         else if (r < pWin) { L.stats[tk.side].tackles++; b.owner = tk.id; tk.think = 0.4; owner.stun = 0.7; b.from = null; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id }); turnover(L, tk.side) }
         else if (r < pWin + pFoul) {
           L.stats[tk.side].fouls++
@@ -1269,7 +1273,7 @@ export function stepLive(L, dt = LIVE.dt) {
     // 복귀: 공이 없는 팀 선수가 자기 골문 쪽으로 돌아갈 때는 걷지 않는다 (걸어서는 공이 전진하는 속도를 못 따라가 수비 블록이 늘 10m 넘게 늦었다)
     const back = !p.sprint && !L.dead && p.side !== L.poss && !p.gk ? clamp(((p.x - p.tx) * dirOf(p.side) - 2) / 8, 0, 1) : 0
     if (p.hurt) p.sprint = false // 다친 채 남은 선수: 절뚝이며 자리만 지킨다 (전력 질주·압박을 못 한다)
-    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : 0.62 + 0.22 * back) * (p.id === b.owner ? 0.86 : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
+    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : 0.62 + 0.22 * back) * (p.id === b.owner ? 0.86 * (p.sprint ? 1 : LIVE.carry) : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
     const want = Math.min(top, d * 2.6)
     const wx = d > 0.05 ? (dx / d) * want : 0
     const wy = d > 0.05 ? (dy / d) * want : 0
@@ -1333,10 +1337,11 @@ export function stepLive(L, dt = LIVE.dt) {
         if (from && from.side !== win.side) {
           L.events.push({ t: L.t, type: 'intercept', side: win.side, p: win.id })
           turnover(L, win.side)
+          if (!win.gk && b.z < 1 && Math.min(win.y, H - win.y) < 17 && rng.random() < 0.45 * LIVE.throwOut) { sideOut(L, win); return L } // 옆줄 근처에서 발끝으로 끊은 공은 밖으로 흐른다 → 스로인
           // 자기 박스 안에서 끊은 공은 자주 골라인 밖으로 나간다 (측면에서 올라온 공이면 더)
           if (!win.gk && inBox(from.side, win.x, win.y)) {
             const recent = L.t - (L.lastCorner ?? -99) < 7 // 방금 코너킥이었으면 다시 주지 않는다
-            if (!recent && rng.random() < (Math.abs(from.y - H / 2) > 14 ? 0.55 : 0.3)) { deflectOut(L, win); return L }
+            if (!recent && rng.random() < (Math.abs(from.y - H / 2) > 14 ? 0.38 : 0.2)) { deflectOut(L, win); return L }
             if (b.z > 0.8 || rng.random() < 0.5) { const hd = b.z > 0.8; b.owner = win.id; act(L, win, { kind: 'clear', short: hd }); return L } // 머리·발로 멀리 걷어낸다
           }
         }
@@ -1360,7 +1365,7 @@ export function stepLive(L, dt = LIVE.dt) {
           L.events.push({ t: L.t, type: 'heavy', side: win.side, p: win.id })
           return L
         }
-        win.think = inBox(win.side, win.x, win.y) ? 0.12 : lerp(0.45, 1.0, rng.random()) * (b.from && from && from.side !== win.side ? 1.2 : 1) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1) // 박스 안에서는 바로 때리거나 내준다
+        win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.hold * lerp(0.45, 1.0, rng.random()) * (b.from && from && from.side !== win.side ? 1.2 : 1) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1) // 박스 안에서는 바로 때리거나 내준다
         win.drib = null
         L.pendingOff = null
       }
@@ -1393,6 +1398,16 @@ function deflectOut(L, by) {
   b.owner = null; b.to = null; b.from = by.id; b.loft = false
   b.vx = (dx / dd) * 15; b.vy = (dy / dd) * 15; b.z = Math.max(b.z, 0.4); b.vz = 2.5
   L.outUntil = L.t + 2 // 나갈 때까지 아무도 잡지 않는다
+}
+
+/** 옆줄 근처에서 건드린 공이 터치라인 밖으로 흘러 나간다 → 상대 스로인 */
+function sideOut(L, by) {
+  const b = L.ball
+  if (Math.hypot(by.x - b.x, by.y - b.y) > 0.8) { b.x = by.x; b.y = by.y }
+  const sy = b.y < H / 2 ? -1 : 1
+  b.owner = null; b.to = null; b.from = by.id; b.loft = false
+  b.vx = dirOf(by.side) * 5; b.vy = sy * 13; b.z = Math.max(b.z, 0.2); b.vz = 1.5
+  L.outUntil = L.t + 2
 }
 
 function finishShot(L) {

@@ -1,0 +1,46 @@
+// 경기 박자: 90분 동안 패스·슛·경합이 몇 번인지, 소유권 한 번이 얼마나 길고 어떻게 끝나는지, 선수가 얼마나 뛰는지
+//   실제(프리미어리그·open-football 기준): 패스 약 900 · 슛 25 · 골 2.75 · 파울 22 · 코너 10 · 소유권 한 번 약 15초 · 슛으로 끝나는 소유권 약 12% · 선수당 10~13km
+//   node tools/live_tempo.mjs [경기 수=8]      손잡이 실험: LIVE='{"hold":2}' node tools/live_tempo.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+const FE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'frontend')
+const imp = (f) => import(pathToFileURL(path.join(FE, 'src', f)).href)
+const LV = await imp('engine/live.js')
+if (process.env.LIVE) Object.assign(LV.LIVE, JSON.parse(process.env.LIVE))
+const { buildSlots } = await imp('engine/formation.js')
+const { tacOf } = await imp('engine/tactics.js')
+const N = Number(process.argv[2]) || 8
+const index = JSON.parse(fs.readFileSync(path.join(FE, 'public/data/index.json'), 'utf8'))
+const d = JSON.parse(fs.readFileSync(path.join(FE, 'public/data', index.leagues.find((x) => x.id === 'premier-league').seasons[0].file), 'utf8'))
+const rngOf = (seed) => { let a = seed | 0; return { random: () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } } }
+const WANT = { GK: 'GK', LB: 'DF', CB: 'DF', RB: 'DF', LWB: 'DF', RWB: 'DF', DM: 'MF', CM: 'MF', AM: 'MF', LM: 'MF', RM: 'MF', LW: 'FW', RW: 'FW', ST: 'FW' }
+const xi = (t, fm) => { const pool = [...t.players].sort((a, b) => Math.max(b.att, b.def) - Math.max(a.att, a.def)); const u = new Set(); return buildSlots(fm).map((s) => { const p = pool.find((x) => !u.has(x.id) && x.pos === WANT[s.role]) || pool.find((x) => !u.has(x.id)); u.add(p.id); return { ...p, sx: s.x, sy: s.y, slot: s.role } }) }
+const tac = (o) => { const T = tacOf(o); return { ...o, phil: T.phil, press: T.press, T } }
+const FM = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2']
+const PH = process.env.PH ? process.env.PH.split(',') : [undefined, undefined]
+const E = {}, ends = {}, T = { games: 0, t: 0, clock: 0, poss: 0, possDur: 0, km: 0, walk: 0, samples: 0, third: [0, 0, 0], ms: 0 }
+const add = (o, k, v = 1) => { o[k] = (o[k] || 0) + v }
+for (let g = 0; g < N; g++) {
+  const a = d.teams[(g * 3) % 20], b = d.teams[(g * 7 + 5) % 20]; if (a === b) continue
+  const mk = (i, fm) => tac({ formation: fm, ...(PH[i] ? { philosophy: PH[i] } : {}) })
+  const L = LV.createLive({ lineups: [xi(a, FM[g % 4]), xi(b, FM[(g + 1) % 4])], tactics: [mk(0, FM[g % 4]), mk(1, FM[(g + 1) % 4])], rng: rngOf(7000 + g) })
+  T.games++
+  let ei = 0, cur = L.poss, t0 = 0, shot = false, last = {}
+  const t1 = Date.now()
+  LV.runLive(L, (S) => {
+    for (; ei < S.events.length; ei++) { const e = S.events[ei]; add(E, e.type === 'result' ? 'res_' + e.res : e.type === 'restart' ? 'r_' + e.kind : e.type); if (e.type === 'shot') shot = true }
+    if (S.poss !== cur || S.dead) { if (S.t - t0 > 0.5) { T.poss++; T.possDur += S.t - t0; add(ends, shot ? '슛' : S.dead ? '멈춘 공' : '뺏김') } cur = S.poss; t0 = S.t; shot = false }
+    if (!S.dead) { const u = S.poss === 0 ? S.ball.x : 105 - S.ball.x; T.third[u < 35 ? 0 : u < 70 ? 1 : 2]++ }
+    for (const p of S.players) { if (p.gk) continue; const q = last[p.id]; if (q) { const dd = Math.hypot(p.x - q.x, p.y - q.y); if (dd < 3) { T.km += dd; T.samples++; if (dd / LV.LIVE.dt < 2) T.walk++ } } last[p.id] = { x: p.x, y: p.y } }
+  })
+  T.ms += Date.now() - t1; T.t += L.t; T.clock += L.clock
+}
+const n = T.games, f = (k, dg = 1) => ((E[k] || 0) / n).toFixed(dg)
+const th = T.third[0] + T.third[1] + T.third[2]
+console.log(`${n}경기 · ${(T.ms / n).toFixed(0)}ms/경기 · 전체 ${(T.t / n / 60).toFixed(1)}분 · 공이 살아 있는 시간 ${(T.clock / n / 60).toFixed(1)}분 (실제 52~62)`)
+console.log(`골 ${f('res_goal', 2)} (2.75) · 슛 ${f('shot')} (25) · 패스 ${f('pass', 0)} (900) · 파울 ${f('foul')} (22) · 코너 ${f('r_corner')} (10) · 스로인 ${f('r_throw')} (30~55) · 골킥 ${f('r_goalkick')} (10~22) · 오프사이드 ${f('offside')} (2~6)`)
+console.log(`태클 ${f('tackle')} · 차단 ${f('intercept')} · 1대1 ${f('takeon')} (20~45) · 걷어냄 ${f('clear')} · 크로스 ${f('cross')} · 긴 터치 ${f('heavy')}`)
+console.log(`소유권 ${(T.poss / n).toFixed(0)}번 (약 200) · 한 번 ${(T.possDur / T.poss).toFixed(1)}초 (약 15) · 끝: ${Object.entries(ends).map(([k, v]) => `${k} ${((v / T.poss) * 100).toFixed(0)}%`).join(' · ')} (슛 약 12%)`)
+console.log(`공 위치(공 가진 팀 기준): 자기 진영 ${((T.third[0] / th) * 100).toFixed(0)}% · 가운데 ${((T.third[1] / th) * 100).toFixed(0)}% · 상대 진영 ${((T.third[2] / th) * 100).toFixed(0)}% (실제 약 30 · 45 · 25)`)
+console.log(`선수당 뛴 거리 ${(T.km / n / 20 / 1000).toFixed(1)}km (10~13) · 걷기 이하 ${((T.walk / T.samples) * 100).toFixed(0)}% (45~75)`)
