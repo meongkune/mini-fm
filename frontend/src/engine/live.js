@@ -1406,7 +1406,9 @@ export function stepLive(L, dt = LIVE.dt) {
           if (od < 3.5) win.drib = { x: clamp(win.x + ((win.x - o.x) / od) * 3, 2, W - 2), y: clamp(win.y + ((win.y - o.y) / od) * 3, 3, H - 3) } // 붙은 수비 반대쪽으로 첫 터치
           else { let ay = 0, blocked = false; for (const q of L.players) if (q.side !== win.side) { const dx = (q.x - win.x) * dd; if (dx > 0 && dx < 9 && Math.abs(q.y - win.y) < 5) { ay += (win.y - q.y > 0 ? 1 : -1) * (9 - dx); if (dx < 5 && Math.abs(q.y - win.y) < 2.5) blocked = true } }
             win.drib = { x: clamp(win.x + dd * (blocked ? 1.5 : 5), 2, W - 2), y: clamp(win.y + clamp(ay, -5, 5), 3, H - 3) } }
-          win.hold = L.t + win.think // 앞이 비었으면 몰고 나간다 · 막혔으면 옆으로 비킨다
+          { let ahead = 0; for (const q of L.players) if (q.side !== win.side && !q.gk) { const dx = (q.x - win.x) * dd; if (dx > -1 && dx < 22 && Math.abs(q.y - win.y) < 11) ahead++ }
+            if (ahead === 0 && uOf(win.side, win.x) > 45) { win.drib = { x: clamp(win.x + dd * 14, 2, W - 2), y: clamp(win.y + (H / 2 - win.y) * 0.35, 3, H - 3) }; win.think = Math.min(win.think, 0.7); win.burst = L.t + 3; win.hold = 0 } // 앞이 뚫렸다: 기다리지 않고 골문으로 내달린다
+            else win.hold = L.t + win.think } // 앞이 비었으면 몰고 나간다 · 막혔으면 옆으로 비킨다
         }
         L.pendingOff = null
       }
