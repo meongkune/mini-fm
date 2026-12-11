@@ -88,6 +88,7 @@ export const LIVE = {
   onePress: 1, // 압박 나갈 선수는 팀 배정(team.ts의 press 임무) 한 곳에서만 정한다 — 자기 상대를 맡은 선수가 가깝다는 이유로 튀어나가 그 상대를 비우지 않는다
   gateBar: 0.72, gateTake: 0.5, gateRun: 0.9, // 패스 기준선의 바닥(원본 0.46 — 우리 압박·열린 정도 값에 맞춰 올림) · 1대1 기준선 · 이만큼 앞이 열려야 내달린다
   gateReach: 8, // 압박으로 치는 거리(원본 11m — 우리 수비는 공 주변에 더 촘촘히 서 있어 줄임)
+  backLine: 1.5, // 수비 줄(open-football 5절): 센터백·풀백은 공통의 줄 높이에서 이만큼(m) 안에 선다 — 공에 붙으러 나간 한 명과, 줄 뒤로 뛰어든 상대를 맡은 선수만 예외. 공이 줄 뒤로 가면 다 같이 내려온다
   gates: 1, gateEvery: 0.4, // 공 가진 선수의 판단(open-football 방식): 정해진 간격으로 기다리지 않고 0.4초마다 순서대로 묻는다 — 슛·걷어내기 → 1대1 → 억지로 놓는 시계 → 침투·원투 패스 → 패스할 마음이 기준선을 넘었나 → 아니면 몰고 간다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
@@ -1340,6 +1341,19 @@ export function stepLive(L, dt = LIVE.dt) {
     const uy = dd > 0.01 ? dy / dd : 0.5
     if (p.id !== b.owner && p.id !== b.to) { p.tx -= ux * push; p.ty -= uy * push }
     if (q.id !== b.owner && q.id !== b.to) { q.tx += ux * push; q.ty += uy * push }
+  }
+  if (LIVE.backLine && !L.dead && b.owner != null) {
+    const ds = 1 - L.poss, ow = L.byId[b.owner]
+    if (ow && ow.side === L.poss) {
+      const line = L.players.filter((p) => p.side === ds && !p.gk && p.stun <= 0 && (p.slot === 'CB' || p.slot === 'LB' || p.slot === 'RB'))
+      const free = line.filter((p) => { if (Math.hypot(p.tx - ow.x, p.ty - ow.y) < 4) return false; const q = TS?.duty[p.id]; const a = q && q.k === 'mark' ? L.byId[q.a] : null; p._deep = !!a && uOf(ds, a.x) < uOf(ds, p.tx) + 1 && !!a.run; return true }) // 공에 붙으러 나간 선수는 뺀다
+      if (free.length >= 2) {
+        const us = free.map((p) => uOf(ds, p.tx)).sort((x, y) => x - y)
+        let lu = us.length % 2 ? us[(us.length - 1) / 2] : (us[us.length / 2 - 1] + us[us.length / 2]) / 2
+        lu = Math.max(6, Math.min(lu, uOf(ds, ow.x) + 12)) // 공보다 한참 앞에 줄을 세우지 않는다
+        for (const p of free) { const u = uOf(ds, p.tx); const nu = p._deep ? Math.min(u, lu + LIVE.backLine) : clamp(u, lu - LIVE.backLine, lu + LIVE.backLine); if (nu !== u) p.tx = ds === 0 ? nu : W - nu }
+      }
+    }
   }
   // ── 선수 이동 ──
   for (const p of L.players) {
