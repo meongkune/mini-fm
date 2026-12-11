@@ -973,7 +973,7 @@ export function GameProvider({ children }) {
           const owedRest = { ...(s.sellOnOwed || {}) }
           delete owedRest[playerId]
           const fin = cut ? book(takeFee(moved.finance, fee), -cut, '셀온 지급') : takeFee(moved.finance, fee)
-          const sold = mark({ ...moved, finance: fin, sellOnOwed: owedRest, ...(withSellOn ? { sellOn: { ...(s.sellOn || {}), [playerId]: { pct: SELL_ON, name: p.name, club: teamsById[teamId]?.name || '상대 구단' } } } : {}), tradeLog: [...(s.tradeLog || []), { round: s.round, out: playerId, to: teamId, fee }] }, `${p.name}을(를) ${eur(fee)}에 팔았습니다.${withSellOn ? ` 다시 팔리면 이적료의 ${SELL_ON}%를 받습니다.` : ''}${cut ? ` 영입 때 약속한 셀온 ${eur(cut)}을 ${owed.club}에 줬습니다.` : ''}`)
+          const sold = mark({ ...moved, finance: fin, sellOnOwed: owedRest, ...(withSellOn ? { sellOn: { ...(s.sellOn || {}), [playerId]: { pct: SELL_ON, name: p.name, club: teamsById[teamId]?.name || '상대 구단' } } } : {}), tradeLog: [...(s.tradeLog || []), { round: s.round, out: playerId, to: teamId, ...(lid && lid !== data.leagueId ? { lid } : {}), toName: teamsById[teamId]?.name, fee }] }, `${p.name}을(를) ${eur(fee)}에 팔았습니다.${withSellOn ? ` 다시 팔리면 이적료의 ${SELL_ON}%를 받습니다.` : ''}${cut ? ` 영입 때 약속한 셀온 ${eur(cut)}을 ${owed.club}에 줬습니다.` : ''}`)
           // 같은 선수에게 온 다른 구단 제안은 자동으로 취소 (이미 팔린 선수)
           return { ...sold, inbox: sold.inbox.map((x) => (x.id !== id && x.offer?.playerId === playerId && !x.resolved ? { ...x, resolved: 'void', reply: `${p.name}이(가) 다른 구단으로 이적해 이 제안은 취소됐습니다.`, read: true } : x)) }
         })

@@ -47,6 +47,7 @@ function factsOf(m, { st, mine, save }) {
       tile('결장 예상', num(/약 (\d+)경기/, b) && `약 ${num(/약 (\d+)경기/, b)}경기`, 'bad')
       tile('다친 시간', num(/(\d+)분에/, b) && `${num(/(\d+)분에/, b)}분`)
       if (mine) f.live = st.inj > 0 ? ['bad', `부상 중 — 남은 결장 ${st.inj}경기`] : ['good', '회복해서 뛸 수 있음']
+      if (mine && st.inj > 0 && save.lineup?.includes(m.playerId)) f.hint = '아직 선발 명단에 있습니다. 경기 전에 다른 선수로 바꾸지 않으면 그 자리가 빈 채로 뜁니다.'
       f.full = true
       break
     }
@@ -55,6 +56,7 @@ function factsOf(m, { st, mine, save }) {
       tile('사유', num(/^(퇴장|경고 \d+회 누적)/, b))
       tile('정지', num(/다음 (\d+)경기/, b) && `${num(/다음 (\d+)경기/, b)}경기`, 'bad')
       if (mine) f.live = st.susp > 0 ? ['bad', `남은 정지 ${st.susp}경기 — 그동안 선발에 넣을 수 없음`] : ['good', '정지가 끝나 다시 뛸 수 있음']
+      if (mine && st.susp > 0 && save.lineup?.includes(m.playerId)) f.hint = '아직 선발 명단에 있습니다. 경기 전에 다른 선수로 바꾸세요.'
       f.full = true
       break
     }
@@ -79,6 +81,7 @@ function factsOf(m, { st, mine, save }) {
         tile('희망 가격 대비', `${gap}%`, gap >= 100 ? 'good' : gap >= 85 ? '' : 'bad', gap >= 100 ? '희망 이상' : `희망보다 ${100 - gap}% 낮음`)
       }
       tile('선수 가치', money(moneyAfter(b, '선수 가치'), 'ov'))
+      if (!m.resolved && m.actions) f.hint = '수락하면 바로 팔려 현금과 이적 자금에 들어갑니다. 역제안·금액 요구는 두 번까지, 너무 높으면 구단이 발을 뺍니다.'
       f.full = true
       break
     }
@@ -88,6 +91,7 @@ function factsOf(m, { st, mine, save }) {
       tile('평가 때 순위', num(/현재 (\d+)위/, b) && `${num(/현재 (\d+)위/, b)}위`, ok ? 'good' : 'bad')
       tile('목표', num(/목표\(([^)]+)\)/, b))
       if (save.board) f.live = [save.board.confidence >= 60 ? 'good' : save.board.confidence >= 35 ? '' : 'bad', `이사회 신뢰 ${save.board.confidence}/100`]
+      if (/이적 자금/.test(b)) f.hint = ok ? '남은 이적 자금이 늘었습니다. 이적 시장이 열려 있으면 바로 쓸 수 있습니다.' : '남은 이적 자금이 줄었습니다. 후반기 성적이 다음 시즌 예산(신뢰에 따라 0.75~1.25배)을 정합니다.'
       f.full = true
       break
     }
@@ -132,6 +136,7 @@ function factsOf(m, { st, mine, save }) {
       f.verdict = ['bad', '태업 · 경기력 저하']
       tile('기간', num(/(\d+)경기 동안/, b) && `${num(/(\d+)경기 동안/, b)}경기`, 'bad')
       if (mine) f.live = st.sulk > 0 ? ['bad', `남은 태업 ${st.sulk}경기`] : ['good', '태업이 끝남']
+      if (mine && st.sulk > 0) f.hint = '태업 중에는 경기력이 떨어집니다. 대화 면담으로 풀거나, 그동안 벤치에 두는 방법이 있습니다.'
       break
     case 'contract':
       if (/재계약/.test(t)) { f.verdict = ['good', '재계약']; tile('기간', num(/(\d+)년 연장/, b) && `${num(/(\d+)년 연장/, b)}년 연장`); tile('연봉', money(moneyAfter(b, '연봉'), 'cw'), 'money'); f.full = true }
@@ -170,6 +175,13 @@ function factsOf(m, { st, mine, save }) {
         tile('임금 예산', money(moneyAfter(b, '임금 예산'), 'wb'), 'money')
         tile('예상 매출', money(moneyAfter(b, '예상 매출'), 'rv'))
         f.hint = '구단 운영 화면에서 이적 자금과 임금 예산을 서로 옮길 수 있습니다.'
+      } else if (/상금/.test(t)) {
+        f.verdict = ['good', '대회 상금']
+        tile('받은 상금', money(num(/상금 (€[\d.,]+[MK]?)/, t), 'pz'), 'money')
+        const half = num(/상금 €([\d.,]+)M/, t)
+        if (half && /절반/.test(b)) tile('이적 자금으로', `€${Math.round(parseFloat(half.replace(/,/g, '')) * 5) / 10}M`, 'good', '이사회가 돌려줌')
+        if (save.finance) f.live = ['', `지금 구단 현금 €${Math.round(save.finance.cash)}M`]
+        f.hint = '나머지 절반은 구단 현금으로 들어가 운영비·주급에 쓰입니다. 대회에서 더 올라갈수록 단계 진출 상금이 붙습니다.'
       } else if (/FFP 위반/.test(t)) {
         f.verdict = ['bad', 'FFP 징계']
         tile('벌금', money(moneyAfter(b, '벌금'), 'fn'), 'bad')
@@ -188,7 +200,8 @@ function factsOf(m, { st, mine, save }) {
         f.qa = b.split(/\n\n/).map((x) => { const [q, ...a] = x.split('\n'); return [q.replace(/^Q\. /, ''), a.join(' ').replace(/^A\. /, '').replace(/^"|"$/g, '')] })
         break
       }
-      if (/공약 달성/.test(t)) f.verdict = ['good', '공약 지킴']
+      if (/불참/.test(t)) { f.verdict = ['bad', '회견 불참']; f.live = [(save.media ?? 50) >= 50 ? 'good' : (save.media ?? 50) >= 30 ? '' : 'bad', `언론 관계 ${Math.round(save.media ?? 50)}/100`]; f.hint = '경기가 끝난 화면에서 경기 후 기자회견을 하면 피할 수 있습니다.' }
+      else if (/공약 달성/.test(t)) f.verdict = ['good', '공약 지킴']
       else if (/공약 실패/.test(t)) f.verdict = ['bad', '공약 실패']
       else if (/폭로/.test(t)) f.verdict = ['bad', '언론 폭로']
       else if (/이적설/.test(t)) f.verdict = ['bad', '이적설 확산']
@@ -197,6 +210,7 @@ function factsOf(m, { st, mine, save }) {
       break
     case 'streak':
       f.verdict = /연승/.test(t) ? ['good', num(/(\d+연승)/, t)] : /연패/.test(t) ? ['bad', num(/(\d+연패)/, t)] : null
+      f.live = [(save.fans ?? 60) >= 60 ? 'good' : (save.fans ?? 60) >= 35 ? '' : 'bad', `팬 민심 ${Math.round(save.fans ?? 60)}/100`]
       break
     default:
   }

@@ -76,6 +76,9 @@ export default function Transfer() {
   const mineList = [...myTeam.players].map((p) => ({ p, v: valueFor(p), pot: potentialStars(p) })).sort((a, b) => playerOvr(b.p) - playerOvr(a.p))
   const byId = Object.fromEntries([...teams, ...worldTeams.map((w) => w.team)].flatMap((t) => t.players).concat(save.signed || []).concat(Object.values(save.abroad || {}).map((a) => a.player)).map((p) => [p.id, p]))
   const clubName = (id, lid) => (lid && lid !== data.leagueId ? worldTeams.find((w) => w.lid === lid && w.team.id === id)?.team : teamsById[id])
+  // 이적 기록의 상대 구단: 다른 리그 구단에 판 기록은 리그 표시가 없어서 전 세계 구단에서 다시 찾는다
+  const clubByName = (n) => (n ? teams.find((t) => t.name === n) || worldTeams.find((w) => w.team.name === n)?.team || null : null)
+  const clubOf = (id, lid) => clubName(id, lid) || teamsById[id] || worldTeams.find((w) => w.team.id === id)?.team || null
   const f = save.finance || {}
   const bill = wageBill(save, myTeam, data.leagueId)
   const room = Math.max(0, wageBudget(f) - bill)
@@ -205,14 +208,7 @@ export default function Transfer() {
       )}
 
       {(save.tradeLog || []).some((t) => t.fee !== undefined) && (
-        <div className="card">
-          <h3>이번 시즌 이적</h3>
-          <ul className="trade-log">
-            {save.tradeLog.filter((t) => t.fee !== undefined).slice().reverse().map((t, i) => (
-              <li key={i}><span className="muted small">{t.round + 1}R</span> {t.in ? <>📥 {byId[t.in]?.name ?? t.in} ← <Crest team={clubName(t.from, t.lid)} size={16} /></> : <>📤 {byId[t.out]?.name ?? t.out} → <Crest team={clubName(t.to, t.lid)} size={16} /></>} <b>{eur(t.fee)}</b></li>
-            ))}
-          </ul>
-        </div>
+        <TradeLog log={save.tradeLog} byId={byId} clubOf={clubOf} color={myTeam.color} />
       )}
       <p className="muted small">잠재력 ★은 스카우트 평가입니다 · 총 {totalRounds}라운드 중 초반 4라운드·중반 4라운드에 이적 시장이 열립니다.</p>
       {(save.marketLog || []).length > 0 && (
@@ -220,13 +216,76 @@ export default function Transfer() {
           <h3>📰 다른 구단 이적 소식 <span className="muted small">최근 {Math.min(12, save.marketLog.length)}건</span></h3>
           <ul>
             {save.marketLog.slice(0, 12).map((d, i) => (
-              <li key={i}><b>{d.name}</b> <span className="muted">{d.pos} · {d.age}세</span> {d.from} → <b>{d.to}</b>{d.league ? <span className="muted"> ({d.league})</span> : null} <em>{d.fa ? 'FA 영입' : d.loan ? '임대' : money(d.fee)}</em></li>
+              <li key={i} className="ml-row">
+                <span className="ml-p"><b>{d.name}</b><small>{d.pos} · {d.age}세</small></span>
+                <span className="ml-move">
+                  <span className="ml-club">{clubByName(d.from) && <Crest team={clubByName(d.from)} size={18} />}<span>{d.from || 'FA'}</span></span>
+                  <i>→</i>
+                  <span className="ml-club to">{clubByName(d.to) && <Crest team={clubByName(d.to)} size={18} />}<span>{d.to}</span>{d.league ? <small>{d.league}</small> : null}</span>
+                </span>
+                <em className={`ml-fee ${d.fa || d.loan ? 'free' : ''}`}>{d.fa ? 'FA 영입' : d.loan ? '임대' : <Money v={d.fee} />}</em>
+              </li>
             ))}
           </ul>
         </div>
       )}
       {pick && <BidSheet p={pick.p} t={pick.t} lid={pick.lid} onClose={() => setPick(null)} />}
     </section>
+  )
+}
+
+/** 이번 시즌 내 이적 기록: 합계(판매 수입·영입 지출·순이익) + 영입/판매 거르기 + 한 줄에 선수·상대 구단·금액 */
+function TradeLog({ log, byId, clubOf, color }) {
+  const [kind, setKind] = useState('all')
+  const [all, setAll] = useState(false)
+  const rows = log.filter((t) => t.fee !== undefined).slice().reverse()
+  const ins = rows.filter((t) => t.in)
+  const outs = rows.filter((t) => t.out)
+  const sum = (l) => Math.round(l.reduce((a, t) => a + (t.fee || 0), 0) * 10) / 10
+  const got = sum(outs)
+  const spent = sum(ins)
+  const list = kind === 'in' ? ins : kind === 'out' ? outs : rows
+  const shown = all ? list : list.slice(0, 6)
+  return (
+    <div className="card tlog">
+      <div className="tlog-head">
+        <h3>🔁 이번 시즌 내 이적</h3>
+        <div className="seg small">
+          {[['all', `전체 ${rows.length}`], ['in', `📥 영입 ${ins.length}`], ['out', `📤 판매 ${outs.length}`]].map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setAll(false) }}>{l}</button>)}
+        </div>
+      </div>
+      <div className="tlog-sum">
+        <div className="good"><small>판매 수입</small><b><Money v={got} /></b><em>{outs.length}명</em></div>
+        <div className="bad"><small>영입 지출</small><b><Money v={spent} /></b><em>{ins.length}명</em></div>
+        <div className={got - spent >= 0 ? 'good' : 'bad'}><small>순이익</small><b>{got - spent >= 0 ? '+' : ''}<Money v={Math.round((got - spent) * 10) / 10} /></b><em>이적료 기준</em></div>
+      </div>
+      {list.length === 0 ? <p className="small muted">아직 없습니다.</p> : (
+        <ul className="tlog-list">
+          {shown.map((t, i) => {
+            const pid = t.in || t.out
+            const p = byId[pid]
+            const club = clubOf(t.in ? t.from : t.to, t.lid)
+            const dir = t.in ? 'in' : 'out'
+            return (
+              <li key={i} className={`tlog-row ${dir}`}>
+                <span className="tl-r">{t.round + 1}R</span>
+                <span className={`tl-k ${dir}`}>{t.loan ? '임대 ' : ''}{t.in ? '영입' : '판매'}</span>
+                <span className="tl-p">
+                  {p ? <Avatar player={p} color={color} size={30} number={false} /> : <i className="tl-ph" />}
+                  <span><b>{p?.name ?? pid}</b><small>{p ? `${p.role || p.pos} · ${p.age}세` : ''}{t.swap ? ' · 맞교환' : ''}</small></span>
+                </span>
+                <span className="tl-club">
+                  <i className="tl-arrow">{t.in ? '←' : '→'}</i>
+                  {club ? <><Crest team={club} size={20} /><span>{club.short || club.name}</span></> : <span className="muted">{t.toName || t.fromName || '해외 구단'}</span>}
+                </span>
+                <b className={`tl-fee ${dir}`}>{t.fee ? <>{t.in ? '−' : '+'}<Money v={t.fee} /></> : t.swap ? '맞교환' : '무료'}</b>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {list.length > 6 && <button className="btn ghost small wide tlog-more" onClick={() => setAll(!all)}>{all ? '접기' : `전체 ${list.length}건 보기`}</button>}
+    </div>
   )
 }
 

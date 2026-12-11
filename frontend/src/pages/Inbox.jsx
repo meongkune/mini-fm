@@ -7,6 +7,7 @@ import Rating from '../components/Rating.jsx'
 import { abilityStars, starText } from '../components/Stars.jsx'
 import { moraleLabel } from '../game/season.js'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useGame } from '../store.jsx'
 import { TALK_ACTIONS } from '../game/season.js'
 import NeedTeam from './NeedTeam.jsx'
@@ -24,6 +25,30 @@ export const CAT = {
   season: ['시즌·대회', ['season', 'cup']],
 }
 export const catOf = (type) => Object.entries(CAT).find(([, [, ts]]) => ts.includes(type))?.[0] || 'club'
+/** 종류 이름표 (줄 오른쪽에 작게) */
+export const KIND = { 'talk-log': '면담 기록', offer: '이적 제안', contract: '계약', finance: '재정', owner: '구단주', press: '언론', talk: '면담 요청', promise: '약속', request: '이적 요청', sulk: '태업', injury: '부상', susp: '출전 정지', mom: 'MOM', board: '이사회', trade: '이적', season: '시즌', youth: '유스', cup: '대회', streak: '기록', stadium: '경기장' }
+/** 이 메시지와 이어지는 화면: [버튼 글, 주소] — 읽고 바로 처리하러 가게 */
+export function goOf(m, { mine, inLineup, cupTab } = {}) {
+  const t = m.title || ''
+  switch (m.type) {
+    case 'injury': case 'susp': case 'sulk':
+      return [inLineup ? ['🔁 선발에서 바꾸기', '/squad'] : ['👥 스쿼드 보기', '/squad']]
+    case 'mom': case 'youth': return [['👥 스쿼드 보기', '/squad']]
+    case 'request': return mine ? [['💰 판매 목록 보기', '/transfer?tab=sell'], ['👥 스쿼드', '/squad']] : []
+    case 'contract': case 'promise': return [['📝 계약 현황', '/club?tab=contracts']]
+    case 'offer': return [['💰 판매 목록', '/transfer?tab=sell']]
+    case 'trade': return /영입|FA/.test(t) ? [['📋 전술에 넣기', '/tactics'], ['💰 이적 시장', '/transfer']] : [['💰 이적 시장', '/transfer?tab=sell']]
+    case 'finance': return /이사회 예산|FFP/.test(t) ? [['💰 재정 보기', '/club?tab=money'], ['🛒 이적 시장', '/transfer']] : [['💰 재정 보기', '/club?tab=money']]
+    case 'stadium': return [['🏟️ 경기장', '/club?tab=stadium']]
+    case 'owner': return [['🎲 구단주 결정', '/club?tab=owner']]
+    case 'board': return [['🏠 보드 목표', '/'], ['🏆 순위표', '/league']]
+    case 'press': return [['📱 SNS 반응', '/social']]
+    case 'season': return [['🏆 순위표', '/league'], ['🏛️ 트로피', '/club?tab=honours']]
+    case 'cup': return [['🏆 대회 대진', cupTab || '/league?tab=cup']]
+    case 'streak': return [['🏆 순위표', '/league']]
+    default: return []
+  }
+}
 /** 답(선택)이 필요한 메시지 */
 export const needsAnswer = (m) => !m.resolved && (m.type === 'talk' || !!m.actions)
 /** 미리보기 한 줄 */
@@ -85,6 +110,7 @@ export default function Inbox() {
         <button className="m2-head" onClick={() => setOpen(isOpen && !needsAnswer(m) ? null : m.id)}>
           <span className="m2-ico">{ICON[m.type] || '📩'}</span>
           <span className="m2-title"><strong>{m.title}</strong>{!isOpen && <small>{preview(m)}</small>}</span>
+          {KIND[m.type] && <span className="m2-kind">{KIND[m.type]}</span>}
           {needsAnswer(m) ? <em className="m2-badge">답 필요</em> : !m.read && <i className="m2-dot" />}
         </button>
         {isOpen && (
@@ -122,6 +148,11 @@ export default function Inbox() {
             )}
             {m.resolved === 'expired' && <p className="small muted">⌛ {m.offer ? (m.reply || '만료된 제안입니다.') : '시즌이 끝나 지나간 요청입니다 — 답하지 않았지만 새 시즌에 사기 감점은 없습니다.'}</p>}
             {m.said && !t && <p className="small muted">내가 한 말: "{m.said}"</p>}
+            {(() => {
+              const mine = myTeam.players.some((p) => p.id === m.playerId)
+              const go = goOf(m, { mine, inLineup: !!m.playerId && save.lineup.includes(m.playerId) })
+              return go.length > 0 && <div className="m2-go">{go.map(([l, to]) => <Link key={to + l} className="btn small ghost" to={to}>{l} ›</Link>)}</div>
+            })()}
             {m.resolved && m.resolved !== 'ignored' && m.resolved !== 'expired' && m.reply && !t && <p className="notice">{(m.actions || TALK_ACTIONS).find((a) => a[0] === m.resolved)?.[1] ?? '답변'} → {m.reply}</p>}
           </div>
         )}

@@ -2384,3 +2384,62 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .press-btn small { display: block; font-size: .68rem; opacity: .65; font-weight: 700; }
 .press-btn + .row { gap: 8px; }
 .press-btn + .row > .btn { flex: 1; }
+/* 이번 시즌 내 이적 (#82): 합계 3칸 + 거르기 + 표처럼 줄 맞춘 목록 */
+.tlog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tlog-head h3 { margin: 0; }
+.tlog-head .seg { margin: 0; min-width: 260px; }
+.tlog-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.tlog-sum > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.tlog-sum small { color: var(--muted); font-size: .7rem; font-weight: 700; }
+.tlog-sum b { font-family: var(--font-num); font-size: 1.35rem; line-height: 1.1; }
+.tlog-sum em { font-style: normal; font-size: .68rem; color: var(--muted); }
+.tlog-sum .good b { color: var(--good-fg); } .tlog-sum .bad b { color: var(--bad-fg); }
+.tlog-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.tlog-row { display: grid; grid-template-columns: 34px 58px minmax(0, 1.3fr) minmax(0, 1fr) 118px; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); font-size: .82rem; }
+.tlog-row:first-child { border-top: 0; }
+.tl-r { font-family: var(--font-num); font-weight: 700; color: var(--muted); }
+.tl-k { justify-self: start; font-size: .68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.tl-k.in { color: var(--good-fg); background: color-mix(in srgb, var(--good-fg) 14%, transparent); }
+.tl-k.out { color: var(--warn-fg); background: color-mix(in srgb, var(--warn-fg) 14%, transparent); }
+.tl-p { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tl-p > span:last-child { display: grid; min-width: 0; }
+.tl-p b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-p small { color: var(--muted); font-size: .68rem; }
+.tl-ph { width: 30px; height: 30px; border-radius: 50%; background: var(--panel-2); flex: none; }
+.tl-club { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.tl-club > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.tl-arrow { font-style: normal; color: var(--muted); }
+.tl-fee { text-align: right; font-family: var(--font-num); font-size: 1rem; white-space: nowrap; }
+.tl-fee.out { color: var(--good-fg); } .tl-fee.in { color: var(--bad-fg); }
+.tlog-more { margin-top: 8px; }
+@media (max-width: 640px) {
+  .tlog-row { grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "r p fee" "r club k"; row-gap: 2px; }
+  .tl-r { grid-area: r; } .tl-p { grid-area: p; } .tl-fee { grid-area: fee; } .tl-club { grid-area: club; font-size: .74rem; } .tl-k { grid-area: k; justify-self: end; }
+  .tlog-head .seg { min-width: 0; width: 100%; }
+  .tlog-sum { gap: 6px; } .tlog-sum > div { padding: 8px; }
+}
+/* 메시지함 (#82): 종류가 한눈에 — 분류 색 아이콘 칸, 종류 이름표, 이어지는 화면 바로 가기 */
+.mail2 { --cc: var(--cat-club); }
+.mail2.cat-squad { --cc: var(--cat-squad); } .mail2.cat-transfer { --cc: var(--cat-transfer); } .mail2.cat-season { --cc: var(--cat-season); }
+.m2-ico { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; font-size: 1.05rem; background: color-mix(in srgb, var(--cc) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 35%, transparent); }
+.mail2.todo .m2-ico { box-shadow: inset 0 0 0 1.5px var(--warn-fg); }
+.m2-kind { flex: none; font-size: .64rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; color: color-mix(in srgb, var(--cc) 70%, white); background: color-mix(in srgb, var(--cc) 14%, transparent); white-space: nowrap; }
+.m2-body { padding-left: 56px; }
+.m2-head:hover { background: color-mix(in srgb, var(--cc) 6%, transparent); }
+.m2-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.m2-go .btn { text-decoration: none; }
+@media (max-width: 640px) { .m2-body { padding-left: 12px; } .m2-kind { display: none; } }
+/* 다른 구단 이적 소식: 선수 | 보낸 구단 → 받은 구단(엠블럼) | 금액 */
+.market-log ul { gap: 0; }
+.market-log li.ml-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 110px; align-items: center; gap: 10px; padding: 8px 4px; border-radius: 0; background: none; border-top: 1px solid var(--line); font-size: .8rem; }
+.market-log li.ml-row:first-child { border-top: 0; }
+.ml-p { display: grid; min-width: 0; } .ml-p b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ml-p small { color: var(--muted); font-size: .68rem; }
+.ml-move { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ml-move > i { font-style: normal; color: var(--muted); flex: none; }
+.ml-club { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); }
+.ml-club > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ml-club.to > span { color: var(--text); font-weight: 700; }
+.ml-club small { font-size: .62rem; color: var(--muted); white-space: nowrap; }
+.market-log li .ml-fee { float: none; text-align: right; font-family: var(--font-num); font-size: .95rem; color: var(--good-fg); white-space: nowrap; }
+.market-log li .ml-fee.free { font-family: inherit; font-size: .74rem; color: var(--info, #93c5fd); }
+@media (max-width: 640px) { .market-log li.ml-row { grid-template-columns: minmax(0, 1fr) auto; } .ml-move { grid-column: 1 / -1; grid-row: 2; font-size: .74rem; } }
