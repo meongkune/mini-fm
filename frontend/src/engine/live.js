@@ -24,16 +24,16 @@ export const LIVE = {
   pressOut: 1, // 압박 대응: 붙은 수비 앞에서는 침착성·드리블에 따라 0.4~1.2초 안에 결정하고, 잘 지키는 선수는 몰고 빠져나오고 못 지키는 선수는 급히 내준다 (0이면 예전 방식)
   backPen: [0.5, 0.3, 0.15], // 방금 나에게 공을 준 동료(가장 최근·그 앞·그 앞)에게 되돌려 주는 패스를 깎는 정도 — 둘이서만 주고받지 않게
   stroll: 1, // 갈 곳이 가까우면 뛰지 않고 걷는다(0 끔 · 1 켬) — 공과 먼 선수가 늘 조깅하지 않게
-  farShot: 0.2, // 박스 밖(17~27m)에서 수비가 붙지 않은 채 공을 잡았을 때 중거리 슛을 때릴 확률 — 슈팅 능력이 좋을수록, 전술의 중거리 지시가 「보이면 쏘기」일수록 높다 (한 번 잡을 때 한 번만 정한다)
+  farShot: 0.07, // 박스 밖(17~27m)에서 수비가 붙지 않은 채 공을 잡았을 때 중거리 슛을 때릴 확률 — 슈팅 능력이 좋을수록, 전술의 중거리 지시가 「보이면 쏘기」일수록 높다 (한 번 잡을 때 한 번만 정한다)
   headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
   carry: 0.62, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
-  tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
+  tackleEvery: 3, tackleBase: 0.2, foulBase: 0.065,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
-  shootBias: 0.17, // 슛을 고르는 정도
-  xgK: 0.58, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
+  shootBias: 0.19, // 슛을 고르는 정도
+  xgK: 0.42, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
   tire: 0.0003, rest: 0.00003, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -86,11 +86,14 @@ export const LIVE = {
   duelMax: 1.6, duelEdge: 1.0, // 수비가 붙은 채 이만큼(초) 지나면 기다리지 않고 승부를 건다 — 옆줄·골라인 근처에서는 더 빨리(엉켜서 정체되지 않게)
   quick: 1, // 받은 뒤 첫 판단까지의 시간을 상황으로 가른다: 수비가 붙었으면 한두 터치로, 다가오는 중이면 조금 빨리, 비어 있으면 시야 좋은 선수일수록 공을 더 오래 본다
   onePress: 1, // 압박 나갈 선수는 팀 배정(team.ts의 press 임무) 한 곳에서만 정한다 — 자기 상대를 맡은 선수가 가깝다는 이유로 튀어나가 그 상대를 비우지 않는다
-  gateBar: 0.72, gateTake: 0.5, gateRun: 0.9, // 패스 기준선의 바닥(원본 0.46 — 우리 압박·열린 정도 값에 맞춰 올림) · 1대1 기준선 · 이만큼 앞이 열려야 내달린다
+  gateBar: 0.82, gateTake: 0.5, gateRun: 0.9, // 패스 기준선의 바닥(원본 0.46 — 우리 압박·열린 정도 값에 맞춰 올림) · 1대1 기준선 · 이만큼 앞이 열려야 내달린다
   gateReach: 8, // 압박으로 치는 거리(원본 11m — 우리 수비는 공 주변에 더 촘촘히 서 있어 줄임)
   backLine: 1.5, // 수비 줄(open-football 5절): 센터백·풀백은 공통의 줄 높이에서 이만큼(m) 안에 선다 — 공에 붙으러 나간 한 명과, 줄 뒤로 뛰어든 상대를 맡은 선수만 예외. 공이 줄 뒤로 가면 다 같이 내려온다
   chase: 1, // 달리기 싸움: 공 가진 선수의 속도는 최고 속도 × 0.95 × (0.8 + 0.2 × 드리블)(open-football 2절). 뒤에서 쫓는 수비는 앞질러 막아서려 하지 않고 곧장 붙으며, 따라잡았을 때의 성패는 속도 차가 가른다
+  sureShot: 0.2, // 들어갈 확률이 이만큼 넘으면 패스를 따지지 않고 쏜다 (open-football의 '바로 슛' 문)
   gates: 1, gateEvery: 0.4, // 공 가진 선수의 판단(open-football 방식): 정해진 간격으로 기다리지 않고 0.4초마다 순서대로 묻는다 — 슛·걷어내기 → 1대1 → 억지로 놓는 시계 → 침투·원투 패스 → 패스할 마음이 기준선을 넘었나 → 아니면 몰고 간다
+  duelCorner: 0, // 골라인 근처에서 엉켜 막힌 공을 코너로 줄지(1) 스로인으로만 줄지(0) — 코너가 실제의 1.5배라 끔
+  jockeyTo: 80, // 여기(공 가진 팀 기준 전진 m)까지만 물러서며 막는다 — 그 안쪽에서는 바짝 붙는다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
   contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
@@ -514,6 +517,7 @@ function decide(L, p) {
     if (roll('far') < pf) best = { kind: 'shoot', v: 2, xg }
   }
   best.bp = bp
+  best.xg0 = dead ? 0 : xg // 지금 자리에서 쏘면 들어갈 확률 (문에서 '확실한 기회'를 가릴 때 쓴다)
   return best
 }
 
@@ -895,6 +899,7 @@ export function stepLive(L, dt = LIVE.dt) {
         let go = null
         const rl = (k) => (hashId(Math.round((owner.gotAt ?? 0) * 10) + owner.id + k) % 1000) / 1000 // 한 소유권에 한 번 뽑는 기준선
         if (c.kind === 'shoot' || c.kind === 'clear') go = c // 슛·걷어내기는 먼저 걸린다
+        else if (LIVE.sureShot && (c.xg0 ?? 0) >= LIVE.sureShot && !(bp && (bp.gain ?? 0) > 2 && inBox(owner.side, bp.lead.x, bp.lead.y) && (bp.space ?? 0) > 0.6)) go = { kind: 'shoot', v: 2, xg: c.xg0 } // 확실한 기회는 돌리지 않고 쏜다 (더 좋은 자리에 완전히 빈 동료가 있을 때만 내준다)
         else if (c.kind === 'takeon' && held > 0.15 && c.v >= LIVE.gateTake + 0.34 * rl('to')) go = c // 1대1: 기준선을 넘을 때만
         else if (c.kind === 'pass' && (c.through || c.third || c.lap || c.gg)) go = c // 침투 패스·제3자·돌아 뛰는 동료·원투
         else if (forced) go = bp || c
@@ -973,7 +978,7 @@ export function stepLive(L, dt = LIVE.dt) {
           return false
         })()) { /* 지연: 공 가진 선수의 앞을 막되 옆으로 내주는 길도 가린다 — 동료가 돌아오면(비어 있는 공격수가 없어지면) 붙는다 */ }
         else if (contain) { if (i === 0) { o.tx = owner.x + dir * 2.3; o.ty = owner.y + inside * 0.7; o.sprint = dist(o, owner) > 4 } else { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * (i === 1 ? 4 : -4.5); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 5 } } // 막아서기: 골문에서 먼 곳에서는 덤비지 않고 두 발 앞에서 길을 막는다 (둘째는 안쪽 패스 길)
-        else if (i === 0) { const behind = LIVE.chase && (o.x - owner.x) * dir < -0.5 && Math.hypot(owner.vx ?? 0, owner.vy ?? 0) > 3; const wait = behind ? 0 : LIVE.jockey && L.tackleT > 0.35 && uo < 80 ? LIVE.jockey : 0.6; if (behind) { o.tx = owner.x + (owner.vx ?? 0) * 0.3; o.ty = owner.y + (owner.vy ?? 0) * 0.3; o.sprint = true; o.hard = uo < 66 } else { o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
+        else if (i === 0) { const behind = LIVE.chase && (o.x - owner.x) * dir < -0.5 && Math.hypot(owner.vx ?? 0, owner.vy ?? 0) > 3; const wait = behind ? 0 : LIVE.jockey && L.tackleT > 0.35 && uo < LIVE.jockeyTo ? LIVE.jockey : 0.6; if (behind) { o.tx = owner.x + (owner.vx ?? 0) * 0.3; o.ty = owner.y + (owner.vy ?? 0) * 0.3; o.sprint = true; o.hard = uo < 66 } else { o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
         else if (i === 1) { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD : 2.4; o.tx = owner.x + dir * cd; o.ty = owner.y + inside * (cd > 3 ? 3 : 2.2); o.sprint = cd < 3 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 3 && uo < 66 } // 커버: 첫 수비가 뚫렸을 때의 안쪽 길
         else { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD + 1 : 3.2; o.tx = owner.x + dir * cd; o.ty = owner.y - inside * (cd > 4 ? 5 : 3); o.sprint = cd < 4 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 4 && uo < 66 } // 균형: 반대 출구
       })
@@ -1006,7 +1011,7 @@ export function stepLive(L, dt = LIVE.dt) {
           const spot = pen ? { x: goalX(owner.side) - dir * 11, y: H / 2 } : { x: owner.x, y: owner.y }
           const uu = uOf(owner.side, spot.x)
           restart(L, pen ? 'pen' : uu > 70 && Math.abs(spot.y - H / 2) > 16 ? 'fkx' : 'fk', owner.side, spot)
-        } else if (LIVE.duelMax && (Math.min(owner.y, H - owner.y) < 9 || uo > 88) && !inBox(owner.side, owner.x, owner.y) && rng.random() < 0.45) { L.events.push({ t: L.t, type: 'blockout', side: tk.side, p: tk.id, from: owner.id }); if (Math.min(owner.y, H - owner.y) < 9) sideOut(L, tk); else deflectOut(L, tk) } // 줄 근처에서 엉키면 수비 발에 맞고 밖으로 나간다 (스로인·코너)
+        } else if (LIVE.duelMax && (Math.min(owner.y, H - owner.y) < 9 || uo > 88) && !inBox(owner.side, owner.x, owner.y) && rng.random() < 0.45) { L.events.push({ t: L.t, type: 'blockout', side: tk.side, p: tk.id, from: owner.id }); if (Math.min(owner.y, H - owner.y) < 9 || !LIVE.duelCorner) sideOut(L, tk); else deflectOut(L, tk) } // 줄 근처에서 엉키면 수비 발에 맞고 밖으로 나간다 (스로인·코너)
         else { tk.stun = 0.65 + (n >= 2 && uo < 62 ? 0.4 : 0); if (n >= 2 && uo < 62) { L.brk = { side: owner.side, until: L.t + 3.5 }; L.trig = null } } // 제쳐졌다: 높은 곳에서 여럿이 달려들다 뚫리면 복귀가 늦고, 상대는 압박을 벗어나 빠르게 전진한다
       }
     }
