@@ -85,6 +85,7 @@ export const LIVE = {
   firstMove: 1, // 공을 받으면 서서 생각하지 않는다: 수비가 붙어 있으면 반대쪽으로 공을 돌려 놓고, 비어 있으면 앞의 빈 곳으로 몰고 나가며 다음 판단을 한다
   duelMax: 1.6, duelEdge: 1.0, // 수비가 붙은 채 이만큼(초) 지나면 기다리지 않고 승부를 건다 — 옆줄·골라인 근처에서는 더 빨리(엉켜서 정체되지 않게)
   quick: 1, // 받은 뒤 첫 판단까지의 시간을 상황으로 가른다: 수비가 붙었으면 한두 터치로, 다가오는 중이면 조금 빨리, 비어 있으면 시야 좋은 선수일수록 공을 더 오래 본다
+  onePress: 1, // 압박 나갈 선수는 팀 배정(team.ts의 press 임무) 한 곳에서만 정한다 — 자기 상대를 맡은 선수가 가깝다는 이유로 튀어나가 그 상대를 비우지 않는다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
   contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
@@ -892,6 +893,7 @@ export function stepLive(L, dt = LIVE.dt) {
       // 압박: 가까운 수비가 붙고, 붙으면 태클을 시도한다
       const gside = (o) => dist(o, owner) + ((o.x - owner.x) * dir < -1.5 ? (LIVE.lastMan && uOf(owner.side, owner.x) > 74 ? 16 : 6) : 0) // 공보다 뒤에서 쫓는 선수는 막지 못한다 — 골문 앞에서는 골문 쪽에 있는 수비가 나간다
       const dfn = field(L, 1 - owner.side).filter((o) => o.stun <= 0).sort((p, q) => gside(p) - gside(q))
+      if (LIVE.onePress && TS) { const k = dfn.findIndex((o) => TS.duty[o.id]?.k === 'press'); if (k > 0 && dist(dfn[k], owner) < dist(dfn[0], owner) + 6) { const pr = dfn[k]; dfn.splice(k, 1); dfn.unshift(pr) } }
       const T2 = TT(L, 1 - owner.side)
       const press = T2.press ?? 50
       const uo = uOf(owner.side, owner.x)
