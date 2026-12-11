@@ -887,8 +887,9 @@ export function stepLive(L, dt = LIVE.dt) {
         const comp = n01(owner.calm), resist = n01(((owner.calm ?? 70) + owner.tech) / 2), vis = n01(owner.vision), pas = n01(owner.pass)
         if (pressure < 2.5) owner.prAt ??= L.t; else owner.prAt = null
         const phil1 = L.tactics?.[owner.side]?.phil || 'balanced'
-        const forced = (owner.prAt != null && L.t - owner.prAt > 0.4 + 0.8 * comp) || held > (phil1 === 'possession' ? 15 : 9) // 억지로 놓는 시계
+        const forced = (owner.prAt != null && L.t - owner.prAt > 0.4 + 0.8 * comp) || (held > (phil1 === 'possession' ? 15 : 9) && open < 0.9) // 억지로 놓는 시계 (앞이 뚫려 달리는 중에는 세지 않는다)
         const bp = c.bp
+        const fwd0 = uOf(owner.side, owner.x) > 50 // 상대 진영에서 앞이 뚫려 있으면 오래 잡았다는 이유로 내주지 않는다
         let go = null
         const rl = (k) => (hashId(Math.round((owner.gotAt ?? 0) * 10) + owner.id + k) % 1000) / 1000 // 한 소유권에 한 번 뽑는 기준선
         if (c.kind === 'shoot' || c.kind === 'clear') go = c // 슛·걷어내기는 먼저 걸린다
@@ -897,12 +898,14 @@ export function stepLive(L, dt = LIVE.dt) {
         else if (forced) go = bp || c
         else if (held > 0.15 && bp) {
           const outlet = clamp(Math.max(0, bp.gain) / 30, 0, 1) * (0.4 + 0.6 * (bp.space ?? 0.5)) + (bp.gain <= 0 ? 0.12 * (bp.space ?? 0.5) : 0) // 더 좋은 자리의 동료: 얼마나 앞이고 얼마나 비었나
-          const urge = 1.25 * clamp(pr - 0.55 * resist, 0, 1) + outlet * (0.35 + 0.65 * vis) + 0.55 * Math.min(held / 4.5, 1.4) + 0.3 * pas - 0.85 * open
+          const urge = 1.25 * clamp(pr - 0.55 * resist, 0, 1) + outlet * (0.35 + 0.65 * vis) + 0.55 * Math.min(held / 4.5, 1.4) * (open >= 0.9 && fwd0 ? 0.3 : 1) + 0.3 * pas - 0.85 * open
           const patience = clamp(({ possession: 0.8, balanced: 0.5, direct: 0.25, counter: 0.2 }[phil1] ?? 0.5) - ((T1.tempo ?? 50) - 50) / 150, 0, 1)
           const bar = LIVE.gateBar + 0.34 * rl('rel') + 0.22 * patience
           if (urge >= bar) go = bp
         }
-        owner.run1 = open >= LIVE.gateRun && pressure > 3 && (uOf(owner.side, owner.x) > 50 || (!!L.brk && L.brk.side === owner.side && L.t < L.brk.until)) // 앞이 뚫렸으면 내달린다
+        const fwd = uOf(owner.side, owner.x) > 50 || (!!L.brk && L.brk.side === owner.side && L.t < L.brk.until)
+        owner.run1 = open >= LIVE.gateRun && pressure > 3 && fwd
+        owner.openK = clamp((open - 0.3) / 0.6, 0, 1) * (fwd ? 1 : 0.35) // 공 모는 속도는 앞이 열린 만큼 이어서 변한다 — 문턱에서 갑자기 느려지지 않는다 // 앞이 뚫렸으면 내달린다
         if (LIVE.gateLog) { const k = !go ? 'carry' : go.kind !== 'pass' ? go.kind : go.through ? 'through' : go.third || go.lap || go.gg ? 'combo' : forced ? 'forced' : 'urge'; (L.gateN ||= {})[k] = (L.gateN[k] || 0) + 1 }
         c = go || (c.kind === 'dribble' ? c : { kind: 'dribble', v: 0, wait: 0, shield: false })
       }
@@ -1349,7 +1352,7 @@ export function stepLive(L, dt = LIVE.dt) {
     // 복귀: 공이 없는 팀 선수가 자기 골문 쪽으로 돌아갈 때는 걷지 않는다 (걸어서는 공이 전진하는 속도를 못 따라가 수비 블록이 늘 10m 넘게 늦었다)
     const back = !p.sprint && !L.dead && p.side !== L.poss && !p.gk ? clamp(((p.x - p.tx) * dirOf(p.side) - 2) / 8, 0, 1) : 0
     if (p.hurt) p.sprint = false // 다친 채 남은 선수: 절뚝이며 자리만 지킨다 (전력 질주·압박을 못 한다)
-    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : (LIVE.stroll && !back && p.id !== b.owner ? clamp(0.28 + (d / 14) * 0.34, 0.28, 0.62) : 0.62) + 0.22 * back) * (p.id === b.owner ? 0.86 * (p.sprint ? 1 : LIVE.carry) : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
+    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : (LIVE.stroll && !back && p.id !== b.owner ? clamp(0.28 + (d / 14) * 0.34, 0.28, 0.62) : 0.62) + 0.22 * back) * (p.id === b.owner ? 0.86 * (p.sprint ? 1 : LIVE.gates && !p.gk ? LIVE.carry + (1 - LIVE.carry) * (p.openK ?? 0) : LIVE.carry) : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
     const want = Math.min(top, d * 2.6)
     const wx = d > 0.05 ? (dx / d) * want : 0
     const wy = d > 0.05 ? (dy / d) * want : 0
