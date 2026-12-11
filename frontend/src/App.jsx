@@ -21,6 +21,11 @@ import { Crest } from './components/Badges.jsx'
 import { setViewMode, useViewMode } from './components/DeviceFrame.jsx'
 import { eur } from './game/finance.js'
 
+// 화면(메뉴)마다 고유 색 이름 — styles.css의 --sec-* 와 짝
+const SEC = { '': 'home', home: 'home', inbox: 'inbox', social: 'social', squad: 'squad', tactics: 'tactics', match: 'match', league: 'league', cup: 'league', transfer: 'transfer', 'free-agents': 'transfer', club: 'club' }
+export const secOf = (path) => SEC[(path || '/').split('/')[1] || ''] || 'home'
+const secStyle = (to) => ({ '--sec': `var(--sec-${secOf(to)})` })
+
 // 하단 탭 바: [경로, 라벨, 아이콘, 정확히 일치]
 const NAV = [
   ['/', '홈', '🏠', true],
@@ -115,7 +120,7 @@ function DesktopApp() {
   useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [pathname])
   const opp = nextFixture && (nextFixture.isHome ? nextFixture.awayTeam : nextFixture.homeTeam)
   return (
-    <div className="desk" style={{ '--c': myTeam?.color || '#7c5cff' }}>
+    <div className="desk" data-sec={secOf(pathname)} style={{ '--c': myTeam?.color || '#7c5cff' }}>
       <aside className="side">
         <Link to="/" className="side-brand"><span className="logo">⚽</span><strong>Mini FM</strong></Link>
         {myTeam && (
@@ -126,7 +131,7 @@ function DesktopApp() {
         )}
         <nav className="side-nav" aria-label="주요 메뉴">
           {SIDE.map(([to, label, icon, end]) => (
-            <NavLink key={to} to={to} end={end}>
+            <NavLink key={to} to={to} end={end} style={secStyle(to)}>
               <span className="ico" aria-hidden="true">{icon}</span>{label}
               {to === '/inbox' && unread > 0 && <b className="side-badge">{unread > 99 ? '99+' : unread}</b>}
             </NavLink>
@@ -166,7 +171,7 @@ function MobileApp() {
   const appRef = useRef(null)
   useEffect(() => { window.scrollTo(0, 0); appRef.current?.scrollTo(0, 0) }, [pathname])
   return (
-    <div className="app" ref={appRef}>
+    <div className="app" ref={appRef} data-sec={secOf(pathname)}>
       <header className="topbar">
         <div className="brand">
           <span className="logo">⚽</span>
@@ -192,7 +197,7 @@ function MobileApp() {
 
       <nav className="tabbar" aria-label="주요 메뉴">
         {NAV.map(([to, label, icon, end]) => (
-          <NavLink key={to} to={to} end={end}>
+          <NavLink key={to} to={to} end={end} style={secStyle(to)}>
             <span className="ico" aria-hidden="true">{icon}</span>
             <span>{label}</span>
           </NavLink>
