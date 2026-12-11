@@ -52,6 +52,8 @@
   /* 노치·제스처 바 여백: 실제 폰은 기기 값, PC 목업에서는 아래 .framed에서 덮어씀 */
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
+  /* 숫자·제목용 좁고 굵은 스포츠 글꼴(중계 화면 느낌), 한글은 Pretendard로 */
+  --font-num: 'Barlow Condensed', 'Pretendard Variable', 'Pretendard', sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -59,7 +61,7 @@ html, body { margin: 0; }
 body {
   background: var(--bg-deep) radial-gradient(900px 500px at 50% -10%, #1a2232 0%, transparent 70%);
   color: var(--text);
-  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-family: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   line-height: 1.45;
   min-height: 100vh;
 }
@@ -2234,3 +2236,101 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .bad-text { color: var(--bad-fg); }
 .info-text { color: var(--info-fg); }
 .notice { background: var(--info-bg); border-left: 3px solid var(--info); }
+
+
+/* ═════════ 중계 스타일: 화면 머리 배경(실제 장소) · 스포츠 글꼴 · 제목 띠 ═════════ */
+/* 화면마다 Blender로 렌더한 실제 장소를 본문 맨 위에 깔고, 아래로 바탕색에 녹인다. 구단 색이 왼쪽에서 번진다. */
+[data-sec] main { position: relative; isolation: isolate; }
+[data-sec] main::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: -1; pointer-events: none;
+  background-position: center 50%; background-size: cover; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
+  opacity: .9;
+}
+[data-sec] main::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--c, var(--sec)) 30%, transparent) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(8,10,15,.15) 0%, rgba(8,10,15,.55) 55%, var(--bg) 100%);
+  mix-blend-mode: normal;
+}
+[data-sec="home"] main::before { background-image: url(/scenes/sec-home.webp); }
+[data-sec="squad"] main::before { background-image: url(/scenes/sec-squad.webp); background-position: center 40%; }
+@media (max-width: 760px) { [data-sec] main::before, [data-sec] main::after { height: 260px; } }
+
+/* 페이지 제목: 굵은 스포츠 제목 + 비스듬한 화면 색 띠 */
+.section-head { position: relative; padding: 6px 0 4px; }
+.section-head h1 { font-size: 1.75rem; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; text-shadow: 0 2px 14px rgba(0,0,0,.55); }
+.section-head h1::before { width: 9px; height: .95em; border-radius: 1px; transform: skewX(-14deg); box-shadow: 6px 0 0 color-mix(in srgb, var(--sec) 45%, transparent); margin-right: 8px; }
+.section-head p { text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+@media (max-width: 760px) { .section-head h1 { font-size: 1.45rem; } }
+
+/* 숫자: 좁고 굵은 글꼴, 자릿수 맞춤 — 점수·순위·능력치·돈이 스코어 그래픽처럼 */
+.stat strong, .th-ovr strong, .tc-ovr, .ovr, .pc-ovr, .povr, .score .big, .bc-score b, .versus em,
+.st td, .st th, .dt-round, .dt-chip, .ovr-pill, .scorers li strong, .tile strong, .lineup-num,
+.sq-hero b, .hero-num, .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.stat strong { font-size: 1.6rem; font-weight: 800; line-height: 1.05; }
+.stat span { text-transform: uppercase; letter-spacing: .08em; font-weight: 800; font-size: .66rem; }
+.th-ovr strong { font-size: 2.3rem; font-weight: 800; }
+.versus em { font-size: 1.4rem; font-weight: 800; color: var(--text); opacity: .55; letter-spacing: .1em; }
+.dt-round { font-size: 1.05rem; font-weight: 800; letter-spacing: .03em; }
+
+/* 카드: 위쪽 가는 빛줄, 제목은 작은 대문자 꼬리표처럼 */
+.card { position: relative; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff 8%) 0%, var(--panel) 38px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px -18px rgba(0,0,0,.8); }
+.card::before { content: ""; position: absolute; left: 12px; right: 12px; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent); pointer-events: none; }
+.eyebrow { font-family: var(--font-num); font-size: .78rem; letter-spacing: .12em; }
+
+/* 홈: 매치데이 배너 — 선수 입장 터널(Blender) 위에 구단 색, 내 팀·성적·다음 경기·라인업 전력 */
+html.desktop .home-dash > .team-hero { grid-column: 1 / -1; }
+.team-hero { position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 18px;
+  border-radius: 16px; padding: 22px 24px; min-height: 168px; margin-bottom: 14px; color: #fff;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--c) 88%, #000) 0%, color-mix(in srgb, var(--c) 55%, transparent) 34%, rgba(5,7,11,.15) 62%, rgba(5,7,11,.55) 100%),
+    linear-gradient(180deg, transparent 55%, rgba(5,7,11,.55) 100%),
+    #05070b url(/scenes/sec-home.webp) 62% 55% / cover no-repeat;
+  box-shadow: 0 22px 50px -26px color-mix(in srgb, var(--c) 85%, #000), inset 0 0 0 1px rgba(255,255,255,.08); }
+.team-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c); box-shadow: 10px 0 0 rgba(255,255,255,.12); }
+.team-hero::after { content: none; }
+.team-hero h1 { font-size: 2.3rem; font-weight: 900; letter-spacing: -.03em; line-height: 1.05; margin: 4px 0 8px; text-shadow: 0 3px 16px rgba(0,0,0,.5); }
+.th-label { font-family: var(--font-num); text-transform: uppercase; letter-spacing: .16em; font-size: .78rem; font-weight: 700; opacity: .85; }
+.th-line { display: flex; align-items: baseline; gap: 6px 8px; flex-wrap: wrap; }
+.th-line b { font-size: 1.55rem; font-weight: 800; line-height: 1; }
+.th-line small { font-size: .7rem; font-weight: 800; opacity: .7; margin-right: 14px; }
+.th-crest { width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,.95); box-shadow: 0 8px 26px rgba(0,0,0,.45), 0 0 0 4px rgba(255,255,255,.12); }
+.th-crest .crest-img, .th-crest .crest-sm { width: 64px; height: 64px; }
+.th-next { display: grid; justify-items: center; gap: 6px; padding: 12px 18px; border-radius: 12px; color: #fff; text-decoration: none;
+  background: rgba(5,7,11,.55); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(6px); }
+.th-next:hover { border-color: var(--sec-match); }
+.th-next-head { font-family: var(--font-num); font-size: .74rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.th-vs { display: flex; align-items: center; gap: 10px; }
+.th-vs em { font-family: var(--font-num); font-style: normal; font-weight: 800; font-size: 1.2rem; opacity: .7; }
+.th-next-go { font-size: .76rem; font-weight: 800; color: var(--sec-match); }
+.th-ovr { background: rgba(5,7,11,.55); border: 1px solid rgba(255,255,255,.16); min-width: 92px; height: 92px; border-radius: 12px; color: #fff; backdrop-filter: blur(6px); }
+.th-ovr strong { font-size: 2.6rem; }
+@media (max-width: 760px) {
+  .team-hero { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px; min-height: 0; }
+  .team-hero h1 { font-size: 1.6rem; }
+  .th-crest { width: 64px; height: 64px; } .th-crest .crest-img, .th-crest .crest-sm { width: 44px; height: 44px; }
+  .th-ovr { min-width: 66px; height: 66px; } .th-ovr strong { font-size: 1.9rem; }
+  .th-next { grid-column: 1 / -1; grid-row: 2; grid-template-columns: auto auto 1fr; justify-items: start; align-items: center; padding: 8px 12px; }
+  .th-line b { font-size: 1.25rem; } .th-line small { margin-right: 8px; }
+}
+html:not(.desktop) .team-hero { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px; min-height: 0; }
+html:not(.desktop) .team-hero h1 { font-size: 1.6rem; }
+html:not(.desktop) .th-crest { width: 64px; height: 64px; }
+html:not(.desktop) .th-ovr { min-width: 66px; height: 66px; }
+html:not(.desktop) .th-ovr strong { font-size: 1.9rem; }
+html:not(.desktop) .th-next { grid-column: 1 / -1; grid-row: 2; grid-template-columns: auto auto 1fr; justify-items: start; align-items: center; padding: 8px 12px; }
+html:not(.desktop) .th-line b { font-size: 1.25rem; }
+html:not(.desktop) .th-line small { margin-right: 8px; }
+[data-sec="home"] main::before, [data-sec="home"] main::after { content: none; }
+
+/* 다음 경기: 매치데이 카드 */
+.next-match { background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--sec-match) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff 8%), var(--panel) 40px); }
+.versus { margin: 16px 0 10px; }
+.versus strong { font-size: 1.02rem; font-weight: 800; }
+/* 장면 배경이 있는 화면: 제목 줄을 키워 장면이 보이는 '머리 띠'를 만든다 */
+[data-sec="squad"] main > section > .section-head:first-child { min-height: 150px; align-items: flex-end; padding-bottom: 10px; }
+html:not(.desktop) [data-sec="squad"] main > section > .section-head:first-child { min-height: 110px; }

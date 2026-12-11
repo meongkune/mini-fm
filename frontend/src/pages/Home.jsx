@@ -141,26 +141,32 @@ export default function Home() {
 
   return (
     <section className="home-dash">
+      <div className="team-hero" style={{ '--c': myTeam.color, '--ink': ink(myTeam.color) }}>
+        <span className="th-crest"><Crest team={myTeam} size={54} /></span>
+        <div className="th-text">
+          <span className="th-label">내 팀 · {seasonText}{save.seasonNo > 1 ? ` · ${save.seasonNo}번째 시즌` : ''}</span>
+          <h1>{myTeam.name}</h1>
+          <span className="th-line">
+            <b className="num">{played ? `${rank}위` : '-'}</b><small>순위</small>
+            <b className="num">{me.w}-{me.d}-{me.l}</b><small>승-무-패</small>
+            <b className="num">{me.pts}</b><small>승점</small>
+          </span>
+        </div>
+        {!seasonOver && opp && (
+          <Link className="th-next" to="/match" aria-label={`다음 경기 ${opp.name} (${isHome ? '홈' : '원정'}) — 경기장으로`}>
+            <span className="th-next-head">{nextFixture.cup ? `${nextFixture.comp?.icon || '🏆'} ${nextFixture.label}` : `다음 경기 · ${save.round + 1}R`} · {isHome ? '홈' : '원정'}</span>
+            <span className="th-vs"><Crest team={isHome ? myTeam : opp} size={36} /><em>VS</em><Crest team={isHome ? opp : myTeam} size={36} /></span>
+            <span className="th-next-go">{short(opp)} 전 · 경기장으로 ▶</span>
+          </Link>
+        )}
+        <div className="th-ovr" title={`최고 전력 ${teamOvr(myTeam)}`}><strong>{lineupOvr(myTeam, save.formation, save.lineup)}</strong><span>라인업</span></div>
+      </div>
       <div className="dash-col">
         <InboxPanel inbox={save.inbox || []} unread={unread} />
       </div>
       <div className="dash-col">
       {!played && (save.seasonNo || 1) === 1 && <StartGuide board={save.board} />}
-      <div className="team-hero" style={{ '--c': myTeam.color, '--ink': ink(myTeam.color) }}>
-        <span className="th-crest"><Crest team={myTeam} size={54} /></span>
-        <div className="th-text">
-          <span className="th-label">내 팀</span>
-          <h1>{myTeam.name}</h1>
-          <span className="th-sub">{seasonText}{save.seasonNo > 1 ? ` · ${save.seasonNo}번째 시즌` : ''}</span>
-        </div>
-        <div className="th-ovr" title={`최고 전력 ${teamOvr(myTeam)}`}><strong>{lineupOvr(myTeam, save.formation, save.lineup)}</strong><span>라인업</span></div>
-      </div>
 
-      <div className="grid-3">
-        <div className="card stat"><span>순위</span><strong>{played ? `${rank}위` : '-'}</strong></div>
-        <div className="card stat"><span>전적</span><strong>{me.w}승 {me.d}무 {me.l}패</strong></div>
-        <div className="card stat"><span>승점</span><strong>{me.pts}</strong></div>
-      </div>
 
       <RecentMatches save={save} teamId={myTeam.id} teamsById={teamsById} />
 
