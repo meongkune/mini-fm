@@ -123,6 +123,94 @@ def chair(m, x, y, z=0.0, face=1):
             cyl(pm('leg', (0.02, 0.02, 0.025), 0.4, 0.8), 0.015, 0.46, (x + sx, y + sy, z + 0.23), verts=8)
 
 
+def _meta(name, elems, m, res=0.025):
+    """메타볼(서로 녹아 붙는 공)로 매끈한 몸을 만들고 메시로 바꾼다. elems: (종류, 위치, 반지름, 크기 xyz, 회전 쿼터니언)"""
+    from mathutils import Quaternion
+    mb = bpy.data.metaballs.new(name)
+    mb.resolution = res
+    mb.render_resolution = res
+    mb.threshold = 0.6
+    for kind, co, r, size, rot in elems:
+        el = mb.elements.new()
+        el.type = kind
+        el.co = co
+        el.radius = r
+        el.stiffness = 2.0
+        if kind in ('ELLIPSOID', 'CAPSULE'):
+            el.size_x, el.size_y, el.size_z = size
+        if rot is not None:
+            el.rotation = rot if isinstance(rot, Quaternion) else Quaternion(rot[0], rot[1])
+    o = bpy.data.objects.new(name, mb)
+    bpy.context.collection.objects.link(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.convert(target='MESH')
+    o = bpy.context.active_object
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+JACKETS = [(0.03, 0.04, 0.09), (0.06, 0.06, 0.065), (0.32, 0.26, 0.18), (0.015, 0.015, 0.018), (0.2, 0.05, 0.05), (0.12, 0.16, 0.2)]
+SKINS = [(0.62, 0.42, 0.3), (0.45, 0.28, 0.18), (0.25, 0.15, 0.09), (0.7, 0.52, 0.4)]
+HAIRS = [(0.015, 0.012, 0.01), (0.09, 0.05, 0.025), (0.45, 0.33, 0.16), (0.35, 0.34, 0.33)]
+
+
+def reporter(x, y, k, z0=0.0):
+    """의자에 앉아 단상을 보는 기자 (카메라에는 등·뒤통수가 보인다). k로 옷·피부·머리·손에 든 것이 달라진다.
+    앞(단상)은 +y. 좌석 윗면 z0+0.46. 몸통·어깨·든 팔은 메타볼로 한 덩어리, 머리는 매끈한 구"""
+    import math as _m
+    from mathutils import Vector
+    jacket = pm('jacket%d' % (k % len(JACKETS)), JACKETS[k % len(JACKETS)], 0.75)
+    skin = pm('skinR%d' % (k % len(SKINS)), SKINS[k % len(SKINS)], 0.55)
+    hairc = pm('hairR%d' % ((k * 7 + 1) % len(HAIRS)), HAIRS[(k * 7 + 1) % len(HAIRS)], 0.7)
+    lean = 0.03 * ((k % 3) - 1)
+    hold = ('phone', 'pad', 'rec', 'none', 'phone', 'pad', 'none')[k % 7]
+    Z = z0 + 0.46
+    hx, hy, hz = x + lean * 1.2, y + 0.03, Z + 0.9
+    body = [
+        ('ELLIPSOID', (x, y + 0.02, Z + 0.14), 0.36, (1.0, 0.8, 0.55), None),
+        ('ELLIPSOID', (x + lean, y, Z + 0.42), 0.37, (0.88, 0.55, 1.0), None),
+        ('BALL', (x + lean - 0.17, y, Z + 0.6), 0.165, (1, 1, 1), None),
+        ('BALL', (x + lean + 0.17, y, Z + 0.6), 0.165, (1, 1, 1), None),
+        ('BALL', (x + lean, y + 0.01, Z + 0.7), 0.15, (1, 1, 1), None),
+    ]
+    hand = None
+    if hold in ('phone', 'rec'):
+        sx = 1 if hold == 'phone' else -1
+        sh = Vector((x + lean + sx * 0.22, y + 0.02, Z + 0.6))
+        hand = Vector((hx + sx * 0.17, hy + 0.3, hz + (0.08 if hold == 'phone' else -0.04)))
+        mid = (sh + hand) / 2
+        d = hand - sh
+        rot = Vector((1, 0, 0)).rotation_difference(d.normalized())
+        el = ('CAPSULE', tuple(mid), 0.12, (d.length / 2, 1, 1), rot)
+        body.append(el)
+    o = _meta('body%d_%d' % (int(x * 10), int(y * 10)), body, jacket)
+    if hand is not None:
+        # 메타볼 캡슐 회전은 _meta 밖에서: 팔만 따로 만든다
+        pass
+    cyl(skin, 0.05, 0.14, (x + lean, y + 0.02, Z + 0.76), verts=14)
+    ball(skin, 0.112, (hx, hy, hz), scale=(0.86, 0.95, 1.1))
+    style = k % 4
+    if style != 3:
+        ball(hairc, 0.118, (hx, hy - 0.012, hz + 0.03), scale=(0.88, 0.97, 1.02))
+        if style == 1:
+            ball(hairc, 0.055, (hx, hy - 0.12, hz - 0.01))
+        if style == 2:
+            ball(hairc, 0.11, (hx, hy - 0.05, hz - 0.13), scale=(0.95, 0.55, 1.2))
+    if hand is not None:
+        ball(skin, 0.045, tuple(hand), scale=(1, 0.8, 1.1))
+        if hold == 'phone':
+            box(pm('phoneBody', (0.01, 0.01, 0.012), 0.3), (0.075, 0.012, 0.15), (hand.x, hand.y + 0.03, hand.z + 0.07), rot=(_m.radians(-12), 0, 0))
+            box(pm('phoneScr', (0.2, 0.3, 0.5), 0.2, emit=(0.6, 0.75, 1.0), strength=5), (0.066, 0.004, 0.135), (hand.x, hand.y + 0.023, hand.z + 0.07), rot=(_m.radians(-12), 0, 0))
+        else:
+            box(pm('rec', (0.02, 0.02, 0.025), 0.4), (0.05, 0.03, 0.14), (hand.x, hand.y + 0.03, hand.z + 0.06), rot=(_m.radians(-25), 0, 0))
+    elif hold == 'pad':
+        box(pm('pad', (0.85, 0.83, 0.75), 0.7), (0.22, 0.3, 0.01), (x, y + 0.36, Z + 0.34), rot=(_m.radians(-30), 0, 0))
+
+
 def render(sc, name):
     sc.render.filepath = os.path.join(OUT, name)
     bpy.ops.render.render(write_still=True)
@@ -181,12 +269,8 @@ def press():
         for i in range(8):
             x = -3.85 + i * 1.1 + (0.4 if row % 2 else 0)
             chair(black, x, y, 0, face=1)
-            if (i + row) % 3 != 0:
-                # 기자: 어깨·목·머리 (등받이 위로 보인다)
-                box(suit, (0.5, 0.26, 0.42), (x, y + 0.02, 1.08), bevel=0.1)
-                cyl(pm('skin%d' % ((i + row) % 3), (0.25 + 0.1 * ((i + row) % 3), 0.17, 0.13), 0.7), 0.05, 0.1, (x, y + 0.02, 1.33), verts=12)
-                ball(pm('skin%d' % ((i + row) % 3), (0.25, 0.17, 0.13), 0.7), 0.105, (x, y + 0.03, 1.46), scale=(0.9, 1, 1.12))
-                ball(pm('hair%d' % ((i * 3 + row) % 3), ((0.02, 0.015, 0.012), (0.08, 0.05, 0.03), (0.2, 0.19, 0.18))[(i * 3 + row) % 3], 0.8), 0.11, (x, y - 0.015, 1.5), scale=(0.92, 1, 0.9))
+            if row < 2 and (i + row) % 4 != 0 or row == 2 and i in (0, 7):
+                reporter(x, y, i * 3 + row * 5)
     # 방송 카메라 2대
     for sx in (-1, 1):
         x = sx * 3.2
