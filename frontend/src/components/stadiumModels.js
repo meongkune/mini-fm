@@ -6,8 +6,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const PART_NAMES = ['seat', 'fan', 'floodlight', 'house', 'tree', 'stand']
-const MODULAR = new Set(['stand']) // 객체(모듈)마다 따로: stand.tier0, stand.roof2 …
+export const PART_NAMES = ['seat', 'fan', 'floodlight', 'house', 'tree', 'stand', 'site']
+const MODULAR = new Set(['stand', 'site']) // 객체(모듈)마다 따로: stand.tier0, stand.roof2 …
 let cache = null
 let pending = null
 

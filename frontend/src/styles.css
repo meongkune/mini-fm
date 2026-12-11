@@ -2148,3 +2148,12 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .hon-chase li.out { opacity: .5; }
 .hon-chase li.out b { text-decoration: line-through; }
 .hon-chase li.won { border-color: #f0bf55; }
+
+/* ---------- 우승 시상식 (시즌 종료) ---------- */
+.se-ceremony { position: relative; aspect-ratio: 16 / 7; min-height: 160px; margin-bottom: 12px; border-radius: 12px; overflow: hidden; display: flex; align-items: flex-end;
+  background: radial-gradient(ellipse 60% 70% at 50% 40%, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%), url(/scenes/ceremony.webp) center / cover no-repeat, #05060c; animation: cerIn .6s ease-out; }
+.se-ceremony::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(4,4,10,.85)); pointer-events: none; }
+.se-cer-text { position: relative; z-index: 1; display: grid; gap: 2px; padding: 12px 16px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.se-cer-text strong { font-size: 1.4rem; color: #fcd34d; }
+.se-cer-text small { color: rgba(255,255,255,.75); }
+@keyframes cerIn { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }

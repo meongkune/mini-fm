@@ -201,8 +201,41 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
     const scaffoldMat = track(new THREE.MeshStandardMaterial({ color: '#f59e0b', transparent: true, opacity: 0.5, roughness: 0.8 }))
     const ghostMat = track(new THREE.MeshStandardMaterial({ color: '#60a5fa', transparent: true, opacity: 0.42, emissive: '#1d4ed8', emissiveIntensity: 0.6, depthWrite: false }))
     const craneMat = track(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5, metalness: 0.3 }))
+    // Blender 공사 부품 (site.glb): 격자 기둥 마디를 높이만큼 쌓고 머리·받침을 얹는다. 지브는 +Z
+    const SITE = P?.site || null
+    const siteMats = SITE ? {
+      crane: craneMat,
+      steel: track(new THREE.MeshStandardMaterial({ color: '#9aa3ad', roughness: 0.5, metalness: 0.6 })),
+      plank: track(new THREE.MeshStandardMaterial({ color: '#8a6a43', roughness: 0.9 })),
+      net: track(new THREE.MeshStandardMaterial({ color: '#f97316', transparent: true, opacity: 0.32, roughness: 0.9, side: THREE.DoubleSide, depthWrite: false })),
+      weight: track(new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.8 })),
+      concrete: track(new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.95 })),
+      glass: track(new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.1, metalness: 0.5, emissive: night ? '#ffd9a0' : '#000000', emissiveIntensity: night ? 0.6 : 0 })),
+      cable: track(new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.6 })),
+    } : null
+    const sitePiece = (name, pos, scale = null) => {
+      const g = new THREE.Group()
+      for (const [m, geo] of Object.entries(SITE[name])) {
+        if (m === '__box') continue
+        const mesh = new THREE.Mesh(geo, siteMats[m] || siteMats.steel)
+        if (m !== 'net') shadowy(mesh)
+        g.add(mesh)
+      }
+      g.position.set(...pos)
+      if (scale) g.scale.set(...scale)
+      return g
+    }
     const makeCrane = (h) => {
       const c = new THREE.Group()
+      if (SITE) {
+        const n = Math.max(4, Math.round(h / 4))
+        c.add(sitePiece('base', [0, 0, 0]))
+        for (let i = 0; i < n; i++) c.add(sitePiece('mast', [0, 1.1 + i * 4, 0]))
+        const top = sitePiece('top', [0, 1.1 + n * 4, 0])
+        top.rotation.y = Math.PI // 지브가 스탠드(−Z) 쪽으로
+        c.add(top)
+        return c
+      }
       const mast = shadowy(new THREE.Mesh(unit, craneMat))
       mast.scale.set(1.4, h, 1.4)
       mast.position.y = h / 2
@@ -419,10 +452,22 @@ export default function Stadium3D({ ghost = null, model, rate = 0.8, color = '#7
           const rows = tierRows(st.tiers)
           const last = rows.at(-1)
           const h = last.y + 1.4
-          const sc = new THREE.Mesh(unit, scaffoldMat)
-          sc.scale.set(L, h, last.v + ROW_D)
-          sc.position.set(0, h / 2, (last.v + ROW_D) / 2)
-          grp.add(sc)
+          if (SITE) {
+            // 새 층 뒤쪽 바깥면에 비계 칸(폭 8 · 높이 4)을 쌓고, 공사 부피는 옅은 그물색으로
+            const nx = Math.max(1, Math.round(L / 8))
+            const ny = Math.max(1, Math.ceil(h / 4))
+            const zb = last.v + ROW_D + 0.7
+            for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) grp.add(sitePiece('scaf', [(i - (nx - 1) / 2) * (L / nx), j * 4, zb], [L / nx / 8, 1, 1]))
+            const vol = new THREE.Mesh(unit, siteMats.net)
+            vol.scale.set(L, h, last.v + ROW_D)
+            vol.position.set(0, h / 2, (last.v + ROW_D) / 2)
+            grp.add(vol)
+          } else {
+            const sc = new THREE.Mesh(unit, scaffoldMat)
+            sc.scale.set(L, h, last.v + ROW_D)
+            sc.position.set(0, h / 2, (last.v + ROW_D) / 2)
+            grp.add(sc)
+          }
         }
         const crane = makeCrane(Math.max(30, topY + 22))
         crane.position.set(L / 2 - 10, 0, Math.max(depth, 6) + 8)

@@ -10,7 +10,7 @@ import { moraleLabel, unavailable } from '../game/season.js'
 import { eur } from '../game/finance.js'
 import { fanLabel } from '../game/owner.js'
 import { ink, lineupOvr, playerOvr, short, teamOvr, useGame } from '../store.jsx'
-import { boardTarget } from '../game/career.js'
+import { boardTarget, wonThisSeason } from '../game/career.js'
 import { SLOTS } from '../game/cup.js'
 import { potentialOf } from '../game/trade.js'
 
@@ -169,7 +169,7 @@ export default function Home() {
 
       <div className="card next-match">
         {seasonOver ? (
-          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} team={myTeam} save={save} onPick={setDetail} />
+          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} team={myTeam} save={save} onPick={setDetail} won={wonThisSeason({ ...save, cupLeague: save.cupLeague || data.leagueId }, standings).map((w) => (w.id === 'league' ? { ...w, name: `${data.leagueInfo?.name || '리그'} 우승` } : w))} />
         ) : (
           <>
             <div className="row between">
@@ -362,7 +362,7 @@ function BoardCard({ board, rank }) {
   )
 }
 
-function SeasonEnd({ review, rank, history, onNext, team, save, onPick }) {
+function SeasonEnd({ review, rank, history, onNext, team, save, onPick, won = [] }) {
   if (!review) return null
   // 다음 시즌 시작을 누르기 전에 할 수 있는 일: 계약이 끝나는 선수(누르면 떠남)·은퇴할 수 있는 선수
   const no = save.seasonNo || 1
@@ -370,6 +370,16 @@ function SeasonEnd({ review, rank, history, onNext, team, save, onPick }) {
   const retiring = team.players.filter((p) => !p.youth && p.age + 1 >= 35).sort((a, b) => b.age - a.age)
   return (
     <div className="season-end">
+      {won.length > 0 && (
+        // 우승 시상식: Blender로 렌더한 시상대 그림(public/scenes/ceremony.webp) 위에 구단 색 빛과 든 트로피
+        <div className="se-ceremony" style={{ '--c': team.color || '#7c5cff' }}>
+          <div className="se-cer-text">
+            <strong>🏆 우승!</strong>
+            <span>{won.map((w) => w.name).join(' · ')}</span>
+            <small>{team.name} · 구단 화면 트로피 진열장에 놓였습니다</small>
+          </div>
+        </div>
+      )}
       <h2>🏁 시즌 종료 · 최종 {rank}위{rank === 1 ? ' 🏆' : ''}</h2>
       <div className={`verdict ${review.success ? 'ok' : 'bad'}`}>
         <strong>{review.success ? '보드 목표 달성' : '보드 목표 미달'}</strong>
