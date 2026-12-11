@@ -89,6 +89,7 @@ export const LIVE = {
   gateBar: 0.72, gateTake: 0.5, gateRun: 0.9, // 패스 기준선의 바닥(원본 0.46 — 우리 압박·열린 정도 값에 맞춰 올림) · 1대1 기준선 · 이만큼 앞이 열려야 내달린다
   gateReach: 8, // 압박으로 치는 거리(원본 11m — 우리 수비는 공 주변에 더 촘촘히 서 있어 줄임)
   backLine: 1.5, // 수비 줄(open-football 5절): 센터백·풀백은 공통의 줄 높이에서 이만큼(m) 안에 선다 — 공에 붙으러 나간 한 명과, 줄 뒤로 뛰어든 상대를 맡은 선수만 예외. 공이 줄 뒤로 가면 다 같이 내려온다
+  chase: 1, // 달리기 싸움: 공 가진 선수의 속도는 최고 속도 × 0.95 × (0.8 + 0.2 × 드리블)(open-football 2절). 뒤에서 쫓는 수비는 앞질러 막아서려 하지 않고 곧장 붙으며, 따라잡았을 때의 성패는 속도 차가 가른다
   gates: 1, gateEvery: 0.4, // 공 가진 선수의 판단(open-football 방식): 정해진 간격으로 기다리지 않고 0.4초마다 순서대로 묻는다 — 슛·걷어내기 → 1대1 → 억지로 놓는 시계 → 침투·원투 패스 → 패스할 마음이 기준선을 넘었나 → 아니면 몰고 간다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
@@ -905,7 +906,9 @@ export function stepLive(L, dt = LIVE.dt) {
           if (urge >= bar) go = bp
         }
         const fwd = uOf(owner.side, owner.x) > 50 || (!!L.brk && L.brk.side === owner.side && L.t < L.brk.until)
-        owner.run1 = open >= LIVE.gateRun && pressure > 3 && fwd
+        let hunted = false // 뒤에서 쫓아오는 수비가 5m 안에 있다
+        if (LIVE.chase) for (const o of L.players) if (o.side !== owner.side && !o.gk && (o.x - owner.x) * dir < -0.5 && dist(o, owner) < 5) { hunted = true; break }
+        owner.run1 = (open >= LIVE.gateRun && pressure > 3 && fwd) || (hunted && open > 0.45) // 쫓기는데 앞이 비었으면 전력으로 달아난다 — 누가 이기는지는 속도가 정한다
         owner.openK = clamp((open - 0.3) / 0.6, 0, 1) * (fwd ? 1 : 0.35) // 공 모는 속도는 앞이 열린 만큼 이어서 변한다 — 문턱에서 갑자기 느려지지 않는다 // 앞이 뚫렸으면 내달린다
         if (LIVE.gateLog) { const k = !go ? 'carry' : go.kind !== 'pass' ? go.kind : go.through ? 'through' : go.third || go.lap || go.gg ? 'combo' : forced ? 'forced' : 'urge'; (L.gateN ||= {})[k] = (L.gateN[k] || 0) + 1 }
         c = go || (c.kind === 'dribble' ? c : { kind: 'dribble', v: 0, wait: 0, shield: false })
@@ -970,7 +973,7 @@ export function stepLive(L, dt = LIVE.dt) {
           return false
         })()) { /* 지연: 공 가진 선수의 앞을 막되 옆으로 내주는 길도 가린다 — 동료가 돌아오면(비어 있는 공격수가 없어지면) 붙는다 */ }
         else if (contain) { if (i === 0) { o.tx = owner.x + dir * 2.3; o.ty = owner.y + inside * 0.7; o.sprint = dist(o, owner) > 4 } else { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * (i === 1 ? 4 : -4.5); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 5 } } // 막아서기: 골문에서 먼 곳에서는 덤비지 않고 두 발 앞에서 길을 막는다 (둘째는 안쪽 패스 길)
-        else if (i === 0) { const wait = LIVE.jockey && L.tackleT > 0.35 && uo < 80 ? LIVE.jockey : 0.6; o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
+        else if (i === 0) { const behind = LIVE.chase && (o.x - owner.x) * dir < -0.5 && Math.hypot(owner.vx ?? 0, owner.vy ?? 0) > 3; const wait = behind ? 0 : LIVE.jockey && L.tackleT > 0.35 && uo < 80 ? LIVE.jockey : 0.6; if (behind) { o.tx = owner.x + (owner.vx ?? 0) * 0.3; o.ty = owner.y + (owner.vy ?? 0) * 0.3; o.sprint = true; o.hard = uo < 66 } else { o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
         else if (i === 1) { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD : 2.4; o.tx = owner.x + dir * cd; o.ty = owner.y + inside * (cd > 3 ? 3 : 2.2); o.sprint = cd < 3 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 3 && uo < 66 } // 커버: 첫 수비가 뚫렸을 때의 안쪽 길
         else { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD + 1 : 3.2; o.tx = owner.x + dir * cd; o.ty = owner.y - inside * (cd > 4 ? 5 : 3); o.sprint = cd < 4 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 4 && uo < 66 } // 균형: 반대 출구
       })
@@ -981,13 +984,18 @@ export function stepLive(L, dt = LIVE.dt) {
         const edge = Math.min(owner.y, H - owner.y) < 9 || uo > 88
         if (L.duelT > (edge ? LIVE.duelEdge : LIVE.duelMax)) L.tackleT = Math.min(L.tackleT, 0)
       }
-      if (tk && dist(tk, owner) < (contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
+      const oSp = Math.hypot(owner.vx ?? 0, owner.vy ?? 0)
+      const chased = !!LIVE.chase && !!tk && (tk.x - owner.x) * dir < -0.3 && oSp > 3 // 뒤에서 쫓아와 붙었다
+      if (chased && dist(tk, owner) < 1.2 && L.tackleT > 0 && (L.chaseId !== owner.id || L.t - (L.chaseT ?? -9) > 2.5)) { L.tackleT = 0; L.chaseId = owner.id; L.chaseT = L.t } // 따라잡은 순간 한 번 승부한다
+      if (tk && dist(tk, owner) < (chased ? 1.2 : contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
         L.duelT = 0
         L.tackleT = LIVE.tackleEvery * (uo > 68 ? 0.9 : 1.2 - press / 300) // 압박이 강하면 더 자주 달려든다. 자기 골문 앞에서는 누구나 붙는다
         const r = rng.random()
+        if (chased) L.events.push({ t: L.t, type: 'chase', side: tk.side, p: tk.id, from: owner.id, dv: Math.hypot(tk.vx ?? 0, tk.vy ?? 0) - oSp, dp: tk.pace - owner.pace })
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
-        const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) * (shielded ? LIVE.shieldK : 1) // 지친 선수는 태클이 늦다 · 등지고 지키는 공은 뺏기 어렵다
-        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.12 : 1) * (shielded ? 1.3 : 1) // 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
+        const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) * (shielded ? LIVE.shieldK : 1) + (chased ? clamp((tk.pace - owner.pace) * 0.3, -0.16, 0.25) : 0) // 지친 선수는 태클이 늦다 · 뒤에서 따라잡았을 때는 속도 차가 가른다(훨씬 빠르면 어깨를 넣고, 겨우 붙었으면 헛발)
+        // · 등지고 지키는 공은 뺏기 어렵다
+        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.12 : 1) * (shielded ? 1.3 : 1) * (chased ? 1.6 : 1) // 뒤에서 건드리면 반칙이 잦다 · 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
         if (r < pWin && uOf(tk.side, tk.x) < 20 && L.t - (L.lastCorner ?? -99) > 12 && rng.random() < 0.3) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); deflectOut(L, tk) } // 걷어낸 공이 골라인 밖으로
         else if (r < pWin && Math.min(owner.y, H - owner.y) < 17 && rng.random() < 0.6 * LIVE.throwOut) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); sideOut(L, tk) } // 옆줄 근처에서 걷어낸 공은 밖으로 나간다 → 스로인
         else if (r < pWin) { L.stats[tk.side].tackles++; b.owner = tk.id; tk.think = 0.4; owner.stun = 0.7; b.from = null; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id }); turnover(L, tk.side) }
@@ -1366,7 +1374,7 @@ export function stepLive(L, dt = LIVE.dt) {
     // 복귀: 공이 없는 팀 선수가 자기 골문 쪽으로 돌아갈 때는 걷지 않는다 (걸어서는 공이 전진하는 속도를 못 따라가 수비 블록이 늘 10m 넘게 늦었다)
     const back = !p.sprint && !L.dead && p.side !== L.poss && !p.gk ? clamp(((p.x - p.tx) * dirOf(p.side) - 2) / 8, 0, 1) : 0
     if (p.hurt) p.sprint = false // 다친 채 남은 선수: 절뚝이며 자리만 지킨다 (전력 질주·압박을 못 한다)
-    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : (LIVE.stroll && !back && p.id !== b.owner ? clamp(0.28 + (d / 14) * 0.34, 0.28, 0.62) : 0.62) + 0.22 * back) * (p.id === b.owner ? 0.86 * (p.sprint ? 1 : LIVE.gates && !p.gk ? LIVE.carry + (1 - LIVE.carry) * (p.openK ?? 0) : LIVE.carry) : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
+    const top = p.pace * (p.hurt ? 0.55 : 1) * (p.sprint ? 1 : (LIVE.stroll && !back && p.id !== b.owner ? clamp(0.28 + (d / 14) * 0.34, 0.28, 0.62) : 0.62) + 0.22 * back) * (p.id === b.owner ? (LIVE.chase && !p.gk ? 0.95 * (0.8 + 0.2 * clamp((p.tech - 40) / 55, 0, 1)) : 0.86) * (p.sprint ? 1 : LIVE.gates && !p.gk ? LIVE.carry + (1 - LIVE.carry) * (p.openK ?? 0) : LIVE.carry) : 1) * (p.gk ? 0.8 : 1) * (1 - p.tired)
     const want = Math.min(top, d * 2.6)
     const wx = d > 0.05 ? (dx / d) * want : 0
     const wy = d > 0.05 ? (dy / d) * want : 0
