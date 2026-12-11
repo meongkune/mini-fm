@@ -83,6 +83,8 @@ export const LIVE = {
   devShot: 1.6, devXg: 0.09, // 기다리는 동안 참는 슛: 득점 확률이 이보다 낮은 것만 (괜찮은 기회는 혼자여도 때린다) // 기다리는 동안 확률 낮은 슛을 참는 정도
   devCalm: { possession: 0.7, balanced: 0.55, direct: 0.15, counter: 0 }, // 동료가 다 와 있어도, 전개 시간 안에서는 가망 없는 먼 슛과 위험한 패스를 아끼는 정도
   firstMove: 1, // 공을 받으면 서서 생각하지 않는다: 수비가 붙어 있으면 반대쪽으로 공을 돌려 놓고, 비어 있으면 앞의 빈 곳으로 몰고 나가며 다음 판단을 한다
+  duelMax: 1.6, duelEdge: 1.0, // 수비가 붙은 채 이만큼(초) 지나면 기다리지 않고 승부를 건다 — 옆줄·골라인 근처에서는 더 빨리(엉켜서 정체되지 않게)
+  quick: 1, // 받은 뒤 첫 판단까지의 시간을 상황으로 가른다: 수비가 붙었으면 한두 터치로, 다가오는 중이면 조금 빨리, 비어 있으면 시야 좋은 선수일수록 공을 더 오래 본다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
   contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
@@ -926,7 +928,13 @@ export function stepLive(L, dt = LIVE.dt) {
       })
       L.tackleT -= dt
       const tk = dfn[0]
+      if (LIVE.duelMax && tk && !contain && !owner.gk) {
+        if (L.duelId === owner.id && dist(tk, owner) < 2.6) L.duelT = (L.duelT ?? 0) + dt; else { L.duelId = owner.id; L.duelT = 0 }
+        const edge = Math.min(owner.y, H - owner.y) < 9 || uo > 88
+        if (L.duelT > (edge ? LIVE.duelEdge : LIVE.duelMax)) L.tackleT = Math.min(L.tackleT, 0)
+      }
       if (tk && dist(tk, owner) < (contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
+        L.duelT = 0
         L.tackleT = LIVE.tackleEvery * (uo > 68 ? 0.9 : 1.2 - press / 300) // 압박이 강하면 더 자주 달려든다. 자기 골문 앞에서는 누구나 붙는다
         const r = rng.random()
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
@@ -942,7 +950,8 @@ export function stepLive(L, dt = LIVE.dt) {
           const spot = pen ? { x: goalX(owner.side) - dir * 11, y: H / 2 } : { x: owner.x, y: owner.y }
           const uu = uOf(owner.side, spot.x)
           restart(L, pen ? 'pen' : uu > 70 && Math.abs(spot.y - H / 2) > 16 ? 'fkx' : 'fk', owner.side, spot)
-        } else { tk.stun = 0.65 + (n >= 2 && uo < 62 ? 0.4 : 0); if (n >= 2 && uo < 62) { L.brk = { side: owner.side, until: L.t + 3.5 }; L.trig = null } } // 제쳐졌다: 높은 곳에서 여럿이 달려들다 뚫리면 복귀가 늦고, 상대는 압박을 벗어나 빠르게 전진한다
+        } else if (LIVE.duelMax && (Math.min(owner.y, H - owner.y) < 9 || uo > 88) && !inBox(owner.side, owner.x, owner.y) && rng.random() < 0.45) { L.events.push({ t: L.t, type: 'blockout', side: tk.side, p: tk.id, from: owner.id }); if (Math.min(owner.y, H - owner.y) < 9) sideOut(L, tk); else deflectOut(L, tk) } // 줄 근처에서 엉키면 수비 발에 맞고 밖으로 나간다 (스로인·코너)
+        else { tk.stun = 0.65 + (n >= 2 && uo < 62 ? 0.4 : 0); if (n >= 2 && uo < 62) { L.brk = { side: owner.side, until: L.t + 3.5 }; L.trig = null } } // 제쳐졌다: 높은 곳에서 여럿이 달려들다 뚫리면 복귀가 늦고, 상대는 압박을 벗어나 빠르게 전진한다
       }
     }
   } else {
@@ -1388,7 +1397,7 @@ export function stepLive(L, dt = LIVE.dt) {
           L.events.push({ t: L.t, type: 'heavy', side: win.side, p: win.id })
           return L
         }
-        win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.hold * lerp(0.45, 1.0, rng.random()) * (b.from && from && from.side !== win.side ? 1.2 : 1) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1) // 박스 안에서는 바로 때리거나 내준다
+        win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.hold * (LIVE.quick ? lerp(0.3, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.4 : nearOppDist(L, win) < 5 ? 0.7 : clamp(1 + ((win.vision ?? 70) - 72) / 60, 0.85, 1.25)) : lerp(0.45, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1)) * (b.from && from && from.side !== win.side ? 1.2 : 1) // 박스 안에서는 바로 때리거나 내준다
         win.drib = null
         if (LIVE.firstMove && !win.gk && !inBox(win.side, win.x, win.y)) {
           const dd = dirOf(win.side), o = nearest(L, 1 - win.side, win), od = o ? Math.max(0.5, dist(o, win)) : 99

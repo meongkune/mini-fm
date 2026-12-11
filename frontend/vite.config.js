@@ -15,7 +15,7 @@ const flagSaver = () => ({
       req.on('end', () => {
         try {
           const j = JSON.parse(body)
-          const dir = path.resolve(process.cwd(), '..', 'flags')
+          const dir = path.resolve(server.config.root, '..', 'flags') // 서버를 어디서 켜든 저장소의 flags/ (전에는 켠 위치 기준이라 C:\flags로 새기도 했다)
           fs.mkdirSync(dir, { recursive: true })
           const file = path.join(dir, String(j.id).replace(/[^0-9]/g, '') + '.json')
           const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}
