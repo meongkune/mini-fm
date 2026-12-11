@@ -2,7 +2,7 @@
 import Stars, { abilityStars } from '../components/Stars.jsx'
 import Money from '../components/Money.jsx'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ROSTER_MAX, eur, ffpStatus, gateModel, ticketPct, wageBill, wageBudget, yearsLeft, transferFunds, shiftRange, revenueOf } from '../game/finance.js'
 import { DECISIONS, activeEffects, crowdBoost, decisionReady, fanLabel, fanMoneyK } from '../game/owner.js'
 import { playerOvr, useGame } from '../store.jsx'
@@ -13,7 +13,19 @@ import StadiumCard from '../components/StadiumCard.jsx'
 import HonoursCard from '../components/HonoursCard.jsx'
 import { crowdOf } from '../game/stadium.js'
 
+// 구단 화면 구역: 한 화면에 다 펼치지 않고 나눠서 본다 (?tab= 으로 바로 열 수 있음)
+const CLUB_TABS = [
+  ['money', '💰 재정'],
+  ['stadium', '🏟️ 경기장'],
+  ['owner', '🎲 구단주 결정'],
+  ['contracts', '📝 계약'],
+  ['honours', '🏆 트로피'],
+]
+
 export default function Club() {
+  const [params, setParams] = useSearchParams()
+  const tab = CLUB_TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'money'
+  const setTab = (k) => setParams(k === 'money' ? {} : { tab: k }, { replace: true })
   const { myTeam, save, data, ownerDecide, setTicket, setWageRatio, setBudgetShift, contractOf, totalRounds } = useGame()
   const [last, setLast] = useState(null)
   const [detail, setDetail] = useState(null)
@@ -52,10 +64,18 @@ export default function Club() {
         </div>
       </div>
 
-      <StadiumCard />
-      <HonoursCard />
+      <div className="tabs-line club-tabs" role="tablist" aria-label="구단 운영 구역">
+        {CLUB_TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            {label}{k === 'contracts' && expiring.length > 0 && <b className="tab-badge">{expiring.length}</b>}
+          </button>
+        ))}
+      </div>
 
-      {f.last && (
+      {tab === 'stadium' && <StadiumCard />}
+      {tab === 'honours' && <HonoursCard />}
+
+      {tab === 'money' && f.last && (
         <div className="card">
           <h3>지난 경기 정산 <span className={`small ${f.last.net >= 0 ? 'good-text' : 'bad-text'}`}>{f.last.net >= 0 ? '+' : ''}{eur(f.last.net)}</span></h3>
           <div className="ledger-items">{f.last.items.map(([k, v]) => <span key={k} className={v >= 0 ? 'plus' : 'minus'}>{k} {v >= 0 ? '+' : ''}{eur(v)}</span>)}</div>
@@ -76,9 +96,9 @@ export default function Club() {
         </div>
       )}
 
-      <FinancePanel f={f} bill={bill} save={save} setTicket={setTicket} setWageRatio={setWageRatio} setBudgetShift={setBudgetShift} fans={fans} totalRounds={totalRounds} />
+      {tab === 'money' && <FinancePanel f={f} bill={bill} save={save} setTicket={setTicket} setWageRatio={setWageRatio} setBudgetShift={setBudgetShift} fans={fans} totalRounds={totalRounds} />}
 
-      <div className="card">
+      {tab === 'owner' && <div className="card">
         <h3>구단주 결정</h3>
         <p className="small muted" style={{ marginTop: 0 }}>모든 결정에는 대가가 있고, 결과는 운에 따라 달라질 수 있습니다. 결정에 쓰고 번 돈은 장부(항목별 수입·지출, FFP)에 그대로 기록됩니다.</p>
         {activeEffects(save).length > 0 && (
@@ -99,9 +119,9 @@ export default function Club() {
           })}
         </div>
         {last && <div className={`notice ${last.good ? 'ok' : 'bad'}`}><b>{last.title}</b><p className="small" style={{ margin: '4px 0 0' }}>{last.text}</p></div>}
-      </div>
+      </div>}
 
-      <div className="card">
+      {tab === 'contracts' && <div className="card">
         <div className="row between">
           <h3>선수단 · 계약</h3>
           <span className="muted small">{myTeam.players.length}/{ROSTER_MAX}명 · <Link className="link" to="/transfer?tab=fa">FA 시장 →</Link></span>
@@ -125,7 +145,7 @@ export default function Club() {
             )
           })}
         </ul>
-      </div>
+      </div>}
 
       {detail && <PlayerSheet player={detail} onClose={() => setDetail(null)} />}
     </section>

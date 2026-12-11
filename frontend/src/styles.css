@@ -2240,30 +2240,30 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 
 /* ═════════ 중계 스타일: 화면 머리 배경(실제 장소) · 스포츠 글꼴 · 제목 띠 ═════════ */
 /* 화면마다 Blender로 렌더한 실제 장소를 본문 맨 위에 깔고, 아래로 바탕색에 녹인다. 구단 색이 왼쪽에서 번진다. */
-[data-sec] main { position: relative; isolation: isolate; }
+/* 주의: main에 isolation·z-index를 주면 본문이 별도 겹침 층이 되어, 그 안에서 여는 창(시트·면담·회견)이
+   main 밖의 경기 준비 줄(.prep-bar) 아래로 깔린다(#79). 그래서 겹침 층을 만들지 않고, 배경은 ::before 하나(z 0)에 담고
+   본문 블록을 position: relative(z auto)로 그 위에 그린다. */
+[data-sec] main { position: relative; }
+:where([data-sec] main > *) { position: relative; } /* 특이도 0 — 자기 position을 정한 요소(fixed 창 등)는 그대로 */
 [data-sec] main::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: -1; pointer-events: none;
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: 0; pointer-events: none;
+  background-image: var(--scene-shade), none;
   background-position: center 50%; background-size: cover; background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 45%, transparent 100%);
-  opacity: .9;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%); mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%);
+  /* 장면은 '분위기'만: 채도·밝기를 낮추고 살짝 흐리게 — 그림이 내용보다 앞에 나서지 않게 */
+  filter: saturate(.5) brightness(.7) blur(1.5px); opacity: .85;
 }
-[data-sec] main::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: -1; pointer-events: none;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--c, var(--sec)) 30%, transparent) 0%, transparent 55%),
-    linear-gradient(180deg, rgba(8,10,15,.3) 0%, rgba(8,10,15,.62) 55%, var(--bg) 100%);
-  mix-blend-mode: normal;
-}
-[data-sec="home"] main::before { background-image: url(/scenes/sec-home.webp); }
-[data-sec="squad"] main::before { background-image: url(/scenes/sec-squad.webp); background-position: center 40%; }
-[data-sec="inbox"] main::before { background-image: url(/scenes/sec-inbox.webp); background-position: center 45%; }
-[data-sec="tactics"] main::before { background-image: url(/scenes/sec-tactics.webp); background-position: center 40%; }
-[data-sec="league"] main::before { background-image: url(/scenes/sec-league.webp); background-position: center 35%; }
-[data-sec="transfer"] main::before { background-image: url(/scenes/sec-transfer.webp); background-position: center 55%; }
-[data-sec="club"] main::before { background-image: url(/scenes/sec-club.webp); background-position: center 40%; }
-[data-sec="social"] main::before { background-image: url(/scenes/press.webp); background-position: center 35%; }
-[data-sec="match"] main::before { background-image: url(/scenes/title.webp); background-position: center 30%; }
-@media (max-width: 760px) { [data-sec] main::before, [data-sec] main::after { height: 260px; } }
+[data-sec] { --scene-shade: linear-gradient(90deg, color-mix(in srgb, var(--c, var(--sec)) 30%, transparent) 0%, transparent 55%), linear-gradient(180deg, rgba(8,10,15,.3) 0%, rgba(8,10,15,.62) 55%, var(--bg) 100%); }
+[data-sec="home"] main::before { background-image: var(--scene-shade), url(/scenes/sec-home.webp); }
+[data-sec="squad"] main::before { background-image: var(--scene-shade), url(/scenes/sec-squad.webp); background-position: center 40%; }
+[data-sec="inbox"] main::before { background-image: var(--scene-shade), url(/scenes/sec-inbox.webp); background-position: center 45%; }
+[data-sec="tactics"] main::before { background-image: var(--scene-shade), url(/scenes/office.webp); background-position: center 35%; }
+[data-sec="league"] main::before { background-image: var(--scene-shade), url(/scenes/sec-league.webp); background-position: center 35%; }
+[data-sec="transfer"] main::before { background-image: var(--scene-shade), url(/scenes/sec-transfer.webp); background-position: center 55%; }
+[data-sec="club"] main::before { background-image: var(--scene-shade), url(/scenes/sec-club.webp); background-position: center 40%; }
+[data-sec="social"] main::before { background-image: var(--scene-shade), url(/scenes/press.webp); background-position: center 35%; }
+[data-sec="match"] main::before { background-image: var(--scene-shade), url(/scenes/title.webp); background-position: center 30%; }
+@media (max-width: 760px) { [data-sec] main::before { height: 260px; } }
 
 /* 페이지 제목: 굵은 스포츠 제목 + 비스듬한 화면 색 띠 */
 .section-head { position: relative; padding: 6px 0 4px; }
@@ -2330,7 +2330,7 @@ html:not(.desktop) .th-ovr strong { font-size: 1.9rem; }
 html:not(.desktop) .th-next { grid-column: 1 / -1; grid-row: 2; grid-template-columns: auto auto 1fr; justify-items: start; align-items: center; padding: 8px 12px; }
 html:not(.desktop) .th-line b { font-size: 1.25rem; }
 html:not(.desktop) .th-line small { margin-right: 8px; }
-[data-sec="home"] main::before, [data-sec="home"] main::after { content: none; }
+[data-sec="home"] main::before { content: none; }
 
 /* 다음 경기: 매치데이 카드 */
 .next-match { background:
@@ -2346,3 +2346,26 @@ html:not(.desktop) [data-sec="inbox"] main > section > .section-head:first-child
 html:not(.desktop) [data-sec="social"] main > section > :first-child { margin-top: 80px; }
 [data-sec="match"] main > section { padding-top: 40px; }
 html:not(.desktop) [data-sec="match"] main > section { padding-top: 20px; }
+
+/* ═════════ 깨짐 정리(#79) ═════════ */
+/* 한글은 띄어쓰기에서만 줄을 바꾼다 — '€24M (347' / '억)'처럼 낱말 속에서 쪼개지지 않게. 아주 긴 낱말은 그래도 넘치지 않게 끊는다 */
+body { word-break: keep-all; overflow-wrap: break-word; } /* anywhere는 표 칸 최소 폭을 줄여 숫자까지 쪼갠다 */
+/* 가로로 미는 칩 줄: PC는 줄바꿈으로 다 보이게, 모바일은 오른쪽 끝을 흐리게 해 '더 있다'를 알린다 */
+html.desktop .chips-scroll { flex-wrap: wrap; overflow: visible; }
+html:not(.desktop) .chips-scroll { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
+/* 홈 재정 칸: 돈 값은 작게, 괄호 원화는 아래 줄로 */
+.owner-card strong { font-family: var(--font-num); font-size: 1.15rem; line-height: 1.15; }
+/* 묶인 메뉴의 하위 탭(메시지함 | SNS, 스쿼드 | 전술) — 장면 배경 위에 뜨는 유리 판 */
+.subnav { display: flex; gap: 4px; width: fit-content; max-width: 100%; padding: 4px; margin: 0 0 8px; border-radius: 12px; background: rgba(8, 10, 15, .6); border: 1px solid var(--line); backdrop-filter: blur(8px); }
+.subnav a { padding: 7px 16px; border-radius: 9px; font-weight: 800; font-size: .86rem; color: var(--muted); white-space: nowrap; text-decoration: none; }
+.subnav a:hover { color: var(--text); }
+.subnav a.active { background: color-mix(in srgb, var(--sec) 22%, var(--panel-2)); color: var(--text); box-shadow: inset 0 -2px 0 var(--sec); }
+html:not(.desktop) .subnav { width: 100%; }
+html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
+/* 구단 운영 구역 탭: 좁으면 옆으로 민다 */
+.club-tabs { overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; }
+.club-tabs::-webkit-scrollbar { display: none; }
+.club-tabs button { white-space: nowrap; flex: none; }
+.tab-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #111; font-size: .68rem; font-weight: 900; }
+/* 이적 카드 둘째 줄(구단·리그·나이·바이아웃 표시): 좁으면 잘리지 말고 다음 줄로 */
+.mkc-main small { flex-wrap: wrap; white-space: normal; row-gap: 2px; }

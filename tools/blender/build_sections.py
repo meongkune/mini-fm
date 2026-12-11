@@ -522,8 +522,9 @@ def inbox():
     R.render(sc, 'sec-inbox.webp')
 
 
-SCENES = ('home', 'squad', 'tactics', 'league', 'transfer', 'club', 'inbox')
-for n in SCENES:
-    if WHICH == 'all' or n in WHICH.split(','):
+# tactics(전술판)는 당구대처럼 보여 화면에서 뺐다(#79) — 전술 화면은 감독실 그림(office.webp)을 쓴다. 필요하면 이름으로 직접 렌더.
+SCENES = ('home', 'squad', 'league', 'transfer', 'club', 'inbox')
+for n in SCENES + ('tactics',):
+    if (WHICH == 'all' and n in SCENES) or n in WHICH.split(','):
         globals()[n]()
 print('done')

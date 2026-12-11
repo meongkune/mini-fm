@@ -26,15 +26,32 @@ const SEC = { '': 'home', home: 'home', inbox: 'inbox', social: 'social', squad:
 export const secOf = (path) => SEC[(path || '/').split('/')[1] || ''] || 'home'
 const secStyle = (to) => ({ '--sec': `var(--sec-${secOf(to)})` })
 
-// 하단 탭 바: [경로, 라벨, 아이콘, 정확히 일치]
-const NAV = [
-  ['/', '홈', '🏠', true],
-  ['/squad', '스쿼드', '👥'],
-  ['/tactics', '전술', '📋'],
-  ['/match', '경기', '⚽'],
-  ['/league', '리그', '🏆'],
-  ['/club', '구단', '🏛️'],
+// 메뉴 묶음: 비슷한 화면은 한 메뉴로 묶고, 들어가면 위에 하위 탭(SubNav)으로 나눈다. 주소는 그대로.
+// [키, 대표 경로, PC 라벨, 모바일 라벨, 아이콘, 속한 경로들, 하위 탭]
+const GROUPS = [
+  ['home', '/', '홈', '홈', '🏠', ['/']],
+  ['news', '/inbox', '소식', '소식', '📬', ['/inbox', '/social'], [['/inbox', '📬 메시지함'], ['/social', '📱 SNS·언론']]],
+  ['team', '/squad', '선수단', '선수단', '👥', ['/squad', '/tactics'], [['/squad', '👥 스쿼드'], ['/tactics', '📋 전술']]],
+  ['match', '/match', '경기', '경기', '⚽', ['/match']],
+  ['comp', '/league', '리그·대회', '대회', '🏆', ['/league', '/cup']],
+  ['transfer', '/transfer', '이적 시장', '이적', '💰', ['/transfer', '/free-agents']],
+  ['club', '/club', '구단 운영', '구단', '🏛️', ['/club']],
 ]
+const groupOf = (pathname) => GROUPS.find((g) => g[5].some((p) => (p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(p + '/'))))
+// 모바일 아래 탭: 소식은 위쪽 아이콘(메시지·SNS)에 있으므로 뺀다
+const NAV = GROUPS.filter((g) => g[0] !== 'news')
+
+/** 묶인 메뉴 안의 하위 탭 (예: 메시지함 | SNS·언론) */
+function SubNav() {
+  const { pathname } = useLocation()
+  const g = groupOf(pathname)
+  if (!g?.[6]) return null
+  return (
+    <nav className="subnav" aria-label={`${g[2]} 하위 메뉴`}>
+      {g[6].map(([to, label]) => <NavLink key={to} to={to} style={secStyle(to)}>{label}</NavLink>)}
+    </nav>
+  )
+}
 
 // 페이지에서 오류가 나도 앱 전체가 빈 화면이 되지 않도록 메시지와 복구 버튼을 보여준다
 class PageErrorBoundary extends Component {
@@ -53,19 +70,6 @@ class PageErrorBoundary extends Component {
     )
   }
 }
-
-// PC 왼쪽 메뉴: [경로, 라벨, 아이콘, 정확히 일치]
-const SIDE = [
-  ['/', '홈', '🏠', true],
-  ['/inbox', '메시지함', '📬'],
-  ['/social', 'SNS·언론', '📱'],
-  ['/squad', '스쿼드', '👥'],
-  ['/tactics', '전술', '📋'],
-  ['/match', '경기', '⚽'],
-  ['/league', '리그·대회', '🏆'],
-  ['/transfer', '이적 시장', '💰'],
-  ['/club', '구단 운영', '🏛️'],
-]
 
 export default function App() {
   const { mode } = useViewMode()
@@ -130,11 +134,11 @@ function DesktopApp() {
           </div>
         )}
         <nav className="side-nav" aria-label="주요 메뉴">
-          {SIDE.map(([to, label, icon, end]) => (
-            <NavLink key={to} to={to} end={end} style={secStyle(to)}>
+          {GROUPS.map(([k, to, label, , icon]) => (
+            <Link key={k} to={to} className={groupOf(pathname)?.[0] === k ? 'active' : ''} aria-current={groupOf(pathname)?.[0] === k ? 'page' : undefined} style={secStyle(to)}>
               <span className="ico" aria-hidden="true">{icon}</span>{label}
-              {to === '/inbox' && unread > 0 && <b className="side-badge">{unread > 99 ? '99+' : unread}</b>}
-            </NavLink>
+              {k === 'news' && unread > 0 && <b className="side-badge">{unread > 99 ? '99+' : unread}</b>}
+            </Link>
           ))}
         </nav>
         <div className="side-foot">
@@ -156,7 +160,7 @@ function DesktopApp() {
           ) : <span className="dt-round">맡을 팀을 고르세요</span>}
         </header>
         <PrepBar />
-        <main className="desk-main" ref={mainRef}><Pages /></main>
+        <main className="desk-main" ref={mainRef}>{myTeam && <SubNav />}<Pages /></main>
       </div>
     </div>
   )
@@ -192,15 +196,15 @@ function MobileApp() {
       </header>
       <PrepBar />
 
-      <main><Pages /></main>
+      <main>{myTeam && <SubNav />}<Pages /></main>
 
 
       <nav className="tabbar" aria-label="주요 메뉴">
-        {NAV.map(([to, label, icon, end]) => (
-          <NavLink key={to} to={to} end={end} style={secStyle(to)}>
+        {NAV.map(([k, to, , label, icon]) => (
+          <Link key={k} to={to} className={groupOf(pathname)?.[0] === k ? 'active' : ''} aria-current={groupOf(pathname)?.[0] === k ? 'page' : undefined} style={secStyle(to)}>
             <span className="ico" aria-hidden="true">{icon}</span>
             <span>{label}</span>
-          </NavLink>
+          </Link>
         ))}
       </nav>
     </div>
