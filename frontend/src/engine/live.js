@@ -28,11 +28,11 @@ export const LIVE = {
   headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
-  carry: 0.72, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
+  carry: 0.62, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
-  shootBias: 0.45, // 슛을 고르는 정도
+  shootBias: 0.17, // 슛을 고르는 정도
   xgK: 0.58, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
   tire: 0.0003, rest: 0.00003, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
@@ -86,6 +86,9 @@ export const LIVE = {
   duelMax: 1.6, duelEdge: 1.0, // 수비가 붙은 채 이만큼(초) 지나면 기다리지 않고 승부를 건다 — 옆줄·골라인 근처에서는 더 빨리(엉켜서 정체되지 않게)
   quick: 1, // 받은 뒤 첫 판단까지의 시간을 상황으로 가른다: 수비가 붙었으면 한두 터치로, 다가오는 중이면 조금 빨리, 비어 있으면 시야 좋은 선수일수록 공을 더 오래 본다
   onePress: 1, // 압박 나갈 선수는 팀 배정(team.ts의 press 임무) 한 곳에서만 정한다 — 자기 상대를 맡은 선수가 가깝다는 이유로 튀어나가 그 상대를 비우지 않는다
+  gateBar: 0.72, gateTake: 0.5, gateRun: 0.9, // 패스 기준선의 바닥(원본 0.46 — 우리 압박·열린 정도 값에 맞춰 올림) · 1대1 기준선 · 이만큼 앞이 열려야 내달린다
+  gateReach: 8, // 압박으로 치는 거리(원본 11m — 우리 수비는 공 주변에 더 촘촘히 서 있어 줄임)
+  gates: 1, gateEvery: 0.4, // 공 가진 선수의 판단(open-football 방식): 정해진 간격으로 기다리지 않고 0.4초마다 순서대로 묻는다 — 슛·걷어내기 → 1대1 → 억지로 놓는 시계 → 침투·원투 패스 → 패스할 마음이 기준선을 넘었나 → 아니면 몰고 간다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
   contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
@@ -371,6 +374,7 @@ function decide(L, p) {
     if (v > best.v) best = { kind: 'shoot', v, xg }
   }
   // 한 번 공을 잡은 동안에는 같은 주사위를 쓴다 (잡은 시각·선수·대상으로 정해진다)
+  let bp = null // 가장 좋은 패스(슛·드리블이 더 높아도 따로 기억한다 — 문이 열리면 이 패스를 쓴다)
   const roll = (key) => (LIVE.oneDraw ? (hashId(Math.round((p.gotAt ?? 0) * 10) + p.id + key) % 1000) / 1000 : rng.random())
   const presser = nearest(L, 1 - side, p)
   const duel = presser ? clamp((((p.calm ?? 70) + p.tech) / 2 - presser.tackle) / 14, -1, 1) : 0 // 압박 대결: 내 안정성·드리블과 붙은 수비의 태클 능력의 차이 (절대값이 아니라 차이)
@@ -453,7 +457,7 @@ function decide(L, p) {
     if (m.id === b.from) v -= 0.3 + (p.gave === m.id ? 0.6 : 0) // 바로 되돌려 주는 패스는 덜 고른다 (방금 그 선수에게 줬다 받은 공이면 더)
     v += (roll('p' + m.id) - 0.5) * 2 * (0.21 - (p.vision ?? 70) / 800) // 시야가 좋을수록 판단이 덜 흔들린다
     { const ri = (L.recent || []).lastIndexOf(m.id); const ago = ri < 0 ? 9 : L.recent.length - 1 - ri; if (ago < LIVE.backPen.length && !giveGo && !third) v -= LIVE.backPen[ago] * (pressure < 2.2 ? 0.4 : 1) } // 방금 준 동료에게 되돌려 주기는 아낀다 (압박받을 때는 덜)
-    if (v > best.v) best = { kind: 'pass', v, to: m.id, lead, loft, off, third: third && !giveGo, lap: lap && !giveGo && !third }
+    { const cp = { kind: 'pass', v, to: m.id, lead, loft, off, third: third && !giveGo, lap: lap && !giveGo && !third, gg: giveGo, gain: um - u, space }; if (!off && (!bp || v > bp.v)) bp = cp; if (v > best.v) best = cp }
   }
   // ── 뒷공간 패스: 수비 라인 뒤 빈 곳으로 찔러 주고, 침투하는 동료와 수비가 그 공을 향해 달린다 ──
   //   수비 라인이 높을수록 뒤가 넓어 위협적이고(하이 블록의 대가), 라인이 낮으면 공간이 없어 거의 쓸 수 없다
@@ -477,7 +481,7 @@ function decide(L, p) {
       const race = clamp((dOpp - dm) * 0.5, -0.6, 0.6)
       if (race < -0.15) continue // 수비가 먼저 닿을 공은 차지 않는다
       const v = gainW * ((tu - u) / 20) * 0.7 - (reach < 99 && tu - teamU > reach + 8 ? clamp((tu - teamU - reach - 8) / 12, 0, 1) * LIVE.devStretch * 0.6 : 0) + clamp((behind - 22) / 40, 0, 0.7) + race - (riskW + LIVE.devRisk * Math.max(dev, calm)) * risk - LIVE.throughCost + ((p.vision ?? 70) - 70) / 60 + (phil === 'counter' || phil === 'direct' ? 0.15 : 0) + (rng.random() - 0.5) * 0.25
-      if (v > best.v) best = { kind: 'pass', v, to: m.id, lead, loft, off: false, through: true }
+      { const cp = { kind: 'pass', v, to: m.id, lead, loft, off: false, through: true, gain: tu - u, space: 1 }; if (!bp || v > bp.v) bp = cp; if (v > best.v) best = cp }
     }
   }
   // ── 드리블 ──
@@ -507,6 +511,7 @@ function decide(L, p) {
     const pf = LIVE.farShot * clamp(1 + ((p.shot ?? 70) - 74) / 20, 0.4, 2) * (T.longShots === 'more' ? 2 : T.longShots === 'less' ? 0.3 : 1) * (phil === 'possession' ? 0.7 : 1) * (dGoal < 22 ? 1.3 : 0.7)
     if (roll('far') < pf) best = { kind: 'shoot', v: 2, xg }
   }
+  best.bp = bp
   return best
 }
 
@@ -861,9 +866,46 @@ export function stepLive(L, dt = LIVE.dt) {
     owner.think -= dt
     const pressure = nearOppDist(L, owner)
     if (owner.think <= 0) {
-      const c = decide(L, owner)
-      owner.think = LIVE.hold * lerp(LIVE.thinkMin, LIVE.thinkMax, rng.random()) * (pressure < 2.5 ? 0.7 : 1) * (owner.gk ? 1.8 : 1) * (1.25 - (TT(L, owner.side).tempo ?? 50) / 200) // 템포가 빠르면 공을 오래 끌지 않는다
-      if (LIVE.pressOut && pressure < 2.5 && !owner.gk) owner.think = Math.min(owner.think, 0.4 + 0.8 * clamp((((owner.calm ?? 70) + owner.tech) / 2 - 30) / 69, 0, 1)) // 수비가 붙으면 오래 끌 수 없다 — 침착한 선수일수록 조금 더 버틴다
+      let c = decide(L, owner)
+      if (!LIVE.gates || owner.gk) {
+        owner.think = LIVE.hold * lerp(LIVE.thinkMin, LIVE.thinkMax, rng.random()) * (pressure < 2.5 ? 0.7 : 1) * (owner.gk ? 1.8 : 1) * (1.25 - (TT(L, owner.side).tempo ?? 50) / 200) // 템포가 빠르면 공을 오래 끌지 않는다
+        if (LIVE.pressOut && pressure < 2.5 && !owner.gk) owner.think = Math.min(owner.think, 0.4 + 0.8 * clamp((((owner.calm ?? 70) + owner.tech) / 2 - 30) / 69, 0, 1)) // 수비가 붙으면 오래 끌 수 없다 — 침착한 선수일수록 조금 더 버틴다
+      } else {
+        // ── 순서대로 여는 문 (open-football midfielders/states/running) ──
+        owner.think = LIVE.gateEvery
+        const T1 = TT(L, owner.side)
+        const held = L.t - (owner.gotAt ?? L.t)
+        // 압박 세기: 11m 안의 상대마다 (1 − 거리/11)², 나에게 다가오는 중이면 최대 1.6배, 합은 1까지
+        let pr = 0
+        for (const o of L.players) { if (o.side === owner.side || o.gk) continue; const d = dist(o, owner); if (d >= LIVE.gateReach) continue; let w = (1 - d / LIVE.gateReach) ** 2; const sp = Math.hypot(o.vx ?? 0, o.vy ?? 0); if (sp > 0.2 && d > 0.01) w *= 1 + 0.6 * Math.max(0, ((o.vx * (owner.x - o.x) + o.vy * (owner.y - o.y)) / (sp * d))); pr += w }
+        pr = Math.min(1, pr)
+        // 앞이 열린 정도: 달릴 길(반폭 1.6m, 1m마다 0.22m씩 넓어짐) 위의 가장 가까운 상대까지의 거리 / 18m
+        let near = 26
+        for (const o of L.players) { if (o.side === owner.side || o.gk) continue; const dx = (o.x - owner.x) * dir; if (dx > 0 && dx < near && Math.abs(o.y - owner.y) < 1.6 + 0.22 * dx) near = dx }
+        const open = clamp(near / 18, 0, 1)
+        const n01 = (v, lo = 40, hi = 95) => clamp(((v ?? 70) - lo) / (hi - lo), 0, 1)
+        const comp = n01(owner.calm), resist = n01(((owner.calm ?? 70) + owner.tech) / 2), vis = n01(owner.vision), pas = n01(owner.pass)
+        if (pressure < 2.5) owner.prAt ??= L.t; else owner.prAt = null
+        const phil1 = L.tactics?.[owner.side]?.phil || 'balanced'
+        const forced = (owner.prAt != null && L.t - owner.prAt > 0.4 + 0.8 * comp) || held > (phil1 === 'possession' ? 15 : 9) // 억지로 놓는 시계
+        const bp = c.bp
+        let go = null
+        const rl = (k) => (hashId(Math.round((owner.gotAt ?? 0) * 10) + owner.id + k) % 1000) / 1000 // 한 소유권에 한 번 뽑는 기준선
+        if (c.kind === 'shoot' || c.kind === 'clear') go = c // 슛·걷어내기는 먼저 걸린다
+        else if (c.kind === 'takeon' && held > 0.15 && c.v >= LIVE.gateTake + 0.34 * rl('to')) go = c // 1대1: 기준선을 넘을 때만
+        else if (c.kind === 'pass' && (c.through || c.third || c.lap || c.gg)) go = c // 침투 패스·제3자·돌아 뛰는 동료·원투
+        else if (forced) go = bp || c
+        else if (held > 0.15 && bp) {
+          const outlet = clamp(Math.max(0, bp.gain) / 30, 0, 1) * (0.4 + 0.6 * (bp.space ?? 0.5)) + (bp.gain <= 0 ? 0.12 * (bp.space ?? 0.5) : 0) // 더 좋은 자리의 동료: 얼마나 앞이고 얼마나 비었나
+          const urge = 1.25 * clamp(pr - 0.55 * resist, 0, 1) + outlet * (0.35 + 0.65 * vis) + 0.55 * Math.min(held / 4.5, 1.4) + 0.3 * pas - 0.85 * open
+          const patience = clamp(({ possession: 0.8, balanced: 0.5, direct: 0.25, counter: 0.2 }[phil1] ?? 0.5) - ((T1.tempo ?? 50) - 50) / 150, 0, 1)
+          const bar = LIVE.gateBar + 0.34 * rl('rel') + 0.22 * patience
+          if (urge >= bar) go = bp
+        }
+        owner.run1 = open >= LIVE.gateRun && pressure > 3 && (uOf(owner.side, owner.x) > 50 || (!!L.brk && L.brk.side === owner.side && L.t < L.brk.until)) // 앞이 뚫렸으면 내달린다
+        if (LIVE.gateLog) { const k = !go ? 'carry' : go.kind !== 'pass' ? go.kind : go.through ? 'through' : go.third || go.lap || go.gg ? 'combo' : forced ? 'forced' : 'urge'; (L.gateN ||= {})[k] = (L.gateN[k] || 0) + 1 }
+        c = go || (c.kind === 'dribble' ? c : { kind: 'dribble', v: 0, wait: 0, shield: false })
+      }
       if (c.kind === 'dribble') {
         // 골문 쪽으로, 앞이 막혔으면 빈 쪽으로 비켜서 몰고 간다
         const g = { x: goalX(owner.side), y: H / 2 }
@@ -888,7 +930,7 @@ export function stepLive(L, dt = LIVE.dt) {
     }
     if (b.owner === owner.id) {
       if (LIVE.firstMove && owner.drib && (owner.hold ?? 0) > L.t && dist(owner, owner.drib) < 1.2) owner.drib = { x: clamp(owner.drib.x + dir * 4, 2, W - 2), y: owner.drib.y } // 몰던 자리에 닿았으면 서지 않고 조금 더 나아간다
-      if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = (pressure > 3 || (owner.burst ?? 0) > L.t) && !((owner.hold ?? 0) > L.t) }
+      if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = (LIVE.gates && !owner.gk ? owner.run1 || (owner.burst ?? 0) > L.t : pressure > 3 || (owner.burst ?? 0) > L.t) && !((owner.hold ?? 0) > L.t) }
       else { owner.tx = owner.x + dir * 1.5; owner.ty = owner.y }
       // 압박: 가까운 수비가 붙고, 붙으면 태클을 시도한다
       const gside = (o) => dist(o, owner) + ((o.x - owner.x) * dir < -1.5 ? (LIVE.lastMan && uOf(owner.side, owner.x) > 74 ? 16 : 6) : 0) // 공보다 뒤에서 쫓는 선수는 막지 못한다 — 골문 앞에서는 골문 쪽에 있는 수비가 나간다
@@ -1399,9 +1441,11 @@ export function stepLive(L, dt = LIVE.dt) {
           L.events.push({ t: L.t, type: 'heavy', side: win.side, p: win.id })
           return L
         }
-        win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.hold * (LIVE.quick ? lerp(0.3, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.4 : nearOppDist(L, win) < 5 ? 0.7 : clamp(1 + ((win.vision ?? 70) - 72) / 60, 0.85, 1.25)) : lerp(0.45, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1)) * (b.from && from && from.side !== win.side ? 1.2 : 1) // 박스 안에서는 바로 때리거나 내준다
+        win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.gates && !win.gk ? 0.16 : LIVE.hold * (LIVE.quick ? lerp(0.3, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.4 : nearOppDist(L, win) < 5 ? 0.7 : clamp(1 + ((win.vision ?? 70) - 72) / 60, 0.85, 1.25)) : lerp(0.45, 1.0, rng.random()) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1)) * (b.from && from && from.side !== win.side ? 1.2 : 1) // 박스 안에서는 바로 때리거나 내준다
         win.drib = null
-        if (LIVE.firstMove && !win.gk && !inBox(win.side, win.x, win.y)) {
+        win.prAt = null
+        if (LIVE.gates) win.hold = 0
+        if (LIVE.firstMove && !LIVE.gates && !win.gk && !inBox(win.side, win.x, win.y)) {
           const dd = dirOf(win.side), o = nearest(L, 1 - win.side, win), od = o ? Math.max(0.5, dist(o, win)) : 99
           if (od < 3.5) win.drib = { x: clamp(win.x + ((win.x - o.x) / od) * 3, 2, W - 2), y: clamp(win.y + ((win.y - o.y) / od) * 3, 3, H - 3) } // 붙은 수비 반대쪽으로 첫 터치
           else { let ay = 0, blocked = false; for (const q of L.players) if (q.side !== win.side) { const dx = (q.x - win.x) * dd; if (dx > 0 && dx < 9 && Math.abs(q.y - win.y) < 5) { ay += (win.y - q.y > 0 ? 1 : -1) * (9 - dx); if (dx < 5 && Math.abs(q.y - win.y) < 2.5) blocked = true } }
