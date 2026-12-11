@@ -772,7 +772,7 @@ export function GameProvider({ children }) {
         if (tries >= PATIENCE) return { verdict: 'reject', reason: '"더 이상 이야기하지 않겠습니다." (이번 이적 시장 협상 횟수 소진)' }
         // 재정난 구단은 원하는 금액을 10% 깎아 준다 (다른 구단끼리 거래할 때와 같은 기준). 셀온을 주겠다고 하면 7% 더 깎아 준다
         const broke = theirs && teams.some((t) => t.id === theirs.id) && inDeficit(save, theirs.id) ? 0.1 : 0
-        const r = evaluateBid({ theirs, player, fee, status, tries, talk: talk + broke + (sellOn ? SELL_ON_CUT : 0), swap: swapOf(theirs, swapId), value: valueOf(player, status[player.id], valueCtx(save, player, data.leagueId)) })
+        const r = evaluateBid({ theirs, player, fee, status, tries, talk: talk + broke, swap: swapOf(theirs, swapId), value: valueOf(player, status[player.id], valueCtx(save, player, data.leagueId)) })
         setSave((s) => ({ ...s, bidTalks: { ...(s.bidTalks || {}), [key]: tries + 1 } }))
         return { ...r, tries: tries + 1, swapId, sellOn }
       },
@@ -940,7 +940,7 @@ export function GameProvider({ children }) {
             const want = amount ? Math.round(amount * 10) / 10 : Math.max(o.ask ?? o.fee * 1.15, Math.round(o.fee * 1.1 * 10) / 10)
             const club = teamsById[o.teamId]?.name || '상대 구단'
             const pName = teamsById[s.teamId]?.players.find((x) => x.id === o.playerId)?.name || '선수'
-            const acts = (fee, last) => [['accept', '✅ 수락', `${eur(fee)}에 판매합니다`], ['sellon', '📎 셀온 붙여 수락', `지금은 ${eur(Math.round(fee * SELL_ON_NOW * 10) / 10)}만 받고, 나중에 다시 팔리면 그 이적료의 ${SELL_ON}%를 받습니다`], ...(last ? [] : [['counter', '↗️ 한 번 더 요구', '더 올려 달라고 합니다']]), ['decline', '❌ 거절', '제안을 거절합니다'], ['nfs', '🔒 판매 불가', '이번 시즌에는 어떤 제안도 받지 않습니다 (다른 제안도 모두 거절)']]
+            const acts = (fee, last) => [['accept', '✅ 수락', `${eur(fee)}에 판매합니다`], ...(last ? [] : [['counter', '↗️ 한 번 더 요구', '더 올려 달라고 합니다']]), ['decline', '❌ 거절', '제안을 거절합니다'], ['nfs', '🔒 판매 불가', '이번 시즌에는 어떤 제안도 받지 않습니다 (다른 제안도 모두 거절)']]
             let follow
             if (want <= o.fee) follow = news(s.round, 'offer', `🤝 ${club}: ${pName} ${eur(o.fee)}에 합의`, `요구한 금액이 이미 제안보다 낮아, 제안 금액 ${eur(o.fee)} 그대로 판매할 수 있습니다.`, { offer: { ...o, tries: (o.tries || 0) + 1 }, actions: acts(o.fee, true) })
             else if (want <= o.cap) follow = news(s.round, 'offer', `🤝 ${club}: ${pName} ${eur(want)}에 합의`, `${club}이(가) 요구를 받아들였습니다. ${eur(want)}에 판매할 수 있습니다.`, { offer: { ...o, fee: want, tries: (o.tries || 0) + 1 }, actions: acts(want, true) })
@@ -949,8 +949,8 @@ export function GameProvider({ children }) {
             else follow = news(s.round, 'offer', `🚪 ${club}: 협상 결렬`, `${club}이(가) 더 이상 금액을 올릴 수 없다며 협상을 접었습니다.`)
             return { ...mark(s, `${eur(want)}을 요구했습니다.`), inbox: [follow, ...mark(s, `${eur(want)}을 요구했습니다.`).inbox] }
           }
-          // 셀온 붙여 수락: 지금은 8% 덜 받고, 이 선수가 다시 팔릴 때 이적료의 15%를 받는다
-          const withSellOn = action === 'sellon'
+          // 셀온은 뺐다(#83): 다른 리그로 간 선수는 다시 팔리지 않아 받을 일이 거의 없었다. 예전 메일의 '셀온 붙여 수락'은 그냥 수락으로 처리
+          const withSellOn = false
           const { teamId, playerId } = item.offer
           const fee = withSellOn ? Math.round(item.offer.fee * SELL_ON_NOW * 10) / 10 : item.offer.fee
           if (!playerId || !teamsById[s.teamId]?.players.some((p) => p.id === playerId)) return mark(s, '이미 선수 구성이 바뀌어 제안이 무효가 됐습니다.')

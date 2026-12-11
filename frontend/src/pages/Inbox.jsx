@@ -36,7 +36,7 @@ export function goOf(m, { mine, inLineup, cupTab } = {}) {
     case 'mom': case 'youth': return [['👥 스쿼드 보기', '/squad']]
     case 'request': return mine ? [['💰 판매 목록 보기', '/transfer?tab=sell'], ['👥 스쿼드', '/squad']] : []
     case 'contract': case 'promise': return [['📝 계약 현황', '/club?tab=contracts']]
-    case 'offer': return [['💰 판매 목록', '/transfer?tab=sell']]
+    case 'offer': return [['📞 이적 담당 연락망에서 비교', '/transfer?tab=sell']]
     case 'trade': return /영입|FA/.test(t) ? [['📋 전술에 넣기', '/tactics'], ['💰 이적 시장', '/transfer']] : [['💰 이적 시장', '/transfer?tab=sell']]
     case 'finance': return /이사회 예산|FFP/.test(t) ? [['💰 재정 보기', '/club?tab=money'], ['🛒 이적 시장', '/transfer']] : [['💰 재정 보기', '/club?tab=money']]
     case 'stadium': return [['🏟️ 경기장', '/club?tab=stadium']]
@@ -123,7 +123,7 @@ export default function Inbox() {
             ) : <>{!t && <PlayerStrip m={m} />}<MailFacts m={m} st={status[m.playerId] || {}} mine={myTeam.players.some((p) => p.id === m.playerId)} save={save} Body={RichText} /></>}
             {m.actions && !m.resolved && m.type !== 'talk' && (
               <div className="options">
-                {m.actions.map(([k, label, desc]) => (
+                {m.actions.filter(([k]) => k !== 'sellon').map(([k, label, desc]) => (
                   <button key={k} className="option" onClick={() => (m.offer ? answerOffer(m.id, k) : answerTalk(m.id, k))}>
                     <strong>{label}</strong><span className="small muted">{desc}</span>
                   </button>

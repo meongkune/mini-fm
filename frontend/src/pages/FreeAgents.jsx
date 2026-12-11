@@ -6,6 +6,7 @@ import { Flag } from '../components/Badges.jsx'
 import { ROSTER_MAX, eur } from '../game/finance.js'
 import { potentialStars } from '../game/trade.js'
 import { playerOvr, useGame } from '../store.jsx'
+import SigningCeremony from '../components/SigningCeremony.jsx'
 
 const POS = ['전체', 'GK', 'DF', 'MF', 'FW']
 const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n)
@@ -59,12 +60,13 @@ export default function FreeAgents() {
           </ul>
         </div>
       )}
-      {pick && <OfferSheet player={pick} ask={wageFor(pick) * 1.1} onClose={() => setPick(null)} offerFA={offerFA} preview={faPreview} cash={transferFunds} />}
+      {pick && <OfferSheet player={pick} ask={wageFor(pick) * 1.1} onClose={() => setPick(null)} offerFA={offerFA} preview={faPreview} cash={transferFunds} myTeam={myTeam} />}
     </>
   )
 }
 
-function OfferSheet({ player, ask, onClose, offerFA, preview, cash }) {
+function OfferSheet({ player, ask, onClose, offerFA, preview, cash, myTeam }) {
+  const [cer, setCer] = useState(false) // 서명 연출
   const [pct, setPct] = useState(100)
   const [years, setYears] = useState(player.age >= 32 ? 1 : 3)
   const [res, setRes] = useState(null)
@@ -97,9 +99,10 @@ function OfferSheet({ player, ask, onClose, offerFA, preview, cash }) {
         )}
         {res && <p className={`notice ${res.ok ? 'ok' : 'bad'}`}>{res.ok ? '✍️ ' : ''}{res.reason}</p>}
         {res?.ok && res.fallout?.length > 0 && <ul className="offer-warn">{res.fallout.map((f) => <li key={f} className="bad">⚠️ {f}</li>)}</ul>}
-        {!res?.ok && <button className="btn wide" onClick={() => setRes(offerFA(player, years, wage))}>제안하기</button>}
+        {!res?.ok && <button className="btn wide" onClick={() => { const r = offerFA(player, years, wage); setRes(r); if (r?.ok) setCer(true) }}>제안하기</button>}
         {res?.ok && <button className="btn wide" onClick={onClose}>확인</button>}
       </div>
+      {cer && <SigningCeremony player={player} to={myTeam} kind="free" terms={[['연봉', `${eur(wage)}/년`], ['계약', `${years}년`], ['계약금', eur(fee)]]} onClose={() => setCer(false)} />}
     </div>
   )
 }
