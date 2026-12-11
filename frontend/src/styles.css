@@ -2378,3 +2378,9 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .md-scorer b { font-size: .84rem; }
 .md-assist { font-size: .72rem; color: var(--muted); font-weight: 600; }
 .md-goals li.a .md-scorer { align-items: flex-end; }
+/* 경기 끝 버튼 묶음: 기자회견(선택)은 보조 모양, '다음 경기'만 주 버튼. 붙지 않게 간격 */
+.press-btn { flex-direction: column; gap: 2px; margin: 6px 0 10px; min-height: 52px; background: var(--panel-2); border-color: var(--line-strong); color: var(--text); }
+.press-btn:hover { border-color: var(--sec, var(--accent)); }
+.press-btn small { display: block; font-size: .68rem; opacity: .65; font-weight: 700; }
+.press-btn + .row { gap: 8px; }
+.press-btn + .row > .btn { flex: 1; }
