@@ -29,11 +29,11 @@ export const LIVE = {
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
   carry: 0.62, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
-  tackleEvery: 3, tackleBase: 0.2, foulBase: 0.065,
+  tackleEvery: 3, tackleBase: 0.2, foulBase: 0.052,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
   shootBias: 0.19, // 슛을 고르는 정도
-  xgK: 0.42, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
+  xgK: 0.39, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
   tire: 0.0003, rest: 0.00003, pressTire: 3.2,
   throughCost: 0.75, // 뒷공간 패스를 아끼는 정도 (낮추면 더 자주 찌른다) // 전력 질주 1초마다 쌓이는 피로 · 쉬는 동안 회복 (최대 20% 느려진다)
   riskW: { possession: 1.7, balanced: 1.25, counter: 1.05, direct: 0.95 },
@@ -462,7 +462,8 @@ function decide(L, p) {
     if (m.id === b.from) v -= 0.3 + (p.gave === m.id ? 0.6 : 0) // 바로 되돌려 주는 패스는 덜 고른다 (방금 그 선수에게 줬다 받은 공이면 더)
     v += (roll('p' + m.id) - 0.5) * 2 * (0.21 - (p.vision ?? 70) / 800) // 시야가 좋을수록 판단이 덜 흔들린다
     { const ri = (L.recent || []).lastIndexOf(m.id); const ago = ri < 0 ? 9 : L.recent.length - 1 - ri; if (ago < LIVE.backPen.length && !giveGo && !third) v -= LIVE.backPen[ago] * (pressure < 2.2 ? 0.4 : 1) } // 방금 준 동료에게 되돌려 주기는 아낀다 (압박받을 때는 덜)
-    { const cp = { kind: 'pass', v, to: m.id, lead, loft, off, third: third && !giveGo, lap: lap && !giveGo && !third, gg: giveGo, gain: um - u, space }; if (!off && (!bp || v > bp.v)) bp = cp; if (v > best.v) best = cp }
+    { const cp = { kind: 'pass', v, to: m.id, lead, loft, off, third: third && !giveGo, lap: lap && !giveGo && !third, gg: giveGo, gain: um - u, space }; if (!bp || v > bp.v) bp = cp; // 오프사이드 위치의 동료도 후보다(위에서 시야에 따라 깎았다) — 가끔 걸린다
+      if (v > best.v) best = cp }
   }
   // ── 뒷공간 패스: 수비 라인 뒤 빈 곳으로 찔러 주고, 침투하는 동료와 수비가 그 공을 향해 달린다 ──
   //   수비 라인이 높을수록 뒤가 넓어 위협적이고(하이 블록의 대가), 라인이 낮으면 공간이 없어 거의 쓸 수 없다
@@ -1000,7 +1001,7 @@ export function stepLive(L, dt = LIVE.dt) {
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
         const pWin = clamp(LIVE.tackleBase + (tk.tackle - owner.tech) / 180 + hard * 0.025 - (tk.tired ?? 0) * 0.6 + (owner.tired ?? 0) * 0.3, 0.05, 0.45) * (shielded ? LIVE.shieldK : 1) + (chased ? clamp((tk.pace - owner.pace) * 0.3, -0.16, 0.25) : 0) // 지친 선수는 태클이 늦다 · 뒤에서 따라잡았을 때는 속도 차가 가른다(훨씬 빠르면 어깨를 넣고, 겨우 붙었으면 헛발)
         // · 등지고 지키는 공은 뺏기 어렵다
-        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.12 : 1) * (shielded ? 1.3 : 1) * (chased ? 1.6 : 1) // 뒤에서 건드리면 반칙이 잦다 · 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
+        const pFoul = LIVE.foulBase * tk.aggr * clamp(1 + (70 - (tk.disc ?? 70)) / 70, 0.5, 1.7) * (1 + hard * 0.28) * (inBox(owner.side, owner.x, owner.y) ? 0.08 : 1) * (shielded ? 1.3 : 1) * (chased ? 1.6 : 1) // 뒤에서 건드리면 반칙이 잦다 · 규율이 낮거나 거칠게 붙으면 반칙이 잦다. 박스 안에서는 조심한다
         if (r < pWin && uOf(tk.side, tk.x) < 20 && L.t - (L.lastCorner ?? -99) > 12 && rng.random() < 0.3) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); deflectOut(L, tk) } // 걷어낸 공이 골라인 밖으로
         else if (r < pWin && Math.min(owner.y, H - owner.y) < 17 && rng.random() < 0.6 * LIVE.throwOut) { L.stats[tk.side].tackles++; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id, out: true }); sideOut(L, tk) } // 옆줄 근처에서 걷어낸 공은 밖으로 나간다 → 스로인
         else if (r < pWin) { L.stats[tk.side].tackles++; b.owner = tk.id; tk.think = 0.4; owner.stun = 0.7; b.from = null; L.events.push({ t: L.t, type: 'tackle', side: tk.side, p: tk.id, from: owner.id }); turnover(L, tk.side) }
