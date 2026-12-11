@@ -28,7 +28,7 @@ export const LIVE = {
   headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
-  carry: 0.55, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
+  carry: 0.72, // 압박 없이 공을 몰 때의 빠르기(배) — 낮추면 서두르지 않고 걸어 나온다
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.036,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
@@ -82,6 +82,7 @@ export const LIVE = {
   devStagger: 1, // 박스 앞에 한 줄로 몰리지 않게: 측면 미드필더는 폭을 지키고, 수비형 미드필더가 없으면 가운데 미드필더 하나가 공 뒤에서 받쳐 준다 (0이면 예전처럼 모두 박스 앞으로)
   devShot: 1.6, devXg: 0.09, // 기다리는 동안 참는 슛: 득점 확률이 이보다 낮은 것만 (괜찮은 기회는 혼자여도 때린다) // 기다리는 동안 확률 낮은 슛을 참는 정도
   devCalm: { possession: 0.7, balanced: 0.55, direct: 0.15, counter: 0 }, // 동료가 다 와 있어도, 전개 시간 안에서는 가망 없는 먼 슛과 위험한 패스를 아끼는 정도
+  firstMove: 1, // 공을 받으면 서서 생각하지 않는다: 수비가 붙어 있으면 반대쪽으로 공을 돌려 놓고, 비어 있으면 앞의 빈 곳으로 몰고 나가며 다음 판단을 한다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
   contain: 1, // 내려앉은 수비는 골문에서 먼 곳의 공 가진 선수에게 덤비지 않고 앞을 막아선다 (강한 압박 팀·압박 신호 때는 덤빈다)
@@ -883,6 +884,7 @@ export function stepLive(L, dt = LIVE.dt) {
       else { owner.drib = null; act(L, owner, c) }
     }
     if (b.owner === owner.id) {
+      if (LIVE.firstMove && owner.drib && (owner.hold ?? 0) > L.t && dist(owner, owner.drib) < 1.2) owner.drib = { x: clamp(owner.drib.x + dir * 4, 2, W - 2), y: owner.drib.y } // 몰던 자리에 닿았으면 서지 않고 조금 더 나아간다
       if (owner.drib) { owner.tx = owner.drib.x; owner.ty = owner.drib.y; owner.sprint = (pressure > 3 || (owner.burst ?? 0) > L.t) && !((owner.hold ?? 0) > L.t) }
       else { owner.tx = owner.x + dir * 1.5; owner.ty = owner.y }
       // 압박: 가까운 수비가 붙고, 붙으면 태클을 시도한다
@@ -1388,6 +1390,13 @@ export function stepLive(L, dt = LIVE.dt) {
         }
         win.think = inBox(win.side, win.x, win.y) ? 0.12 : LIVE.hold * lerp(0.45, 1.0, rng.random()) * (b.from && from && from.side !== win.side ? 1.2 : 1) * (nearOppDist(L, win) < 2.5 ? 0.6 : 1) // 박스 안에서는 바로 때리거나 내준다
         win.drib = null
+        if (LIVE.firstMove && !win.gk && !inBox(win.side, win.x, win.y)) {
+          const dd = dirOf(win.side), o = nearest(L, 1 - win.side, win), od = o ? Math.max(0.5, dist(o, win)) : 99
+          if (od < 3.5) win.drib = { x: clamp(win.x + ((win.x - o.x) / od) * 3, 2, W - 2), y: clamp(win.y + ((win.y - o.y) / od) * 3, 3, H - 3) } // 붙은 수비 반대쪽으로 첫 터치
+          else { let ay = 0, blocked = false; for (const q of L.players) if (q.side !== win.side) { const dx = (q.x - win.x) * dd; if (dx > 0 && dx < 9 && Math.abs(q.y - win.y) < 5) { ay += (win.y - q.y > 0 ? 1 : -1) * (9 - dx); if (dx < 5 && Math.abs(q.y - win.y) < 2.5) blocked = true } }
+            win.drib = { x: clamp(win.x + dd * (blocked ? 1.5 : 5), 2, W - 2), y: clamp(win.y + clamp(ay, -5, 5), 3, H - 3) } }
+          win.hold = L.t + win.think // 앞이 비었으면 몰고 나간다 · 막혔으면 옆으로 비킨다
+        }
         L.pendingOff = null
       }
     }
