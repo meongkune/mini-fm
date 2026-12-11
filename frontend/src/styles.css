@@ -53,7 +53,7 @@
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
   /* 숫자·제목용 좁고 굵은 스포츠 글꼴(중계 화면 느낌), 한글은 Pretendard로 */
-  --font-num: 'Barlow Condensed', 'Pretendard Variable', 'Pretendard', sans-serif;
+  --font-num: 'Barlow Condensed', 'Latin Ext', 'Pretendard Variable', 'Pretendard', sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -61,7 +61,7 @@ html, body { margin: 0; }
 body {
   background: var(--bg-deep) radial-gradient(900px 500px at 50% -10%, #1a2232 0%, transparent 70%);
   color: var(--text);
-  font-family: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-family: 'Latin Ext', 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   line-height: 1.45;
   min-height: 100vh;
 }
@@ -2369,3 +2369,12 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .tab-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #111; font-size: .68rem; font-weight: 900; }
 /* 이적 카드 둘째 줄(구단·리그·나이·바이아웃 표시): 좁으면 잘리지 말고 다음 줄로 */
 .mkc-main small { flex-wrap: wrap; white-space: normal; row-gap: 2px; }
+
+/* 선수 이름의 라틴 확장 글자(ć·š·ø·ł…): Pretendard가 'c´'처럼 어색하게 그려서 이 범위만 시스템 글꼴로 */
+@font-face { font-family: 'Latin Ext'; src: local('Segoe UI'), local('SegoeUI'), local('Helvetica Neue'), local('Arial'); unicode-range: U+0100-024F, U+0300-036F, U+1E00-1EFF; font-weight: 100 900; }
+/* 경기 기록 골: 득점자 아래 줄에 도움(👟) — 괄호 대신 */
+.md-goals li { padding: 7px 10px; }
+.md-scorer { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.md-scorer b { font-size: .84rem; }
+.md-assist { font-size: .72rem; color: var(--muted); font-weight: 600; }
+.md-goals li.a .md-scorer { align-items: flex-end; }

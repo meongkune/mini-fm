@@ -75,7 +75,7 @@ export function MatchDetail({ r, teamsById, myId, onClose }) {
             {goals.map((g, i) => (
               <li key={i} className={g.team === r.home ? 'h' : 'a'}>
                 <span className="md-min">{g.minute}'</span>
-                <span>⚽ <b>{g.name}</b>{g.assist_name ? <small className="muted"> (도움 {g.assist_name})</small> : null}</span>
+                <span className="md-scorer"><b>⚽ {g.name}</b>{g.assist_name && <small className="md-assist" title="도움">👟 {g.assist_name}</small>}</span>
               </li>
             ))}
           </ul>
