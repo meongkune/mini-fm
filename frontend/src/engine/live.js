@@ -93,6 +93,7 @@ export const LIVE = {
   sureShot: 0.2, // 들어갈 확률이 이만큼 넘으면 패스를 따지지 않고 쏜다 (open-football의 '바로 슛' 문)
   gates: 1, gateEvery: 0.4, // 공 가진 선수의 판단(open-football 방식): 정해진 간격으로 기다리지 않고 0.4초마다 순서대로 묻는다 — 슛·걷어내기 → 1대1 → 억지로 놓는 시계 → 침투·원투 패스 → 패스할 마음이 기준선을 넘었나 → 아니면 몰고 간다
   duelCorner: 0, // 골라인 근처에서 엉켜 막힌 공을 코너로 줄지(1) 스로인으로만 줄지(0) — 코너가 실제의 1.5배라 끔
+  contact: 1, tackleRate: 0.8, // 수비 접촉(open-football jockeying/duel): 공 가진 선수의 골문 쪽 1m에 붙어 서고, 닿아 있는 동안 초당 이 확률로 태클을 건다(자기 박스 안에서는 0.44배) — 정해진 간격으로 기다리지 않는다. 한 번 걸면 1초 뒤에 다시 걸 수 있다
   jockeyTo: 80, // 여기(공 가진 팀 기준 전진 m)까지만 물러서며 막는다 — 그 안쪽에서는 바짝 붙는다
   jockey: 2, coverD: 5, // 붙은 수비는 태클할 차례가 올 때까지 두 발 앞에서 길을 막는다(포개지지 않는다) · 둘째 수비는 달려들지 않고 이만큼 뒤 안쪽에서 받친다
   shieldK: 0.4, // 등지고 공을 지키는 선수에게 들어간 태클이 성공하는 비율(배)
@@ -979,13 +980,13 @@ export function stepLive(L, dt = LIVE.dt) {
           return false
         })()) { /* 지연: 공 가진 선수의 앞을 막되 옆으로 내주는 길도 가린다 — 동료가 돌아오면(비어 있는 공격수가 없어지면) 붙는다 */ }
         else if (contain) { if (i === 0) { o.tx = owner.x + dir * 2.3; o.ty = owner.y + inside * 0.7; o.sprint = dist(o, owner) > 4 } else { o.tx = owner.x + dir * 5; o.ty = owner.y + inside * (i === 1 ? 4 : -4.5); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 5 } } // 막아서기: 골문에서 먼 곳에서는 덤비지 않고 두 발 앞에서 길을 막는다 (둘째는 안쪽 패스 길)
-        else if (i === 0) { const behind = LIVE.chase && (o.x - owner.x) * dir < -0.5 && Math.hypot(owner.vx ?? 0, owner.vy ?? 0) > 3; const wait = behind ? 0 : LIVE.jockey && L.tackleT > 0.35 && uo < LIVE.jockeyTo ? LIVE.jockey : 0.6; if (behind) { o.tx = owner.x + (owner.vx ?? 0) * 0.3; o.ty = owner.y + (owner.vy ?? 0) * 0.3; o.sprint = true; o.hard = uo < 66 } else { o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
+        else if (i === 0) { const behind = LIVE.chase && (o.x - owner.x) * dir < -0.5 && Math.hypot(owner.vx ?? 0, owner.vy ?? 0) > 3; const wait = behind ? 0 : LIVE.contact ? 1 : LIVE.jockey && L.tackleT > 0.35 && uo < LIVE.jockeyTo ? LIVE.jockey : 0.6; if (behind) { o.tx = owner.x + (owner.vx ?? 0) * 0.3; o.ty = owner.y + (owner.vy ?? 0) * 0.3; o.sprint = true; o.hard = uo < 66 } else { o.tx = owner.x + dir * wait + (wait > 1 ? (owner.vx ?? 0) * 0.5 : 0); o.ty = owner.y + inside * 0.5 + (wait > 1 ? (owner.vy ?? 0) * 0.5 : 0); o.sprint = dist(o, { x: o.tx, y: o.ty }) > 0.8 || !wait; o.hard = uo < 66 } } // 첫 수비: 안쪽을 막으며 붙어 바깥으로 몬다 (자기 골문 앞이 아닌 곳에서 달려드는 것은 체력이 많이 든다)
         else if (i === 1) { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD : 2.4; o.tx = owner.x + dir * cd; o.ty = owner.y + inside * (cd > 3 ? 3 : 2.2); o.sprint = cd < 3 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 3 && uo < 66 } // 커버: 첫 수비가 뚫렸을 때의 안쪽 길
         else { const cd = LIVE.coverD && !trig && uo < 80 ? LIVE.coverD + 1 : 3.2; o.tx = owner.x + dir * cd; o.ty = owner.y - inside * (cd > 4 ? 5 : 3); o.sprint = cd < 4 || dist(o, { x: o.tx, y: o.ty }) > 6; o.hard = cd < 4 && uo < 66 } // 균형: 반대 출구
       })
       L.tackleT -= dt
       const tk = dfn[0]
-      if (LIVE.duelMax && tk && !contain && !owner.gk) {
+      if (LIVE.duelMax && !LIVE.contact && tk && !contain && !owner.gk) {
         if (L.duelId === owner.id && dist(tk, owner) < 2.6) L.duelT = (L.duelT ?? 0) + dt; else { L.duelId = owner.id; L.duelT = 0 }
         const edge = Math.min(owner.y, H - owner.y) < 9 || uo > 88
         if (L.duelT > (edge ? LIVE.duelEdge : LIVE.duelMax)) L.tackleT = Math.min(L.tackleT, 0)
@@ -993,9 +994,9 @@ export function stepLive(L, dt = LIVE.dt) {
       const oSp = Math.hypot(owner.vx ?? 0, owner.vy ?? 0)
       const chased = !!LIVE.chase && !!tk && (tk.x - owner.x) * dir < -0.3 && oSp > 3 // 뒤에서 쫓아와 붙었다
       if (chased && dist(tk, owner) < 1.2 && L.tackleT > 0 && (L.chaseId !== owner.id || L.t - (L.chaseT ?? -9) > 2.5)) { L.tackleT = 0; L.chaseId = owner.id; L.chaseT = L.t } // 따라잡은 순간 한 번 승부한다
-      if (tk && dist(tk, owner) < (chased ? 1.2 : contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
+      if (tk && dist(tk, owner) < (chased ? 1.2 : contain ? 1.3 : uo > 70 ? LIVE.lunge : 1.5) && L.tackleT <= 0 && !owner.gk && (!LIVE.contact || chased || rng.random() < 1 - Math.pow(1 - clamp(LIVE.tackleRate * (0.75 + press / 200) * (inBox(owner.side, owner.x, owner.y) ? 0.44 : 1) * (uo > 70 ? 1.3 : 1), 0, 0.95), dt))) { // 자기 골문 앞에서는 몸을 던져서라도 막는다
         L.duelT = 0
-        L.tackleT = LIVE.tackleEvery * (uo > 68 ? 0.9 : 1.2 - press / 300) // 압박이 강하면 더 자주 달려든다. 자기 골문 앞에서는 누구나 붙는다
+        L.tackleT = LIVE.contact ? 1 : LIVE.tackleEvery * (uo > 68 ? 0.9 : 1.2 - press / 300) // 압박이 강하면 더 자주 달려든다. 자기 골문 앞에서는 누구나 붙는다
         const r = rng.random()
         if (chased) L.events.push({ t: L.t, type: 'chase', side: tk.side, p: tk.id, from: owner.id, dv: Math.hypot(tk.vx ?? 0, tk.vy ?? 0) - oSp, dp: tk.pace - owner.pace })
         const hard = T2.tackling === 'hard' ? 1 : T2.tackling === 'soft' ? -1 : 0
