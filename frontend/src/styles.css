@@ -43,7 +43,7 @@
   --sec-club: #a3e635;
   --sec: var(--accent);
   /* 선수 등급 색 (카드) */
-  --tier-elite: #7c5cff;  --tier-elite-ink: #ffffff;
+  --tier-elite: #38bdf8;  --tier-elite-ink: #04233a;
   --tier-gold: #e9c46a;   --tier-gold-ink: #3a2a00;
   --tier-silver: #c3c7d1; --tier-silver-ink: #22252c;
   --tier-bronze: #c98b5a; --tier-bronze-ink: #3b1e08;
@@ -160,12 +160,12 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   background: rgba(0, 0, 0, .1); border-top: 1px solid rgba(255, 255, 255, .25);
 }
 .pcard:active { transform: scale(.96); }
-.pcard.tier-elite  { --tier-bg: linear-gradient(160deg, #a58bff 0%, #6a4cf0 48%, #3a2a9e 100%); --tier-ink: #fff; }
+.pcard.tier-elite  { --tier-bg: linear-gradient(160deg, #b8ecff 0%, #3fa7dc 48%, #17456f 100%); --tier-ink: #fff; }
 .pcard.tier-gold   { --tier-bg: linear-gradient(160deg, #fbe7a1 0%, #e6bb52 50%, #b5862a 100%); --tier-ink: #3a2a00; }
 .pcard.tier-silver { --tier-bg: linear-gradient(160deg, #f4f6fa 0%, #c6cad4 52%, #8d93a1 100%); --tier-ink: #22252c; }
 .pcard.tier-bronze { --tier-bg: linear-gradient(160deg, #f0c09c 0%, #c98b5a 52%, #8f5a35 100%); --tier-ink: #351a07; }
 .pcard:not(.on) { filter: saturate(.75) brightness(.86); }
-.pcard.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent), 0 8px 18px color-mix(in srgb, var(--sec) 45%, transparent); }
+.pcard.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--sec), 0 8px 18px color-mix(in srgb, var(--sec) 45%, transparent); }
 .pc-top { position: absolute; top: 7px; left: 8px; display: flex; flex-direction: column; align-items: center; line-height: 1; z-index: 1; }
 .pc-ovr { font-size: 1.45rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
 .pc-pos { margin-top: 2px; font-size: .58rem; font-weight: 900; letter-spacing: .6px; }
@@ -744,7 +744,7 @@ html.framed body { overflow: hidden; height: 100vh; }
 
 .podium { display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 8px; margin-bottom: 12px; }
 .pod { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px 10px; border-radius: 14px; text-align: center; color: var(--tier-ink); background: var(--tier-bg); box-shadow: 0 8px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35); min-width: 0; }
-.pod.tier-elite { --tier-bg: linear-gradient(160deg, #a58bff 0%, #6a4cf0 48%, #3a2a9e 100%); --tier-ink: #fff; }
+.pod.tier-elite { --tier-bg: linear-gradient(160deg, #b8ecff 0%, #3fa7dc 48%, #17456f 100%); --tier-ink: #fff; }
 .pod.tier-gold { --tier-bg: linear-gradient(160deg, #fbe7a1 0%, #e6bb52 50%, #b5862a 100%); --tier-ink: #3a2a00; }
 .pod.tier-silver { --tier-bg: linear-gradient(160deg, #f4f6fa 0%, #c6cad4 52%, #8d93a1 100%); --tier-ink: #22252c; }
 .pod.tier-bronze { --tier-bg: linear-gradient(160deg, #f0c09c 0%, #c98b5a 52%, #8f5a35 100%); --tier-ink: #351a07; }
@@ -1835,7 +1835,7 @@ a.dt-chip { color: inherit; text-decoration: none; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 /* 시작 화면 */
 /* 배경: Blender로 렌더한 밤 경기장 (public/scenes/title.webp) — 가운데 위 어두운 하늘에 로고·버튼이 얹힌다 */
-.title-screen { min-height: 100%; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; color: var(--text, #eee); background: linear-gradient(180deg, rgba(13,11,22,.25) 0%, rgba(13,11,22,.45) 55%, rgba(13,11,22,.92) 100%), radial-gradient(ellipse at 50% 30%, rgba(42,31,79,.35), transparent 70%), #0d0b16 url(/scenes/title.webp) 50% 62% / cover no-repeat; }
+.title-screen { min-height: 100%; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; color: var(--text, #eee); background: linear-gradient(180deg, rgba(8,10,15,.25) 0%, rgba(8,10,15,.45) 55%, rgba(8,10,15,.92) 100%), radial-gradient(ellipse at 50% 30%, rgba(30,40,60,.35), transparent 70%), #0d0b16 url(/scenes/title.webp) 50% 62% / cover no-repeat; }
 .title-inner { width: 100%; max-width: 420px; text-align: center; }
 .title-logo { font-size: 3rem; line-height: 1; }
 .title-inner h1 { margin: 8px 0 4px; font-size: 2.2rem; letter-spacing: .5px; }
@@ -2152,7 +2152,7 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
 .std-grade.g1 { color: #93c5fd; background: rgba(59,130,246,.14); }
 .std-grade.g2 { color: #86efac; background: rgba(34,197,94,.14); }
 .std-grade.g3 { color: #fcd34d; background: rgba(245,158,11,.16); }
-.std-grade.g4 { color: #f0abfc; background: rgba(217,70,239,.16); }
+.std-grade.g4 { color: var(--warn-fg); background: var(--warn-bg); }
 .std-build li.on, .std-pick-ups li.on { border-color: rgba(96,165,250,.7); background: rgba(59,130,246,.1); }
 .sb-btns { display: flex; gap: 4px; }
 .sb-eye.on { background: rgba(59,130,246,.3); }

@@ -316,7 +316,7 @@ export default function MatchPitch({ home, away, lineups, tick, duration = 300, 
   return (
     <div className="pitch-stage" style={{ '--move': `${move}ms`, '--fly': `${fly}ms` }}>
       <div className="pitch-hud">
-        <span className="hud-dot" style={{ background: tick ? teams[tick.t].color : '#94a3b8' }} />
+        <span className="hud-dot" style={{ background: tick ? teams[tick.t].color : 'var(--muted)' }} />
         {attackLabel}
         {tick?.k === 'save' && stage === 1 && <em> · 🧤 선방!</em>}
         {tick?.k === 'miss' && stage === 1 && <em> · 빗나감</em>}

@@ -78,7 +78,7 @@ export function Flag({ nation, size = 16 }) {
 /** 팀 색 유니폼 + 등번호 */
 // 셔츠 음영(Blender 렌더, public/scenes/kit-shade.png)의 알파로 구단 색을 칠하고, 그림을 곱하기로 얹어 주름·입체감을 낸다.
 const KIT_SHADE = `${import.meta.env.BASE_URL || '/'}scenes/kit-shade.png`
-export function Kit({ color = '#7c5cff', number, size = 26 }) {
+export function Kit({ color = '#64748b', number, size = 26 }) {
   const fg = ink(color)
   const id = `kit${useId().replace(/:/g, '')}`
   return (

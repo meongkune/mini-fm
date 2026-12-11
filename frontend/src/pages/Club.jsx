@@ -262,7 +262,7 @@ function FinancePanel({ f, bill, save, setTicket, setWageRatio, setBudgetShift, 
           <div><span>홈경기당 관중 수입</span><b>{eur(perGame)}</b></div>
           <div><span>홈경기마다 민심</span><b className={g.dFans < 0 ? 'bad-text' : g.dFans > 0 ? 'good-text' : ''}>{g.dFans > 0 ? '+' : ''}{g.dFans}</b></div>
         </div>
-        {save.stadium && !save.stadium.real && cw.sellout && cw.demand - cw.seats > 1000 && <p className="small" style={{ margin: '6px 0 0', color: '#93c5fd' }}>🎟️ 매진 — 표를 못 구한 팬 {(cw.demand - cw.seats).toLocaleString()}명. 가격을 올려도 매진이 이어질 수 있고(대신 민심이 내려감), 위 홈구장에서 증축하면 관중 수입이 늘어납니다.</p>}
+        {save.stadium && !save.stadium.real && cw.sellout && cw.demand - cw.seats > 1000 && <p className="small" style={{ margin: '6px 0 0', color: 'var(--info-fg)' }}>🎟️ 매진 — 표를 못 구한 팬 {(cw.demand - cw.seats).toLocaleString()}명. 가격을 올려도 매진이 이어질 수 있고(대신 민심이 내려감), 위 홈구장에서 증축하면 관중 수입이 늘어납니다.</p>}
         {f.last?.att !== undefined && <p className="small muted" style={{ marginBottom: 0 }}>지난 홈경기: 관중 {Math.round(f.last.att * 100)}% (가격 {f.last.pct > 0 ? '+' : ''}{f.last.pct}%)</p>}
       </div>
     </>

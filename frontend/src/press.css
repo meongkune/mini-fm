@@ -57,7 +57,7 @@
 .press-opts { display: grid; gap: 8px; }
 @media (min-width: 640px) { .press-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .press-opt { position: relative; text-align: left; display: grid; align-content: start; gap: 3px; padding: 11px 14px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); border-left: 4px solid var(--t); background: rgba(16,14,28,.88); color: #fff; font: inherit; cursor: pointer; transition: transform .15s, background .15s, box-shadow .15s; animation: rise .35s calc(var(--i) * 70ms) ease-out both; }
-.press-opt:hover, .press-opt:focus-visible { transform: translateY(-2px); background: rgba(30,26,52,.95); box-shadow: 0 8px 24px color-mix(in srgb, var(--t) 35%, transparent); outline: none; }
+.press-opt:hover, .press-opt:focus-visible { transform: translateY(-2px); background: color-mix(in srgb, var(--panel-2) 95%, transparent); box-shadow: 0 8px 24px color-mix(in srgb, var(--t) 35%, transparent); outline: none; }
 .po-tone { justify-self: start; font-size: .62rem; font-weight: 900; letter-spacing: .5px; padding: 1px 7px; border-radius: 99px; color: var(--bg-deep); background: var(--t); }
 .press-opt b { font-size: .92rem; }
 .po-line { font-size: .78rem; color: rgba(255,255,255,.72); line-height: 1.45; }

@@ -120,7 +120,7 @@ function DesktopApp() {
   useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [pathname])
   const opp = nextFixture && (nextFixture.isHome ? nextFixture.awayTeam : nextFixture.homeTeam)
   return (
-    <div className="desk" data-sec={secOf(pathname)} style={{ '--c': myTeam?.color || '#7c5cff' }}>
+    <div className="desk" data-sec={secOf(pathname)} style={{ '--c': myTeam?.color || '#64748b' }}>
       <aside className="side">
         <Link to="/" className="side-brand"><span className="logo">⚽</span><strong>Mini FM</strong></Link>
         {myTeam && (

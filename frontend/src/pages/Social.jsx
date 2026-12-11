@@ -34,7 +34,7 @@ export default function Social() {
         <div className="sh-meters">
           <div><small>팬 민심</small><b>{fIcon} {Math.round(fans)}</b><span>{fText}</span><i className="meter"><i style={{ width: `${fans}%` }} /></i></div>
           <div><small>최근 팬 반응</small><b>{buzz == null ? '—' : `${buzz}%`}</b><span>{buzz == null ? '아직 없음' : '긍정'}</span><i className="meter"><i style={{ width: `${buzz ?? 0}%`, background: 'var(--win)' }} /></i></div>
-          <div><small>언론 관계</small><b>{mIcon} {Math.round(save.media ?? 50)}</b><span>{mText}</span><i className="meter"><i style={{ width: `${save.media ?? 50}%`, background: '#60a5fa' }} /></i></div>
+          <div><small>언론 관계</small><b>{mIcon} {Math.round(save.media ?? 50)}</b><span>{mText}</span><i className="meter"><i style={{ width: `${save.media ?? 50}%`, background: 'var(--info)' }} /></i></div>
         </div>
         <p className="small muted sh-why">언론 관계는 기자회견 답변으로 오르내립니다(차분·존중하면 +, 도발·판정 탓·막말은 −). 30 아래로 떨어지면 기자들이 더 날카로운 질문을 합니다. 팬 민심은 경기 결과·티켓 가격·기자회견에 따라 바뀌고 홈 응원과 스폰서·상품 매출에 영향을 줍니다 — <Link className="link" to="/club">구단 운영</Link>에서 확인.</p>
         {tags.length > 0 && (

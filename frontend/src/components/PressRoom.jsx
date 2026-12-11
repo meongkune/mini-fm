@@ -6,8 +6,9 @@ import SocialPost from './SocialPost.jsx'
 import { OUTLETS, aiOption, classifyAnswer, followUpQuestion, fxChips, mediaLabel, pressPlayerFacts } from '../game/press.js'
 import { sayToPress } from '../game/aiTalk.js'
 
-const TRUTH = { false: ['사실과 다른 말', '#ef4444'], unverifiable: ['확인 안 된 주장', '#f59e0b'] }
-const TONE = { calm: ['차분', '#60a5fa'], soft: ['온화', '#22c55e'], bold: ['강경', '#f59e0b'], harsh: ['도발·비판', '#ef4444'] }
+// 색은 styles.css 의미 색 토큰: 나쁨=빨강, 주의=주황, 정보=파랑, 좋음=초록
+const TRUTH = { false: ['사실과 다른 말', 'var(--bad)'], unverifiable: ['확인 안 된 주장', 'var(--warn)'] }
+const TONE = { calm: ['차분', 'var(--info-fg)'], soft: ['온화', 'var(--good)'], bold: ['강경', 'var(--warn)'], harsh: ['도발·비판', 'var(--bad)'] }
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 한 글자씩 찍히는 질문 (누르면 바로 다 보임) */
@@ -100,7 +101,7 @@ export default function PressRoom({ ctx, questions: initial, onAnswer, onClose, 
   const total = sumFx(answers.filter(Boolean).map((a) => a.fx))
   const wall = Array.from({ length: 52 }, (_, i) => i)
   return (
-    <div className="press" role="dialog" aria-modal="true" aria-label={ctx.kind === 'pre' ? '경기 전 기자회견' : '경기 후 기자회견'} style={{ '--c': ctx.team.color || '#7c5cff' }}>
+    <div className="press" role="dialog" aria-modal="true" aria-label={ctx.kind === 'pre' ? '경기 전 기자회견' : '경기 후 기자회견'} style={{ '--c': ctx.team.color || '#64748b' }}>
       {/* 배경: Blender로 렌더한 기자회견장. 뒤 보드 자리에 구단 색과 엠블럼·이름을 얹는다 */}
       <div className="press-bg" aria-hidden="true"><div className="press-clip"><div className="press-shot">
         <div className="press-wall">
@@ -149,7 +150,7 @@ export default function PressRoom({ ctx, questions: initial, onAnswer, onClose, 
                     </button>
                   ))}
                   {!writing ? (
-                    <button className="press-opt press-own" style={{ '--t': '#e5e7eb', '--i': q.options.length }} onClick={() => setWriting(true)}>
+                    <button className="press-opt press-own" style={{ '--t': 'var(--text)', '--i': q.options.length }} onClick={() => setWriting(true)}>
                       <span className="po-tone">직접</span>
                       <b>✍️ 내 말로 답하기</b>
                       <span className="po-line">쓴 문장의 뜻·말투·사실 여부를 기자들이 읽고, 애매하거나 사실과 다르면 다시 캐묻습니다</span>
@@ -175,7 +176,7 @@ export default function PressRoom({ ctx, questions: initial, onAnswer, onClose, 
                       <span className="pa-read">
                         기자들의 해석: <b>{cur.opt.as}</b>{cur.opt.rude ? ' + 막말 논란' : ''}
                         {TRUTH[cur.opt.truth] && <em className="pa-truth" style={{ '--t': TRUTH[cur.opt.truth][1] }}>{TRUTH[cur.opt.truth][0]}</em>}
-                        {cur.opt.intensity >= 3 && <em className="pa-truth" style={{ '--t': '#ef4444' }}>격한 어조</em>}
+                        {cur.opt.intensity >= 3 && <em className="pa-truth" style={{ '--t': 'var(--bad)' }}>격한 어조</em>}
                         {cur.opt.why && <small> — {cur.opt.why}</small>}
                       </span>
                     )}

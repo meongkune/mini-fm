@@ -3,7 +3,7 @@ import '../press.css'
 import { useState } from 'react'
 import { compact } from '../game/press.js'
 
-const KIND = { press: ['언론', '#60a5fa'], pundit: ['해설가', '#f59e0b'], player: ['선수', '#22c55e'], club: ['구단 공식', '#a78bfa'], fan: ['팬', '#94a3b8'], rival: ['상대 팬', '#ef4444'] }
+const KIND = { press: ['언론', 'var(--info-fg)'], pundit: ['해설가', 'var(--warn)'], player: ['선수', 'var(--good)'], club: ['구단 공식', 'var(--sec-club)'], fan: ['팬', 'var(--muted)'], rival: ['상대 팬', 'var(--bad)'] }
 const hue = (s = '') => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h }
 
 /** 해시태그·멘션 강조 */

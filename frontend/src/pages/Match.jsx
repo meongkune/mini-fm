@@ -328,7 +328,7 @@ export default function Match() {
         duration={live ? delay : 300}
         scorerName={lastTick?.p ? byId[lastTick.p]?.name : ''}
         idleLabel={phase === 'ht' ? '하프타임' : phase === 'ft' ? '경기 종료' : paused ? '일시정지' : '킥오프 대기'}
-        caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#7c5cff') }}
+        caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#94a3b8') }}
       />
       </div>
       <div className="ml-side">

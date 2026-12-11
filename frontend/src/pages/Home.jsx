@@ -372,7 +372,7 @@ function SeasonEnd({ review, rank, history, onNext, team, save, onPick, won = []
     <div className="season-end">
       {won.length > 0 && (
         // 우승 시상식: Blender로 렌더한 시상대 그림(public/scenes/ceremony.webp) 위에 구단 색 빛과 든 트로피
-        <div className="se-ceremony" style={{ '--c': team.color || '#7c5cff' }}>
+        <div className="se-ceremony" style={{ '--c': team.color || '#64748b' }}>
           <div className="se-cer-text">
             <strong>🏆 우승!</strong>
             <span>{won.map((w) => w.name).join(' · ')}</span>
