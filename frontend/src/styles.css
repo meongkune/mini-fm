@@ -2251,11 +2251,18 @@ section > .issue-box { margin: 0 0 12px; padding: 10px; border-radius: var(--rad
   content: ""; position: absolute; left: 0; right: 0; top: 0; height: 380px; z-index: -1; pointer-events: none;
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--c, var(--sec)) 30%, transparent) 0%, transparent 55%),
-    linear-gradient(180deg, rgba(8,10,15,.15) 0%, rgba(8,10,15,.55) 55%, var(--bg) 100%);
+    linear-gradient(180deg, rgba(8,10,15,.3) 0%, rgba(8,10,15,.62) 55%, var(--bg) 100%);
   mix-blend-mode: normal;
 }
 [data-sec="home"] main::before { background-image: url(/scenes/sec-home.webp); }
 [data-sec="squad"] main::before { background-image: url(/scenes/sec-squad.webp); background-position: center 40%; }
+[data-sec="inbox"] main::before { background-image: url(/scenes/sec-inbox.webp); background-position: center 45%; }
+[data-sec="tactics"] main::before { background-image: url(/scenes/sec-tactics.webp); background-position: center 40%; }
+[data-sec="league"] main::before { background-image: url(/scenes/sec-league.webp); background-position: center 35%; }
+[data-sec="transfer"] main::before { background-image: url(/scenes/sec-transfer.webp); background-position: center 55%; }
+[data-sec="club"] main::before { background-image: url(/scenes/sec-club.webp); background-position: center 40%; }
+[data-sec="social"] main::before { background-image: url(/scenes/press.webp); background-position: center 35%; }
+[data-sec="match"] main::before { background-image: url(/scenes/title.webp); background-position: center 30%; }
 @media (max-width: 760px) { [data-sec] main::before, [data-sec] main::after { height: 260px; } }
 
 /* 페이지 제목: 굵은 스포츠 제목 + 비스듬한 화면 색 띠 */
@@ -2332,5 +2339,10 @@ html:not(.desktop) .th-line small { margin-right: 8px; }
 .versus { margin: 16px 0 10px; }
 .versus strong { font-size: 1.02rem; font-weight: 800; }
 /* 장면 배경이 있는 화면: 제목 줄을 키워 장면이 보이는 '머리 띠'를 만든다 */
-[data-sec="squad"] main > section > .section-head:first-child { min-height: 150px; align-items: flex-end; padding-bottom: 10px; }
-html:not(.desktop) [data-sec="squad"] main > section > .section-head:first-child { min-height: 110px; }
+[data-sec="inbox"] main > section > .section-head:first-child, [data-sec="squad"] main > section > .section-head:first-child, [data-sec="tactics"] main > section > .section-head:first-child, [data-sec="league"] main > section > .section-head:first-child, [data-sec="transfer"] main > section > .section-head:first-child, [data-sec="club"] main > section > .section-head:first-child { min-height: 150px; align-items: flex-end; padding-bottom: 10px; }
+html:not(.desktop) [data-sec="inbox"] main > section > .section-head:first-child, html:not(.desktop) [data-sec="squad"] main > section > .section-head:first-child, html:not(.desktop) [data-sec="tactics"] main > section > .section-head:first-child, html:not(.desktop) [data-sec="league"] main > section > .section-head:first-child, html:not(.desktop) [data-sec="transfer"] main > section > .section-head:first-child, html:not(.desktop) [data-sec="club"] main > section > .section-head:first-child { min-height: 110px; }
+/* 제목 줄이 없는 화면(SNS·경기)은 첫 블록 위에 장면이 보일 틈을 둔다 */
+[data-sec="social"] main > section > :first-child { margin-top: 120px; }
+html:not(.desktop) [data-sec="social"] main > section > :first-child { margin-top: 80px; }
+[data-sec="match"] main > section { padding-top: 40px; }
+html:not(.desktop) [data-sec="match"] main > section { padding-top: 20px; }
