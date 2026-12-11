@@ -1216,7 +1216,10 @@ export function GameProvider({ children }) {
             const oppGap = strengthOf(opp) - strengthOf(myTeam)
             const money = settleMatch(after, { team: myTeam, leagueId: data.leagueId, home: nextFixture.isHome, result: Math.sign(gf - ga), totalRounds: data.schedule.length, cupStage: md.stage, cupPay: comp.pay, oppGap })
             const owned = afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap })
-            return done(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }))
+            // 대항전 홈경기 적자도 리그와 똑같이 파산 판정
+            const b = checkBankruptcy(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }), data.leagueId, { cup: true })
+            if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
+            return done(b.save)
           })
           return
         }
@@ -1231,7 +1234,9 @@ export function GameProvider({ children }) {
           const oppGap = oppT ? strengthOf(oppT) - strengthOf(myTeam) : 0 // 상대가 강할수록 이겼을 때 민심이 더 오른다
           const money = settleMatch(next, { team: myTeam, leagueId: data.leagueId, home: mineIdx === 0, result: Math.sign(gf - ga), totalRounds: data.schedule.length, oppGap })
           const owned = afterMatchPress(afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap }), { key: mine.key, team: myTeam, opp: oppT, gf, ga, oppGap })
-          const b = checkBankruptcy(owned, data.leagueId)
+          // 시즌 반환점: 이사회 중간 평가 (목표와 멀면 남은 이적 자금 삭감)
+          const checked = boardMidCheck(owned, computeStandings(effectiveTeams(data.teams, owned), owned.results, penaltyOf(owned)), data.schedule.length)
+          const b = checkBankruptcy(checked, data.leagueId)
           if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
           return done(b.save)
         })

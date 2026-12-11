@@ -43,6 +43,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
   const fxSulk = st.sulk > 0 ? -0.06 : 0
   const mine = myTeam?.players.some((p) => p.id === player.id)
   const talked = save.status?.[player.id]?.talkRound === save.round
+  const worded = save.status?.[player.id]?.wordRound === save.round
 
   return (
     <div className="sheet-wrap" onClick={onClose}>
@@ -137,17 +138,18 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
                 }} />
             )}
             {deal && <p className="notice ok">💸 {deal.buyer}에 {eur(deal.fee)}에 팔았습니다. <button className="linkish" onClick={onClose}>닫기</button></p>}
-            <h4>개별 면담 <span className="muted small">{talked ? '이번 라운드 면담 완료' : '라운드당 1회 · 최근 폼에 맞는 말을 해야 효과가 있습니다'}</span></h4>
-            {!talked && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
+            <h4>짧은 한마디 <span className="muted small">{worded ? '이번 라운드에 이미 했습니다' : '라운드당 1회 · 사기만 조금(±1~3) · 면담과 따로'}</span></h4>
+            {!worded && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
             <div className="options">
               {PLAYER_TALKS.map(([k, label, desc]) => (
-                <button key={k} className="option" disabled={talked} onClick={() => setReply(talkTo(player.id, k))}>
+                <button key={k} className="option" disabled={worded} onClick={() => setReply(talkTo(player.id, k))}>
                   <strong>{label}</strong><span className="small muted">{desc}</span>
                 </button>
               ))}
             </div>
             {reply && <p className="notice">{reply}</p>}
             <h4>대화 면담 <span className="muted small">성격: {personalityText(personality(player)).join(' · ')}</span></h4>
+            <p className="small muted">사기와 감독 신뢰가 크게 움직이고, 선발·역할·재계약 약속과 이적 문제는 여기서만 다룹니다. 라운드당 1회.</p>
             <button className="btn wide talk-start" disabled={talked} onClick={() => setBattle(true)}>🗣️ {talked ? '이번 라운드 면담 완료' : st.wantsOut ? '이적 문제로 면담하기' : '면담하기'}</button>
             {battle && (
               <TalkRoom player={player} team={myTeam} status={st} topic={st.wantsOut ? 'transfer' : 'general'}

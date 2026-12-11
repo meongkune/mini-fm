@@ -250,6 +250,9 @@ export function wageBill(save, team, leagueId) {
  * 라운드(경기) 정산: 수입(중계·스폰서·관중) - 주급. 팬 민심은 홈경기 티켓 가격·결과로 변한다
  * extra: { cup: true } 이면 대회 경기 (상금 포함)
  */
+/** 언론 관계 → 스폰서 배수: 0이면 0.95배, 50이면 1배, 100이면 1.05배 */
+export const mediaK = (m = 50) => 0.95 + Math.max(0, Math.min(100, m ?? 50)) / 1000
+
 export function settleMatch(save, { team, leagueId, home, result, totalRounds, cupStage = null, cupPay = 1, oppGap = 0 }) {
   const f = { ...(save.finance || newFinance(team, leagueId)) }
   const fans = save.fans ?? 60
@@ -258,8 +261,8 @@ export function settleMatch(save, { team, leagueId, home, result, totalRounds, c
   const base = f.base || 40
   if (!cupStage) {
     items.push(['중계권', r1(((base * 0.45) / totalRounds) * tvK(save.stadium))])
-    // 스폰서: 민심이 높을수록 더 낸다 (0.85~1.15배)
-    items.push(['스폰서', r1(((base * 0.25) / totalRounds) * (1 + (save.owner?.sponsorBoost || 0)) * fanMoneyK(fans) * sponsorK(save.stadium))])
+    // 스폰서: 민심이 높을수록 더 낸다 (0.85~1.15배), 언론 관계가 좋을수록 조금 더 (0.95~1.05배)
+    items.push(['스폰서', r1(((base * 0.25) / totalRounds) * (1 + (save.owner?.sponsorBoost || 0)) * fanMoneyK(fans) * mediaK(save.media) * sponsorK(save.stadium))])
     const nm = save.owner?.naming
     if (nm && nm.until >= (save.seasonNo || 1)) items.push(['명명권', r2(nm.per / totalRounds)])
   }
@@ -312,13 +315,14 @@ export const fanMoneyK = (fans = 60) => 0.85 + 0.3 * clamp(fans, 0, 100) / 100
 export const crowdBoost = (fans = 60) => ((clamp(fans, 0, 100) - 50) / 50) * 0.012
 
 /** 재정 위기·파산 판단: 현금 -€30M 이하 경고, 위기 상태로 4라운드 이상 지나거나 -€80M 아래면 파산 */
-export function checkBankruptcy(save, leagueId) {
+export function checkBankruptcy(save, leagueId, { cup = false } = {}) {
   const f = save.finance
   if (!f) return { save, bankrupt: false }
   const limit = -0.35 * (f.base || 40)
-  let warn = f.cash < limit ? (f.warn || 0) + 1 : 0
+  // 대항전 경기: '4라운드' 유예 카운트는 리그 라운드로만 센다 — 여기서는 첫 경고와 한도의 2.6배 즉시 파산만 본다
+  let warn = f.cash < limit ? (cup ? Math.max(1, f.warn || 0) : (f.warn || 0) + 1) : cup ? f.warn || 0 : 0
   const inbox = []
-  if (warn === 1) inbox.push(news(save.round, 'finance', '💸 재정 위기', `현금이 ${eur(f.cash)}입니다. 4라운드 안에 회복하지 못하면 구단이 파산합니다. 선수 매각·주급 삭감·스폰서 계약을 검토하세요.`))
+  if (warn === 1 && !(f.warn >= 1)) inbox.push(news(save.round, 'finance', '💸 재정 위기', `현금이 ${eur(f.cash)}입니다. 4라운드 안에 회복하지 못하면 구단이 파산합니다. 선수 매각·주급 삭감·스폰서 계약을 검토하세요.`))
   const bankrupt = warn >= 5 || f.cash < limit * 2.6
   return { save: { ...save, finance: { ...f, warn }, inbox: [...inbox, ...(save.inbox || [])].slice(0, 80) }, bankrupt }
 }

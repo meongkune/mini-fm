@@ -356,10 +356,10 @@ function BoardCard({ board, rank }) {
       </div>
       <strong className="board-goal">{board.label}</strong>
       <div className="conf"><span>보드 신뢰도</span><div className="conf-bar"><i style={{ width: `${board.confidence}%` }} className={board.confidence >= 60 ? 'hi' : board.confidence >= 35 ? 'mid' : 'lo'} /></div><b>{board.confidence}</b></div>
-      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번에도 못 채우면 신뢰가 더 떨어집니다.</p>}
+      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번에도 못 채우면 신뢰가 더 떨어지고, 다음 시즌 이적 자금이 줄어듭니다.</p>}
       <details className="board-why">
         <summary>이사회 신뢰는 무엇에 영향을 주고, 어떻게 바뀌나요?</summary>
-        <p><b>영향</b> 다음 시즌 이사회가 주는 이적 자금(신뢰가 높을수록 많이). 시즌 목표를 채우면 매출 전망이 오르고(+4%), 못 채우면 내려갑니다(−2%).</p>
+        <p><b>영향</b> 시즌 반환점 중간 평가에서 순항이면 남은 이적 자금 +10%, 목표와 멀면 −25%. 다음 시즌 이사회가 주는 이적 자금은 신뢰에 따라 0.75~1.25배. 시즌 목표를 채우면 매출 전망이 오르고(+4%), 못 채우면 내려갑니다(−2%).</p>
         <p><b>오르는 때</b> 시즌 중간 평가 순항 +5 · 시즌 목표 달성 +15 · 팬 민심 85 이상이면 경기마다 +1 · 기자회견 답변.</p>
         <p><b>떨어지는 때</b> 시즌 중간 평가 미달 −15 · 시즌 목표 미달 −20 · 팬 민심 20 미만이면 경기마다 −2 · 기자회견 답변.</p>
         <p className="muted">경질은 없습니다. 구단주 겸 감독이라 게임 오버는 <Link className="link" to="/club">구단 현금</Link>이 바닥나 파산할 때뿐입니다.</p>

@@ -430,7 +430,7 @@ export default function Match() {
             <p className="small good-text" style={{ margin: '6px 0' }}>✅ 결과가 자동으로 저장됐습니다</p>
             {save.pressDone?.post === doneKey
               ? <p className="small muted">🎙️ 경기 후 기자회견을 마쳤습니다 · <Link className="link" to="/social">SNS 반응 보기 →</Link></p>
-              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>선수·팬·이사회가 지켜봅니다</small></button>}
+              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>건너뛰면 다음 경기 때 '불참' 기사 · 언론 관계 −4</small></button>}
             <div className="row">
               <button className="btn ghost" onClick={() => navigate(nextFixture.cup ? '/league?tab=cup' : '/league')}>순위 보기</button>
               <button className="btn" onClick={nextMatch}>다음 경기 ▶</button>

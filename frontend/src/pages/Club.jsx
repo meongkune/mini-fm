@@ -118,6 +118,7 @@ export default function Club() {
             )
           })}
         </div>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>📢 다음 상대 도발은 <Link className="link" to="/match">경기 전 기자회견</Link>의 '도발' 답변으로 합니다(이번 경기 기세 + 이기면 민심↑, 지면 조롱).</p>
         {last && <div className={`notice ${last.good ? 'ok' : 'bad'}`}><b>{last.title}</b><p className="small" style={{ margin: '4px 0 0' }}>{last.text}</p></div>}
       </div>}
 
