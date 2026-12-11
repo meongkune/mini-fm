@@ -287,7 +287,8 @@ export default function Match() {
   const started = phase !== 'pre'
   const unavailable = save.lineup.filter((id) => id && (status[id]?.inj > 0 || status[id]?.susp > 0))
   const preFit = Math.round((mySide.onPitch.reduce((s, id, i) => s + fitOf(byId[id], mySide.slots[i]), 0) / (mySide.onPitch.length || 1)) * 100)
-  const promised = myTeam.players.filter((p) => save.status?.[p.id]?.promise === save.round)
+  // 면담에서 한 선발 약속(아직 못 채웠고 기한 안): 지금 약속 기록(promises)에서 읽는다 — 옛 필드 promise는 시즌 처리 때 옮겨진다
+  const promised = myTeam.players.filter((p) => (save.status?.[p.id]?.promises || []).some((q) => q.kind === 'start' && q.got < q.need && q.until >= save.round))
   const opp = ctx.teams[1 - myIdx]
   const mom = phase === 'ft' ? Object.keys(rt).sort((a, b) => rt[b] - rt[a])[0] : null
   const res = score[myIdx] > score[1 - myIdx] ? 'win' : score[myIdx] === score[1 - myIdx] ? 'draw' : 'loss'
