@@ -4,6 +4,7 @@
 import { autoLineup as engineAutoLineup, roundRobin } from './engine/engine.js'
 import { mergeTeams } from './game/merge.js'
 import { PRESETS } from './engine/formation.js'
+import { applyOverrides, indexOverrides, overridesForGame } from './game/overrides.js'
 
 const BASE = import.meta.env.BASE_URL // GitHub Pages면 '/mini-fm/', Docker면 '/'
 const dataUrl = (file) => `${BASE}data/${file}`
@@ -19,6 +20,22 @@ async function getJson(url) {
  * 능력치 파일이 없거나 그 선수가 아직 없으면 원래 값을 그대로 쓴다.
  */
 async function getSeason(file) {
+  const data = await getSeasonBase(file)
+  if (!data.teams || file.startsWith('fa/')) return data
+  // 관리자 손질 층: 원본 위에 덮는다 (새 게임부터, worker를 못 부르면 원본 그대로 — game/overrides.js)
+  const ov = await overridesForGame().catch(() => null)
+  const byPlayer = indexOverrides(ov?.items)[file.replace(/\.json$/, '')]
+  return byPlayer ? { ...data, teams: applyOverrides(data.teams, byPlayer), overridesAt: ov.at } : data
+}
+
+/** 원본(수입 데이터 병합까지, 관리자 손질 전) — 관리자 화면이 '원래 값'으로 쓴다 */
+const baseCache = {}
+export function loadSeasonBase(file) {
+  baseCache[file] ??= getSeasonBase(file).catch((e) => { delete baseCache[file]; throw e })
+  return baseCache[file]
+}
+
+async function getSeasonBase(file) {
   const data = await getJson(dataUrl(file))
   const league = file.split('/')[0]
   if (!data.teams || file.startsWith('fa/')) return data

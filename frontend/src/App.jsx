@@ -9,6 +9,7 @@ import Match from './pages/Match.jsx'
 import League from './pages/League.jsx'
 import DeployInfo from './pages/DeployInfo.jsx'
 import Admin from './pages/Admin.jsx'
+import AdminData from './pages/AdminData.jsx'
 import Inbox from './pages/Inbox.jsx'
 import Transfer from './pages/Transfer.jsx'
 import Club from './pages/Club.jsx'
@@ -89,7 +90,7 @@ function Pages() {
   return (
     <>
       {/* 데이터 관리 화면은 게임 데이터 로딩과 상관없이 연다 */}
-      {isAdmin && <PageErrorBoundary resetKey={pathname}><Admin /></PageErrorBoundary>}
+      {isAdmin && <PageErrorBoundary resetKey={pathname}>{pathname.startsWith('/admin/legacy') ? <Admin /> : <AdminData />}</PageErrorBoundary>}
       {!isAdmin && error && <div className="card error">API 연결 실패: {error}</div>}
       {!isAdmin && !data && !error && <div className="card muted">데이터를 불러오는 중…</div>}
       {!isAdmin && data && (

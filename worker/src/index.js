@@ -4,8 +4,9 @@
 // Gemini 키는 Cloudflare 비밀값(GEMINI_API_KEY)에만 있고, 게임 코드·GitHub에는 없다.
 // 기록 옮기기(코드로 다른 기기에 게임 옮기기, D1)는 transfer.js
 import { handleTransfer } from './transfer.js'
+import { handleOverrides } from './overrides.js'
 
-const ALLOWED = ['https://meongkune.github.io', 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:5173']
+const ALLOWED = ['https://meongkune.github.io', 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:5173', 'http://localhost:5310']
 const MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'] // 가벼운 대화: 빠른 경량 모델 먼저, 한도·지연·오류면 다음 모델로
 const THINK_BUDGET = 0
 // 중요한 대화(재계약·이적·연봉·구단 협상)에 더 좋은 모델(flash)을 먼저 쓰는 것도 시험했지만(2026-11), 무료 등급에서 flash가 혼잡(503)이거나
@@ -15,8 +16,8 @@ const OUTCOMES = ['none', 'resolved', 'promise_start', 'promise_role', 'promise_
 
 const cors = (origin) => ({
   'Access-Control-Allow-Origin': ALLOWED.includes(origin) ? origin : ALLOWED[0],
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key',
   Vary: 'Origin',
 })
 const json = (body, status, origin) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(origin) } })
@@ -270,11 +271,11 @@ export default {
     const origin = req.headers.get('Origin') || ''
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) })
     const url = new URL(req.url)
-    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB, colo: req.cf?.colo || null }, 200, origin)
+    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB, admin: !!env.ADMIN_KEY, colo: req.cf?.colo || null }, 200, origin)
     if (!ALLOWED.includes(origin)) return json({ error: 'forbidden origin' }, 403, origin)
-    // 기록 옮기기
+    // 기록 옮기기 · 관리자 손질 층
     try {
-      const r = await handleTransfer(req, env, url)
+      const r = (await handleTransfer(req, env, url)) || (await handleOverrides(req, env, url))
       if (r) return json(r[0], r[1], origin)
     } catch {
       return json({ error: 'server', message: '서버 오류' }, 500, origin)
