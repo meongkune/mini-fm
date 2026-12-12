@@ -1,5 +1,6 @@
 // 선수 상세: 상태(컨디션·사기·폼·부상·징계), 시즌 기록, 선발 넣기/빼기, 개별 면담
 import { useEffect, useState } from 'react'
+import Money from './Money.jsx'
 import { fetchProfile } from '../game/wiki.js'
 import PlayerCard from './PlayerCard.jsx'
 import AttrRadar from './AttrRadar.jsx'
@@ -11,7 +12,7 @@ import { PLAYER_TALKS, moraleLabel } from '../game/season.js'
 import { personality, personalityText } from '../game/speech.js'
 import TalkRoom from './TalkRoom.jsx'
 import { applyDeal, situationOf } from '../game/aiTalk.js'
-import { eur, yearsLeft } from '../game/finance.js'
+import { eur, eurBrief, yearsLeft } from '../game/finance.js'
 import { useGame } from '../store.jsx'
 
 export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
@@ -34,6 +35,12 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
   const st = status[player.id] || {}
   const ps = save.pstats?.[player.id]
   const [face, mLabel, mTone] = moraleLabel(st.morale)
+  // 지금 상태가 경기력에 주는 영향 (엔진 match.js와 같은 식 · 기준: 컨디션 100, 사기 50, 폼 6.6)
+  const pct = (v) => { const x = Math.round(v * 100); return x > 0 ? `+${x}%` : x < 0 ? `${x}%` : '0%' }
+  const fxCond = 0.2 * ((st.cond ?? 100) - 100) / 100
+  const fxMorale = 0.16 * ((st.morale ?? 60) - 50) / 100
+  const fxForm = Math.max(-0.05, Math.min(0.05, ((st.form ?? 6.6) - 6.6) * 0.05))
+  const fxSulk = st.sulk > 0 ? -0.06 : 0
   const mine = myTeam?.players.some((p) => p.id === player.id)
   const talked = save.status?.[player.id]?.talkRound === save.round
 
@@ -49,10 +56,21 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
           <div className="ps-status">
             <div className="ps-row ps-stars"><AbilityStars player={player} /></div>
             {(player.height || profile?.height) && <div className="ps-row"><span>키</span><b>{player.height || profile.height}cm</b></div>}
+            {player.foot && <div className="ps-row"><span>주발</span><b>{{ right: '오른발', left: '왼발', both: '양발' }[player.foot] || player.foot}</b></div>}
             <div className="ps-row"><span>나이 · 국적</span><b>{player.age}세 <Flag nation={player.nation} size={16} /> {nationName(player.nation)}</b></div>
             <div className="ps-row"><span>컨디션</span><b><CondBar value={st.cond} /> {Math.round(st.cond ?? 100)}%</b></div>
-            <div className="ps-row"><span>사기</span><b className={`mood ${mTone}`}>{face} {mLabel}</b></div>
-            <div className="ps-row"><span>최근 폼</span><b className="ps-form">{(st.fr || []).length ? st.fr.map((r, i) => <Rating key={i} value={r} />) : <span className="muted small">기록 없음</span>}</b></div>
+            <div className="ps-row"><span>사기</span><b className={`mood ${mTone}`}>{face} {mLabel} {Math.round(st.morale ?? 60)}</b></div>
+            <div className="ps-row"><span>최근 폼</span><b className="ps-form">{(st.fr || []).length ? <>{st.fr.map((r, i) => <Rating key={i} value={r} />)} <small className="muted">평균 {(st.form ?? 6.6).toFixed(1)}</small></> : <span className="muted small">기록 없음</span>}</b></div>
+            <div className="ps-row"><span>감독 신뢰</span><b className={(st.trust ?? 52) < 25 ? 'bad-text' : ''}>{Math.round(st.trust ?? 52)}<small className="muted"> /100</small></b></div>
+            {st.sulk > 0 && <div className="ps-row bad"><span>태업</span><b>😒 경기력 −6% · {st.sulk}경기 남음</b></div>}
+            {(st.benched || 0) >= 2 && player.pos !== 'GK' && <div className="ps-row bad"><span>결장</span><b>🪑 {st.benched}경기 연속 · 3경기부터 경기마다 사기 −4</b></div>}
+            <div className="ps-fx" title="컨디션 100·사기 50·폼 6.6일 때와 비교">
+              <span>경기력 영향</span>
+              <b className={fxCond < -0.03 ? 'bad-text' : ''}>컨디션 {pct(fxCond)}</b>
+              <b className={fxMorale < 0 ? 'bad-text' : fxMorale > 0.03 ? 'good-text' : ''}>사기 {pct(fxMorale)}</b>
+              <b className={fxForm < 0 ? 'bad-text' : fxForm > 0 ? 'good-text' : ''}>폼 {pct(fxForm)}</b>
+              {fxSulk < 0 && <b className="bad-text">태업 −6%</b>}
+            </div>
             {st.inj > 0 && <div className="ps-row bad"><span>부상</span><b>🚑 {st.injKind || '부상'} · {st.inj}경기 결장</b></div>}
             {st.susp > 0 && <div className="ps-row bad"><span>징계</span><b>🟥 {st.suspWhy || '징계'} · {st.susp}경기 출전 정지</b></div>}
             {st.wantsOut && <div className="ps-row bad"><span>상태</span><b>✈️ 이적 요청</b></div>}
@@ -120,6 +138,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
             )}
             {deal && <p className="notice ok">💸 {deal.buyer}에 {eur(deal.fee)}에 팔았습니다. <button className="linkish" onClick={onClose}>닫기</button></p>}
             <h4>개별 면담 <span className="muted small">{talked ? '이번 라운드 면담 완료' : '라운드당 1회 · 최근 폼에 맞는 말을 해야 효과가 있습니다'}</span></h4>
+            {!talked && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
             <div className="options">
               {PLAYER_TALKS.map(([k, label, desc]) => (
                 <button key={k} className="option" disabled={talked} onClick={() => setReply(talkTo(player.id, k))}>
@@ -177,20 +196,23 @@ function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, o
   const [done, setDone] = useState(false)
   const [err, setErr] = useState('')
   return (
-    <div className="contract-box">
-      <h4>계약</h4>
+    <div className={`contract-box ${left <= 1 ? 'expiring' : ''}`}>
+      <h4>📝 계약</h4>
+      {left <= 1 && <p className="ct-alert">⏳ <b>이번 시즌이 끝나면 계약 만료</b> — 재계약하지 않으면 시즌 뒤 FA로 떠나고 이적료도 못 받습니다. 아래에서 재계약하거나, 원하지 않으면 지금 파세요.</p>}
       <div className="ct-grid">
-        <div><span>연봉 <em className={`wage-src ${c.real ? 'real' : ''}`} title={c.real ? '실제 보도 연봉' : '능력·구단 규모로 추정한 연봉'}>{c.real ? '실제 보도' : c.renewed ? '재계약' : '추정'}</em></span><b>{eur(c.wage)}</b></div>
-        <div><span>남은 기간</span><b className={left <= 1 ? 'bad-text' : ''}>{left <= 1 ? '이번 시즌까지' : `${left}년`}</b></div>
-        <div><span>방출 위약금</span><b>{eur(releaseCost(player))}</b></div>
+        <div className="ct-left"><span>남은 기간</span><b className={left <= 1 ? 'bad-text' : left <= 2 ? 'warn-text' : ''}>{left <= 1 ? '이번 시즌까지' : `${left}년`}</b>
+          <i className="ct-years">{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < left ? (left <= 1 ? 'bad' : left <= 2 ? 'warn' : 'on') : ''} />)}</i></div>
+        <div><span>연봉 <em className={`wage-src ${c.real ? 'real' : ''}`} title={c.real ? '실제 보도 연봉' : '능력·구단 규모로 추정한 연봉'}>{c.real ? '실제 보도' : c.renewed ? '재계약' : '추정'}</em></span><Money v={c.wage} unit="/년" /></div>
+        <div><span>방출 위약금</span><Money v={releaseCost(player)} /></div>
       </div>
       {ask.refuse ? <p className="small bad-text">재계약 불가: {ask.refuse}</p> : !done ? (
-        <div className="renew">
-          <span className="small">재계약 요구 연봉 <b>{eur(ask.wage)}</b>/년 ·</span>
-          <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
-            {Array.from({ length: ask.maxYears }, (_, i) => i + 1).map((y) => <option key={y} value={y}>{y}년 연장</option>)}
-          </select>
-          <button className="btn small" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else setDone(true) }}>재계약</button>
+        <div className="renew-box">
+          <div className="rn-row"><span>선수 요구 연봉</span><Money v={ask.wage} unit="/년" /><em className={ask.wage > c.wage ? 'bad-text' : 'good-text'}>{ask.wage > c.wage ? `+${eurBrief(Math.round((ask.wage - c.wage) * 10) / 10)}` : '동결·인하'}</em></div>
+          <small className="muted">사기가 높을수록 요구액이 낮아집니다 (사기 30 미만이면 재계약 거부)</small>
+          <div className="rn-years"><span>연장 기간</span>
+            <div className="seg small">{Array.from({ length: ask.maxYears }, (_, i) => i + 1).map((y) => <button key={y} type="button" className={years === y ? 'on' : ''} onClick={() => setYears(y)}>+{y}년</button>)}</div>
+          </div>
+          <button className="btn wide" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else setDone(true) }}>✍️ 재계약 — {eurBrief(ask.wage)}/년 × {years}년 추가</button>
         </div>
       ) : <p className="small good-text">✍️ 재계약 완료</p>}
       {err && <p className="small bad-text">{err}</p>}

@@ -1,4 +1,11 @@
 import MoneyInput, { bothText } from '../components/MoneyInput.jsx'
+import RichText from '../components/RichText.jsx'
+import MailFacts from '../components/MailFacts.jsx'
+import Avatar from '../components/Avatar.jsx'
+import PlayerSheet from '../components/PlayerSheet.jsx'
+import Rating from '../components/Rating.jsx'
+import { abilityStars, starText } from '../components/Stars.jsx'
+import { moraleLabel } from '../game/season.js'
 import { useEffect, useState } from 'react'
 import { useGame } from '../store.jsx'
 import { TALK_ACTIONS } from '../game/season.js'
@@ -8,7 +15,7 @@ import { applyDeal, situationOf } from '../game/aiTalk.js'
 import TalkLog, { talkOf } from '../components/TalkLog.jsx'
 
 const NL = String.fromCharCode(10)
-export const ICON = { 'talk-log': '🗣️', offer: '💰', contract: '📝', finance: '💼', owner: '🏢', press: '📰', talk: '💬', promise: '💔', request: '✈️', sulk: '😤', injury: '🚑', susp: '🟥', mom: '🏅', board: '🏛️', trade: '🔄', season: '🏁', youth: '🌱', cup: '🏆' }
+export const ICON = { 'talk-log': '🗣️', offer: '💰', contract: '📝', finance: '💼', owner: '🏢', press: '📰', talk: '💬', promise: '💔', request: '✈️', sulk: '😤', injury: '🚑', susp: '🟥', mom: '🏅', board: '🏛️', trade: '🔄', season: '🏁', youth: '🌱', cup: '🏆', streak: '📈' }
 // 메시지 분류: 색·필터
 export const CAT = {
   squad: ['선수단', ['injury', 'susp', 'mom', 'sulk', 'request', 'talk', 'talk-log', 'promise', 'youth', 'contract']],
@@ -23,11 +30,12 @@ export const needsAnswer = (m) => !m.resolved && (m.type === 'talk' || !!m.actio
 export const preview = (m, n = 70) => { const t = (m.type === 'talk-log' ? (m.body || '').split(NL)[0] : m.body || '').replace(/\s+/g, ' '); return t.length > n ? `${t.slice(0, n)}…` : t }
 
 export default function Inbox() {
-  const { myTeam, save, readInbox, answerTalk, answerOffer, finishTalk, ignoreTalk, status, totalRounds, contractOf, renewalAsk, renew, addPromise } = useGame()
+  const { teams, myTeam, save, readInbox, answerTalk, answerOffer, finishTalk, ignoreTalk, status, totalRounds, contractOf, renewalAsk, renew, addPromise } = useGame()
   const [battle, setBattle] = useState(null) // 면담 요청 메일
   const [log, setLog] = useState(null) // 다시 볼 면담 기록
   const [filter, setFilter] = useState('all')
   const [open, setOpen] = useState(null) // 펼친 메시지
+  const [detail, setDetail] = useState(null) // 메시지의 선수 카드를 눌러 연 선수 상세
   const items = save.inbox || []
   // 열어 보면 (선택이 필요한 메시지를 빼고) 읽음 처리
   useEffect(() => {
@@ -44,6 +52,30 @@ export default function Inbox() {
   // 라운드별로 묶기
   const groups = []
   for (const m of shown) { const g = groups.at(-1); if (g && g.round === m.round) g.list.push(m); else groups.push({ round: m.round, list: [m] }) }
+
+  // 선수 관련 메시지: 맨 위에 그 선수 카드 (얼굴·포지션·나이·능력, 내 선수면 사기·폼 — 누르면 선수 상세)
+  const PlayerStrip = ({ m }) => {
+    if (!m.playerId) return null
+    const mine = myTeam.players.find((x) => x.id === m.playerId)
+    const team = mine ? myTeam : (teams || []).find((x) => x.players?.some((y) => y.id === m.playerId))
+    const p = mine || team?.players.find((x) => x.id === m.playerId)
+    if (!p) return null
+    const st = status[p.id] || {}
+    const [face, mLabel] = moraleLabel(st.morale)
+    return (
+      <button type="button" className={`m2-player ${mine ? '' : 'other'}`} disabled={!mine} onClick={() => mine && setDetail(p)}>
+        <Avatar player={p} color={team?.color} size={40} number={false} />
+        <span className="m2p-id"><b>{p.name}</b><small>{p.role || p.pos} · {p.age}세 · 능력 {starText(abilityStars(p))}{mine ? '' : ` · ${team?.short || team?.name || ''}`}</small></span>
+        {mine && (
+          <span className="m2p-now">
+            <span title="지금 사기">{face} {mLabel}</span>
+            {st.fr?.length ? <span title="최근 폼(평점)">폼 <Rating value={st.form} /></span> : null}
+          </span>
+        )}
+        {mine && <i className="m2p-go">›</i>}
+      </button>
+    )
+  }
 
   const Mail = ({ m }) => {
     const t = talkOf(m)
@@ -62,7 +94,7 @@ export default function Inbox() {
                 <span>{m.type === 'talk-log' ? (m.body || '').split(NL)[0] : m.reply}</span>
                 <button className="btn small" onClick={() => setLog(t)}>💬 대화 보기 ({t.lines.length})</button>
               </div>
-            ) : <p>{m.body}</p>}
+            ) : <>{!t && <PlayerStrip m={m} />}<MailFacts m={m} st={status[m.playerId] || {}} mine={myTeam.players.some((p) => p.id === m.playerId)} save={save} Body={RichText} /></>}
             {m.actions && !m.resolved && m.type !== 'talk' && (
               <div className="options">
                 {m.actions.map(([k, label, desc]) => (
@@ -88,8 +120,9 @@ export default function Inbox() {
                 {myTeam.players.some((p) => p.id === m.playerId) && <button className="btn small ghost" onClick={() => setBattle(m)}>지금이라도 면담</button>}
               </div>
             )}
+            {m.resolved === 'expired' && <p className="small muted">⌛ {m.offer ? (m.reply || '만료된 제안입니다.') : '시즌이 끝나 지나간 요청입니다 — 답하지 않았지만 새 시즌에 사기 감점은 없습니다.'}</p>}
             {m.said && !t && <p className="small muted">내가 한 말: "{m.said}"</p>}
-            {m.resolved && m.resolved !== 'ignored' && m.reply && !t && <p className="notice">{(m.actions || TALK_ACTIONS).find((a) => a[0] === m.resolved)?.[1] ?? '답변'} → {m.reply}</p>}
+            {m.resolved && m.resolved !== 'ignored' && m.resolved !== 'expired' && m.reply && !t && <p className="notice">{(m.actions || TALK_ACTIONS).find((a) => a[0] === m.resolved)?.[1] ?? '답변'} → {m.reply}</p>}
           </div>
         )}
       </li>
@@ -139,6 +172,7 @@ export default function Inbox() {
         )
       })()}
       {log && <TalkLog talk={log} onClose={() => setLog(null)} />}
+      {detail && <PlayerSheet player={detail} onClose={() => setDetail(null)} />}
     </section>
   )
 }

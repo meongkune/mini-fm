@@ -53,42 +53,6 @@
    ]
   },
   {
-   "id": "eredivisie",
-   "name": "에레디비시",
-   "country": "네덜란드",
-   "seasons": [
-    {
-     "id": "2025-26",
-     "file": "eredivisie/2025-26.json",
-     "teams": 18
-    }
-   ]
-  },
-  {
-   "id": "championship",
-   "name": "챔피언십",
-   "country": "잉글랜드",
-   "seasons": [
-    {
-     "id": "2025-26",
-     "file": "championship/2025-26.json",
-     "teams": 24
-    }
-   ]
-  },
-  {
-   "id": "brasileirao",
-   "name": "브라질 세리 A",
-   "country": "브라질",
-   "seasons": [
-    {
-     "id": "2025",
-     "file": "brasileirao/2025.json",
-     "teams": 20
-    }
-   ]
-  },
-  {
    "id": "ligue-1",
    "name": "리그 1",
    "country": "프랑스",
@@ -97,31 +61,6 @@
      "id": "2025-26",
      "file": "ligue-1/2025-26.json",
      "teams": 18
-    }
-   ]
-  },
-  {
-   "id": "primeira-liga",
-   "name": "프리메이라 리가",
-   "country": "포르투갈",
-   "seasons": [
-    {
-     "id": "2025-26",
-     "file": "primeira-liga/2025-26.json",
-     "teams": 18
-    }
-   ]
-  },
-  {
-   "id": "k-league",
-   "name": "K리그",
-   "country": "대한민국",
-   "marketOnly": true,
-   "seasons": [
-    {
-     "id": "2026",
-     "file": "k-league/2026.json",
-     "teams": 25
     }
    ]
   }

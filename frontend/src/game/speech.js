@@ -74,7 +74,7 @@ export function reactToSpeech(player, status, text) {
   const promise = (s.promise || 0) >= 2
 
   let reply
-  if (a.empty) reply = '"…무슨 말씀인지 잘 모르겠네요." (별 반응 없음)'
+  if (a.empty) reply = '"…무슨 말씀인지는 알겠습니다. 생각 좀 해 보겠습니다." (별 반응 없음)'
   else if (wantsOut && (s.leave || 0) > 0) reply = p.loyalty >= 70 ? '"…여기서 끝까지 하고 싶었는데, 그렇게 말씀하시면 어쩔 수 없죠. 이적을 요청하겠습니다."' : '"좋습니다. 저도 더 있고 싶지 않네요. 에이전트에게 연락하겠습니다."'
   else if (wantsOut) reply = '"이런 대우는 참을 수 없습니다. 공식적으로 이적을 요청합니다."'
   else if (harsh > 0 && d < -10) reply = p.temper >= 65 ? '"지금 저한테 그렇게 말씀하신 겁니까?!" (격하게 반발)' : '"…알겠습니다." (눈에 띄게 실망)'

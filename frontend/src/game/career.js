@@ -2,7 +2,8 @@
 import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
 import { potentialOf } from './trade.js'
-import { aiUntil } from './finance.js'
+import { aiUntil, ROSTER_MAX } from './finance.js'
+import { SLOTS } from './cup.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 const rnd = (key) => (hash(key) % 10000) / 10000
@@ -32,11 +33,15 @@ export function boardTarget(teams, myTeamId, leagueId = null) {
     if (rank <= 16) return { pos: 12, label: '중위권 (12위 이내)' }
     return { pos: n - 3, label: `2부 잔류 (${n - 3}위 이내)` }
   }
+  // 대항전 순위는 출전권(cup.js SLOTS)에서 — 대회 크기를 바꿔도 목표가 어긋나지 않게 (예: 프리미어리그 챔스 4·유로파 2 → 대항전 6위)
+  //   승강제가 없어서(2026-11~) '잔류' 대신 하위권은 '하위권 탈출'. 목표를 못 채우면 이사회 신뢰가 떨어지고 경질될 수 있다
+  const [ucl, uel] = SLOTS[leagueId] || [4, 3]
+  const euro = ucl + uel
   if (rank <= 2) return { pos: 2, label: '우승 경쟁 (2위 이내)' }
-  if (rank <= 4) return { pos: 4, label: '챔피언스리그 진출 (4위 이내)' }
-  if (rank <= 7) return { pos: 7, label: '대항전 진출 (7위 이내)' }
+  if (rank <= ucl) return { pos: ucl, label: `챔피언스리그 진출 (${ucl}위 이내)` }
+  if (rank <= euro + 1) return { pos: euro, label: `대항전 진출 (${euro}위 이내)` }
   if (rank <= Math.ceil(n / 2) + 1) return { pos: Math.ceil(n / 2) + 2, label: `중위권 안착 (${Math.ceil(n / 2) + 2}위 이내)` }
-  return { pos: n - 3, label: `1부 잔류 (${n - 3}위 이내)` }
+  return { pos: n - 4, label: `하위권 탈출 (${n - 4}위 이내)` }
 }
 
 export function newBoard(teams, myTeamId, prev, leagueId = null) {
@@ -195,20 +200,17 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
       youthPool.push(p); rosters[t.id] = [...rosters[t.id], p.id]; i++
     }
   }
-  // 내 팀: 28명이 넘으면 30세 이상 중 능력치 낮은 선수부터 계약 만료
+  // 내 팀은 계약이 남은 선수를 게임이 마음대로 내보내지 않는다 (예전엔 28명이 넘으면 29세 이상 비주전을 '계약 만료'로 내보냈다 — 인원 상한은 40명)
+  //   자리가 모자라면 유스 입단만 줄인다
   const expired = []
-  const myIds = rosters[save.teamId]
-  const byIdAll = Object.fromEntries(teams.flatMap((t) => t.players).map((p) => [p.id, p]))
-  const surplus = myIds.length + 2 - 28
-  if (surplus > 0) {
-    const leave = myIds.map((id) => byIdAll[id]).filter((p) => p && p.age >= 29 && !save.lineup.includes(p.id)).sort((a, b) => playerOvrOf(a) - playerOvrOf(b)).slice(0, surplus)
-    for (const p of leave) expired.push(p)
-    rosters[save.teamId] = myIds.filter((id) => !leave.some((p) => p.id === id))
-  }
+  const newsExtra = []
   const usedNums = new Set(my.players.map((p) => p.number))
   const youth = youthPool
   const newcomers = []
-  for (let i = 0; i < (save.owner?.youthBoost ? 3 : 2); i++) {
+  const wantYouth = save.owner?.youthBoost ? 3 : 2
+  const youthRoom = Math.max(0, Math.min(wantYouth, ROSTER_MAX - rosters[save.teamId].length))
+  if (youthRoom < wantYouth) newsExtra.push(news(0, 'youth', '🎓 유스 입단 보류', `선수단이 ${rosters[save.teamId].length}명이라(최대 ${ROSTER_MAX}명) 유스 선수 ${wantYouth - youthRoom}명이 1군에 올라오지 못했습니다. 선수를 팔거나 방출하면 다음 시즌에 올라옵니다.`))
+  for (let i = 0; i < youthRoom; i++) {
     const number = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43].find((n) => !usedNums.has(n)) ?? 50 + i
     usedNums.add(number)
     const p = { ...makeYouth(save.teamId, i, (save.owner?.youthBoost ? 60 : 54) + Math.round(rnd(`${save.teamId}${no}l${i}`) * 10), 16 + (i % 2)), number }
@@ -223,7 +225,7 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
   const nameOf = (id) => teams.flatMap((t) => t.players).find((p) => p.id === id)?.name || '선수'
   for (const [id, s] of Object.entries(save.status || {})) {
     // 감독과의 관계(신뢰·지킨/어긴 약속·면담 기록)는 시즌이 바뀌어도 이어진다
-    const keep = { trust: s.trust, kept: s.kept, broken: s.broken, talks: s.talks }
+    const keep = { trust: s.trust, kept: s.kept, broken: s.broken, talks: s.talks, press: s.press }
     const promises = []
     for (const pr of s.promises || []) {
       if (pr.kind !== 'raise') continue
@@ -247,13 +249,16 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
     ...promiseNews,
     ...(aiStat.expired ? [news(0, 'trade', `📄 다른 구단 계약 만료 ${aiStat.expired}명`, `${aiStat.renewed}명은 재계약했고, 팀을 떠난 선수 중 ${aiStat.fa}명이 FA 시장에 나왔습니다.${aiReleased.length ? ` 눈에 띄는 FA: ${[...aiReleased].sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).slice(0, 4).map((p) => `${p.name}(${p.pos}, ${p.age}세)`).join(', ')}.` : ''}`, { read: true })] : []),
     ...newcomers.map((p) => news(0, 'youth', `유스 입단: ${p.name}`, `${p.age}세 ${p.pos} ${p.name} 선수가 1군에 합류했습니다. 스카우트는 성장 가능성을 눈여겨보고 있습니다.`, { playerId: p.id })),
+    ...newsExtra,
   ]
+  // 지난 시즌 소식은 읽은 것으로, 답하지 않은 면담 요청·제안은 '시즌 종료로 지나감'으로 (새 시즌 소식만 '새 소식'에 세고, 지난 요청이 '답할 메시지'로 남지 않게)
+  const oldInbox = (save.inbox || []).map((m) => ({ ...m, read: true, ...(!m.resolved && (m.type === 'talk' || m.actions) ? { resolved: 'expired' } : {}) }))
   const allReleased = [...aiReleased, ...(save.released || [])]
   for (const p of allReleased.slice(120)) left[p.id] = 1
   const fresh = {
     ...save,
     seasonNo: next, round: 0, results: [], pstats: {}, status, mods, rosters, youth, history,
-    tradeLog: [], bidTalks: {}, inbox: [...inbox, ...(save.inbox || [])].slice(0, 80),
+    tradeLog: [], bidTalks: {}, inbox: [...inbox, ...oldInbox].slice(0, 80),
     // FA 시장: 새로 풀린 선수를 앞에 두고 120명까지만 (오래된 FA는 은퇴·하부 리그행으로 사라진다)
     released: allReleased.slice(0, 120),
     left,

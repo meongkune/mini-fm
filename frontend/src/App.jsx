@@ -1,4 +1,5 @@
-import { Component, useEffect, useRef } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
+import PrepBar from './components/PrepBar.jsx'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { useGame } from './store.jsx'
 import Home from './pages/Home.jsx'
@@ -12,6 +13,11 @@ import Inbox from './pages/Inbox.jsx'
 import Transfer from './pages/Transfer.jsx'
 import Club from './pages/Club.jsx'
 import LiveDemo from './pages/LiveDemo.jsx'
+import SaveTransfer from './pages/SaveTransfer.jsx'
+import Privacy from './pages/Privacy.jsx'
+import Social from './pages/Social.jsx'
+import { SaveLink } from './components/SaveBits.jsx'
+import TitleScreen, { markSeen, titleSeen } from './components/TitleScreen.jsx'
 import { Crest } from './components/Badges.jsx'
 import { setViewMode, useViewMode } from './components/DeviceFrame.jsx'
 import { eur } from './game/finance.js'
@@ -48,6 +54,7 @@ class PageErrorBoundary extends Component {
 const SIDE = [
   ['/', '홈', '🏠', true],
   ['/inbox', '메시지함', '📬'],
+  ['/social', 'SNS·언론', '📱'],
   ['/squad', '스쿼드', '👥'],
   ['/tactics', '전술', '📋'],
   ['/match', '경기', '⚽'],
@@ -58,6 +65,11 @@ const SIDE = [
 
 export default function App() {
   const { mode } = useViewMode()
+  const { pathname } = useLocation()
+  const [, redraw] = useState(0)
+  // 페이지를 처음 열면 시작 화면부터 (다른 주소로 바로 들어오면 건너뜀)
+  if (pathname !== '/') markSeen() // 다른 화면을 한 번 봤으면 시작 화면은 다시 안 띄운다
+  if (pathname === '/' && !titleSeen()) return <TitleScreen onClose={() => redraw((x) => x + 1)} />
   return mode === 'desktop' ? <DesktopApp /> : <MobileApp />
 }
 
@@ -82,9 +94,13 @@ function Pages() {
           <Route path="/league" element={<League />} />
           <Route path="/deploy" element={<DeployInfo />} />
           <Route path="/inbox" element={<Inbox />} />
+          <Route path="/social" element={<Social />} />
           <Route path="/transfer" element={<Transfer />} />
           <Route path="/club" element={<Club />} />
           <Route path="/live-demo" element={<LiveDemo />} />
+          <Route path="/save" element={<SaveTransfer />} />
+          <Route path="/account" element={<SaveTransfer />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<div className="card">페이지를 찾을 수 없습니다.</div>} />
         </Routes>
         </PageErrorBoundary>
@@ -119,6 +135,7 @@ function DesktopApp() {
           ))}
         </nav>
         <div className="side-foot">
+          <SaveLink />
           <button className="linkish small" onClick={() => setViewMode('phone')}>📱 모바일 보기</button>
         </div>
       </aside>
@@ -135,6 +152,7 @@ function DesktopApp() {
             </>
           ) : <span className="dt-round">맡을 팀을 고르세요</span>}
         </header>
+        <PrepBar />
         <main className="desk-main" ref={mainRef}><Pages /></main>
       </div>
     </div>
@@ -156,22 +174,20 @@ function MobileApp() {
           <span className="logo">⚽</span>
           <div>
             <strong>Mini FM</strong>
-            <small>{seasonText || '미니 축구 감독 시뮬레이션'}</small>
+            <small>{myTeam ? `${myTeam.name} 감독 · ${seasonText}` : seasonText || '미니 축구 감독 시뮬레이션'}</small>
           </div>
         </div>
         <div className="top-actions">
+        <SaveLink compact />
+        {myTeam && <Link to="/social" className="bell" aria-label="SNS·언론 반응"><span>📱</span><small>SNS</small></Link>}
         {myTeam && (
           <Link to="/inbox" className="bell" aria-label={`메시지함${unread ? ` (새 소식 ${unread}개)` : ''}`}>
-            📬{unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
+            <span>📬</span><small>메시지</small>{unread > 0 && <b>{unread > 9 ? '9+' : unread}</b>}
           </Link>
         )}
         </div>
       </header>
-      {myTeam && (
-        <div className="team-strip" style={{ '--c': myTeam.color }}>
-          <i />감독 중: {myTeam.name}
-        </div>
-      )}
+      <PrepBar />
 
       <main><Pages /></main>
 

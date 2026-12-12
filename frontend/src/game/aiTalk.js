@@ -5,8 +5,12 @@ import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
 import { personality, reactToSpeech } from './speech.js'
 import { TOPICS, makePromise, memoryText, relOf } from './relations.js'
+import { contractOf, wageFor } from './finance.js'
+import { styleTags } from './attributes.js'
 
-export const TALK_API = 'https://mini-fm-talk.meongkune.workers.dev/talk'
+// 개발 모드에서만: localStorage 'talk-api'에 미리보기 버전 주소를 넣으면 그 서버로 시험한다 (배포 전 확인용)
+const devApi = () => { try { return import.meta.env.DEV && localStorage.getItem('talk-api') } catch { return null } }
+export const TALK_API = devApi() || 'https://mini-fm-talk.meongkune.workers.dev/talk'
 export const MAX_TURNS = 6
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
@@ -36,6 +40,55 @@ export function situationOf(player, team, st = {}, { contractYears = null, inLin
   if (st.sulk > 0) out.push('태업 중')
   if (contractYears !== null) out.push(`계약 ${contractYears}년 남음`)
   return out.join(', ')
+}
+
+/**
+ * 선수가 알고 있을 '이번 시즌 상황' (AI에게 주는 사실 목록, 짧게) — 예전엔 출전 수·최근 평점 한 줄뿐이라
+ * 선수가 팀 순위·자기 기록·경쟁자·연봉 수준을 몰라서 일반적인 말만 했다.
+ * 모두 게임 안 사실만 넣는다 (AI가 숫자를 지어내지 않게, 워커 지시문에도 '여기 없는 사실은 말하지 마라').
+ */
+export function contextOf(player, team, { save = {}, standings = [], totalRounds = 38, leagueId = null } = {}) {
+  const out = []
+  const mine = save.teamId === team?.id
+  const st = save.status?.[player.id] || {}
+  // 팀 상황 (내 팀일 때만 — 다른 팀 선수와의 이적 협상에서는 그 팀 사정을 모른다)
+  const row = standings.findIndex((s) => s.id === team?.id)
+  if (mine && row >= 0 && save.round > 0) {
+    const s = standings[row]
+    const recent = (save.results || []).filter((r) => r.home === team.id || r.away === team.id).slice(-5)
+      .map((r) => { const [a, b] = r.home === team.id ? r.score : [...r.score].reverse(); return a > b ? '승' : a < b ? '패' : '무' }).join('')
+    out.push(`[팀] 리그 ${row + 1}위/${standings.length}팀 · 승점 ${s.pts} · ${save.round}/${totalRounds}라운드 · 최근 ${recent || '-'}${save.streak?.n >= 3 ? ` · ${save.streak.n}${save.streak.kind === 'w' ? '연승' : '연패'} 중` : ''}`)
+  }
+  if (mine && save.board?.label) out.push(`[이사회 목표] ${save.board.label}`)
+  // 이번 시즌 내 기록
+  const ps = save.pstats?.[player.id]
+  if (ps?.apps) out.push(`[이번 시즌 기록] 출전 ${ps.apps}(선발 ${ps.starts}) · 골 ${ps.g} · 도움 ${ps.a} · 평균 평점 ${(ps.rsum / ps.apps).toFixed(2)}${ps.mom ? ` · MOM ${ps.mom}회` : ''}`)
+  if (st.fr?.length) out.push(`[최근 평점] ${st.fr.join(', ')}`)
+  // 같은 포지션 경쟁자 (나보다 능력 높은 선수 · 그 선수 출전)
+  if (team?.players) {
+    const ovr = playerOvrOf(player)
+    const rivals = team.players.filter((p) => p.id !== player.id && p.pos === player.pos).sort((a, b) => playerOvrOf(b) - playerOvrOf(a)).slice(0, 3)
+      .map((p) => `${p.name.split(' ').at(-1)}(능력 ${playerOvrOf(p) > ovr ? '나보다 위' : playerOvrOf(p) < ovr ? '나보다 아래' : '비슷'}, 선발 ${save.pstats?.[p.id]?.starts ?? 0}경기)`)
+    if (rivals.length) out.push(`[같은 포지션] ${rivals.join(', ')}`)
+  }
+  // 연봉 수준 (내 팀)
+  if (mine && leagueId) {
+    const cw = contractOf(save, player, leagueId)
+    const fair = wageFor(player, leagueId)
+    const wages = team.players.map((p) => contractOf(save, p, leagueId).wage).sort((a, b) => b - a)
+    const wr = wages.findIndex((w) => w <= cw.wage) + 1
+    out.push(`[연봉] €${Math.round(cw.wage * 10) / 10}M/년 · 팀 내 연봉 ${wr}위 · 능력 대비 적정 수준의 ${Math.round((cw.wage / Math.max(0.1, fair)) * 100)}%`)
+  }
+  // 플레이 스타일 강점 (실제 기록 기반)
+  const tags = styleTags(player).map((t) => t.tag)
+  if (tags.length) out.push(`[내 강점] ${tags.join(', ')}`)
+  // 이 선수 관련 최근 소식 (메시지함)
+  const newsAbout = (save.inbox || []).filter((m) => m.playerId === player.id && m.type !== 'talk-log').slice(0, 3).map((m) => m.title)
+  if (newsAbout.length) out.push(`[최근 소식] ${newsAbout.join(' / ')}`)
+  // 감독이 경기 후 회견에서 팀 전체에 대해 한 말 (선수들도 기사를 읽는다)
+  const team_ = mine ? (save.pressTeam || []).filter((x) => x.season === (save.seasonNo || 1)) : []
+  if (team_.length) out.push(`[감독의 최근 회견 발언(팀 전체)] ${team_.map((x) => `${x.round + 1}R "${x.line}"(${x.label})`).join(' / ')}`)
+  return out.join('\n')
 }
 
 /** 규칙 기반 반응: 선택지(intent)나 직접 입력한 말 → 결과. AI가 없을 때 쓴다 */
@@ -120,29 +173,59 @@ function ruleDeal(player, deal, offer, trust) {
   return { reply: `그 금액은 어렵습니다. €${counterWage}M이면 생각해 보겠습니다.`, mood: '신중', trustDelta: r < 0.75 ? -3 : 0, outcome: 'counter', counterWage, counterYears: offer.years, end: false }
 }
 
-export async function sayToPlayer({ player, team, status, message, intent = null, history, trust, reason, situation, topic = 'general', wage = null, deal = null, offer = null }) {
+/**
+ * 대화 서버 호출. 일시적인 실패(서버 위치 거절·혼잡·시간 초과·네트워크)는 한 번 더 시도한다.
+ * 성공: 서버 답 / 실패: { failed: true, reason } — reason: quota(오늘 한도 소진)·region·busy·timeout·network…
+ */
+async function callTalk(payload, timeout = 28000) {
+  let reason = 'network'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(TALK_API, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && !data.fallback && data.reply) return data
+      reason = data.error || `HTTP ${res.status}`
+      if (reason === 'quota' || res.status === 400 || res.status === 403) break // 한도 소진·잘못된 요청은 다시 해도 같다
+    } catch (e) {
+      reason = e?.name === 'TimeoutError' ? 'timeout' : 'network'
+      if (reason === 'timeout') break // 이미 오래 기다렸다
+    }
+    await new Promise((ok) => setTimeout(ok, 700))
+  }
+  return { failed: true, reason }
+}
+
+/** 실패 이유 → 플레이어에게 보이는 말 (게임 안 표현) */
+export function talkFailText(reason) {
+  if (reason === 'quota') return '지금은 대화가 몰려 상대가 대답하기 어렵습니다. 잠시 후 다시 보내 보세요'
+  if (reason === 'timeout') return '상대가 대답을 너무 오래 고민했습니다'
+  return '연결이 불안정해 상대의 대답을 받지 못했습니다'
+}
+
+export async function sayToPlayer({ player, team, status, message, intent = null, history, trust, reason, situation, context = '', topic = 'general', wage = null, deal = null, offer = null, simple = false }) {
   const st = status || {}
   const T = TOPICS[topic] || TOPICS.general
   const rank = rankOf(player, team)
   const opening = message.startsWith('(면담이 시작')
+  // simple: 서버 없이 간단한 답 (연결이 계속 안 될 때 플레이어가 고른다)
   try {
-    const res = await fetch(TALK_API, {
-      method: 'POST',
-      signal: AbortSignal.timeout(20000), // 20초 안에 답이 없으면 규칙 기반으로
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    if (simple) throw new Error('simple')
+    const data = await callTalk({
         message,
         history,
         player: {
           name: player.name, age: player.age, pos: player.role || player.pos, ovr: playerOvrOf(player), club: team.name, rank: rank.text,
           wage: wage ? `€${wage}M/년` : null, personality: personality(player), morale: st.morale ?? 60, trust,
           situation, reason, topic: T.label, demand: T.demand, memory: memoryText({ ...st, trust }),
-          ...(deal ? { deal: { ...deal, offer } } : {}),
+          context, // 이번 시즌 상황 (contextOf) — 예전 워커는 이 칸을 무시한다
+          important: !!deal || ['contract', 'transfer', 'wage'].includes(topic), // 중요한 대화는 더 좋은 모델로
+          // floor: 게임이 정한 이 선수의 최소 연봉 — 말로는 더 낮게 역제안하고 카드엔 최소 연봉이 뜨던 엇갈림을 막는다
+          ...(deal ? { deal: { ...deal, offer, floor: dealFloor(player, deal, offer, trust) } } : {}),
         },
-      }),
-    })
-    const data = await res.json()
-    if (!res.ok || data.fallback || !data.reply) throw new Error(data.error || `HTTP ${res.status}`)
+      })
+    // 대화 중 실패: 엉뚱한 규칙 답 대신 '못 받음'을 알린다 (화면이 보낸 말을 돌려놓고 발언 횟수·신뢰를 건드리지 않는다)
+    if (data.failed && !opening) return { failed: true, reason: data.reason }
+    if (data.failed) throw new Error(data.reason)
     return { ...data, ai: true }
   } catch (e) {
     if (opening) {
@@ -205,6 +288,7 @@ export function applyTalkResult(save, player, { trustStart, trustEnd, outcome, l
   }
   const [icon, label] = OUTCOME_LABEL[outcome] || OUTCOME_LABEL.none
   const quote = lines.filter((l) => l.role === 'player').at(-1)?.text?.slice(0, 40) || ''
+  if (s.press?.length) s.press = s.press.map((x) => ({ ...x, talked: true })) // 회견 발언은 이 면담으로 이야기한 셈 (다음 면담에선 '이미 면담함')
   s.talks = [...(s.talks || []), { round: save.round, topic: (TOPICS[topic] || TOPICS.general).label, outcome: label, quote }].slice(-6)
   const dealText = arguments[2]?.deal ? ` · 계약: 연봉 €${arguments[2].deal.wage}M × ${arguments[2].deal.years}년${arguments[2].deal.raise ? ' (활약 시 인상 약속)' : ''}` : ''
   const summary = `${icon} ${label} · 신뢰 ${trustStart}→${trustEnd} · 사기 ${dMorale >= 0 ? '+' : ''}${dMorale}${pr ? ` · 약속: ${pr.text}` : ''}${dealText}${ai ? '' : ' (규칙 기반 대화)'}`
@@ -227,19 +311,27 @@ export function applyDeal({ player, deal, renew, addPromise, round }) {
   return { ok: true }
 }
 
+/**
+ * 기자회견 직접 답변: 기자단이 내 문장의 뜻·세기·사실 여부를 읽고 기사 제목·재질문·반응을 쓴다.
+ * 효과는 게임 규칙(press.js aiOption → applyAnswer)이 정한다. 실패하면 { failed } → 단어 규칙으로 해석.
+ */
+export async function sayToPress({ q, text, ctx, playerFacts = '', earlier = [] }) {
+  return callTalk({
+    mode: 'press', message: text, history: [],
+    press: {
+      kind: ctx.kind, headline: ctx.headline, team: ctx.team.name, opp: ctx.opp?.name || '', context: ctx.facts || '',
+      reporter: `${q.reporter.name}(${q.reporter.outlet})`, question: q.text, why: q.why || '', player: playerFacts,
+      options: q.options.map((o) => ({ key: o.key, label: o.label, line: o.line })),
+      earlier: earlier.slice(-4),
+    },
+  }, 20000)
+}
+
 /** 이적 협상: 상대 구단 단장(AI)에게 말하기. 서버가 안 되면 게임 판단 문구를 그대로 쓴다 */
 export async function sayToClub({ message, history, club, fallback = null }) {
-  try {
-    const res = await fetch(TALK_API, {
-      method: 'POST',
-      signal: AbortSignal.timeout(20000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'club', message, history, club }),
-    })
-    const data = await res.json()
-    if (!res.ok || data.fallback || !data.reply) throw new Error(data.error || `HTTP ${res.status}`)
-    return { ...data, ai: true }
-  } catch {
-    return { reply: fallback || '"구체적인 조건을 말씀해 주시죠."', mood: '신중', concession: 0, walk: false, ai: false }
-  }
+  const data = await callTalk({ mode: 'club', message, history, club })
+  if (!data.failed) return { ...data, ai: true }
+  // 정식 제안을 함께 냈으면 게임이 정한 답(수락·역제안·거절)을 그대로 전한다. 말만 했으면 '못 받음'
+  if (fallback) return { reply: fallback, mood: '신중', concession: 0, walk: false, ai: false }
+  return { failed: true, reason: data.reason }
 }

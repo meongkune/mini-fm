@@ -16,6 +16,9 @@ import MatchPitch from './MatchPitch.jsx'
 import PenaltyGame from './PenaltyGame.jsx'
 import { clipMs } from '../engine/playback.js'
 import NeedTeam from './NeedTeam.jsx'
+import PressRoom from '../components/PressRoom.jsx'
+import { postQuestions, preQuestions, pressFacts } from '../game/press.js'
+import { strengthOf } from '../game/market.js'
 import { FormationPicker, LINE_OPTS, MENTALITY, OptionGroup, PRESSING, TEMPO_OPTS } from './Tactics.jsx'
 
 // 장면 하나(보통 1분)를 보여주는 시간(ms). 배속은 화면 속도만 바꾸고 경기 결과에는 영향이 없다
@@ -51,7 +54,7 @@ const LIVE = { match: null, ui: null }
 export const liveMatchKey = () => (LIVE.match ? LIVE.match.key : null)
 
 export default function Match() {
-  const { myTeam, save, update, nextFixture: realNext, teamsById, seasonOver, finishRound, status, venueOf } = useGame()
+  const { myTeam, save, update, nextFixture: realNext, teamsById, seasonOver, finishRound, status, venueOf, pressAnswer, pressClose, standings, totalRounds } = useGame()
   // 경기가 끝나 자동 저장하면 리그는 다음 라운드로 넘어간다 → 결과 화면은 끝난 경기 기준으로 고정해서 보여준다
   const frozen = useRef(null)
   const nextFixture = frozen.current?.fixture || realNext
@@ -69,6 +72,7 @@ export default function Match() {
   const [rolePick, setRolePick] = useState(null) // 경기장에서 누른 내 선수의 자리 (역할 고르기)
   const [interrupt, setInterrupt] = useState(null)
   const [talk, setTalk] = useState(null)
+  const [press, setPress] = useState(null) // 열려 있는 기자회견 { ctx, questions }
   const [tab, setTab] = useState('stats')
   const [saving, setSaving] = useState(false)
   const [shown, setShown] = useState(-1) // 지금 보여주는 장면(timeline 번호) — 계산은 앞서 있고 화면이 차례로 따라간다
@@ -98,14 +102,16 @@ export default function Match() {
     matchRef.current.key = fixtureKey
     if ((save.owner?.campUntil ?? -1) >= save.round) matchRef.current.talk[myIdx] += 0.025 // 구단주 지옥 훈련 효과
     if (isHome) matchRef.current.talk[myIdx] += crowdBoost(save.owner?.freeGate ? 100 : save.fans ?? 60) // 홈 관중: 민심이 높으면 응원, 낮으면 야유
+    if (save.pressPre?.key === fixtureKey) { matchRef.current.talk[myIdx] += save.pressPre.boost || 0; matchRef.current.talk[1 - myIdx] += save.pressPre.oppBoost || 0 } // 경기 전 기자회견 발언
     setPhase('pre'); setTalk(null); setInterrupt(null); setPaused(false); setShown(-1)
     rerender()
-  }, [fixtureKey, save.lineup.join(), save.formation, ctx?.teams.map((t) => t.players.map((p) => p.id).join()).join('|')]) // 선수단이 바뀌면(이적 반영 등) 킥오프 전 명단을 다시 만든다 — 없는 선수가 선발에 남아 화면이 죽던 문제
+  }, [fixtureKey, save.lineup.join(), save.formation, ctx?.teams.map((t) => t.players.map((p) => p.id).join()).join('|'), save.pressPre?.key, save.pressPre?.boost]) // 선수단이 바뀌면(이적 반영 등) 킥오프 전 명단을 다시 만든다 — 없는 선수가 선발에 남아 화면이 죽던 문제
 
 
   // 다른 탭에 다녀왔으면 보관해 둔 경기를 다시 꺼낸다 (같은 경기일 때만)
   if (!matchRef.current && LIVE.match && LIVE.match.key === fixtureKey) matchRef.current = LIVE.match
-  const match = matchRef.current
+  // 다음 경기로 넘어가는 순간에는 이전 경기(홈·원정이 다를 수 있음)를 그리지 않는다 — 새 경기는 바로 아래 효과에서 만들어진다
+  const match = matchRef.current && matchRef.current.key === fixtureKey ? matchRef.current : null
   if (import.meta.env.DEV) window.__match = match // 개발 중 디버깅용
   if (import.meta.env.DEV) window.__penTest = (mine = true, pen = 78, gk = 75) => setPen({ key: 'test-' + Date.now(), atk: mine ? myIdx : 1 - myIdx, mine, takerName: '테스트 키커', pen, gk, p: 0.76 }) // 개발 중: 페널티킥 화면만 띄워 본다
   const lastTick = match && shown >= 0 ? match.timeline[shown] : null
@@ -249,6 +255,19 @@ export default function Match() {
   const lineups = pitchXI
 
   const kickoff = () => { setPhase('live'); rerender() }
+  // 기자회견 열기: 경기 전(상대·선수단 질문) / 경기 후(결과·선수·팀 상황 질문)
+  const oppTeam = ctx.teams[1 - myIdx]
+  const oppGap = Math.round((strengthOf(oppTeam) - strengthOf(myTeam)) * 10) / 10
+  const doneKey = frozen.current?.key || match.key
+  const openPress = (kind) => {
+    const base = { kind, key: kind === 'pre' ? fixtureKey : doneKey, team: myTeam, opp: oppTeam, facts: pressFacts({ team: myTeam, save, standings, totalRounds }) }
+    if (kind === 'pre') {
+      setPress({ ctx: { ...base, headline: `vs ${oppTeam.name} · ${isHome ? '홈' : '원정'}` }, questions: preQuestions({ ...base, oppGap, home: isHome, save, standings, totalRounds }) })
+    } else {
+      const [gf, ga] = [match.score[myIdx], match.score[1 - myIdx]]
+      setPress({ ctx: { ...base, headline: `${short(myTeam)} ${gf}-${ga} ${short(oppTeam)}` }, questions: postQuestions({ ...base, res: Math.sign(gf - ga), gf, ga, oppGap, summary: summarize(match, ctx), myIdx, save, standings, totalRounds }) })
+    }
+  }
   // 건너뛰기: 같은 계산을 한 번에 돌릴 뿐이라 결과는 천천히 볼 때와 같다
   const skip = () => {
     const first = !halfOver(match, 1)
@@ -353,6 +372,7 @@ export default function Match() {
 
   return (
     <section>
+      {press && <PressRoom ctx={press.ctx} questions={press.questions} save={save} media={save.media ?? 50} onAnswer={(q, o) => pressAnswer(q, o, press.ctx)} onClose={(answered) => { pressClose(press.ctx, answered); setPress(null) }} />}
       <div className="bcast">
         <div className="bc-team" style={{ '--c': home.color, '--ink': ink(home.color) }}>
           <span className="bc-crest"><Crest team={home} size={24} /></span><span className="bc-name">{short(home)}</span>
@@ -441,6 +461,9 @@ export default function Match() {
             )}
             <div className="row">
               <Link className="btn ghost" to="/tactics">선발·전술</Link>
+              {save.pressDone?.pre === fixtureKey
+                ? <span className="press-done small">🎙️ 회견 마침</span>
+                : <button className="btn ghost press-btn" onClick={() => openPress('pre')}>🎙️ 기자회견</button>}
               <button className="btn" onClick={kickoff}>⚽ 킥오프</button>
             </div>
           </div>
@@ -518,6 +541,9 @@ export default function Match() {
             )}
             {notice && <p className="notice small">⏩ {notice}</p>}
             <p className="small good-text" style={{ margin: '6px 0' }}>✅ 결과가 자동으로 저장됐습니다</p>
+            {save.pressDone?.post === doneKey
+              ? <p className="small muted">🎙️ 경기 후 기자회견을 마쳤습니다 · <Link className="link" to="/social">SNS 반응 보기 →</Link></p>
+              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>선수·팬·이사회가 지켜봅니다</small></button>}
             <div className="row">
               <button className="btn ghost" onClick={() => navigate(nextFixture.cup ? '/league?tab=cup' : '/league')}>순위 보기</button>
               <button className="btn" onClick={nextMatch}>다음 경기 ▶</button>

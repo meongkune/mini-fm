@@ -11,10 +11,11 @@ const Slider = ({ label, value, onChange, left, right, hint }) => (
     <span className="tp-ends"><small>{left}</small><small>{right}</small></span>
   </label>
 )
-const Seg = ({ label, value, options, onChange }) => (
+const Seg = ({ label, value, options, onChange, help }) => (
   <div className="tp-seg">
     <b>{label}</b>
     <div className="seg small">{options.map(([k, l]) => <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}</div>
+    {help?.[value] && <small className="tp-help">{help[value]}</small>}
   </div>
 )
 /** 질문 하나: 선택지 버튼 + 지금 고른 답이 경기에서 어떻게 보이는지 한 줄. options: [값, 이름, 설명] */

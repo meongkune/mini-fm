@@ -13,6 +13,7 @@ import { boardMidCheck, newBoard, nextSeason, seasonLabel, seasonReview } from '
 import { COMPS, CUP_LEAGUES, LC_LEAGUES, buildCups, buildLeagueCup, compOf, cupKey, cupPrizes, cupStatus, dueMatchday, lcName, myCupFixture, playMatchday } from './game/cup.js'
 import { FX_DEFAULT, FIN_MODEL, boardBudgets, payFee, takeFee, toFinanceV5, transferFunds, shiftRange, cashOnly, gateModel, clubKOf, legacyWageV3, setClubK, setFx, wageInfo, ROSTER_MAX, book, checkBankruptcy, contractOf, eur, faDecision, ffpReview, newFinance, prizeMoney, releaseCost, renewalAsk, settleMatch, wageBill, wageBudget, wageFor, wageShock } from './game/finance.js'
 import { afterMatchOwner, decide } from './game/owner.js'
+import { afterMatchPress, applyAnswer, closePress } from './game/press.js'
 import { valueOf } from './game/trade.js'
 import { inDeficit, runMarket, strengthOf } from './game/market.js'
 import { LOW, PAIR, RELEGATION_REVENUE, TOP, promoteRelegate, simulateDivision } from './game/promotion.js'
@@ -52,6 +53,10 @@ const EMPTY_SAVE = {
   released: [], // 방출한 선수 (다시 FA 시장에)
   board: null, // 보드 목표·신뢰도
 }
+
+// 게임은 이 브라우저(localStorage)에 저장한다. 다른 기기로는 '기록 옮기기' 코드로 옮긴다 (game/transfer.js)
+export const SAVE_KEY = STORAGE_KEY
+export const emptySave = () => ({ ...EMPTY_SAVE })
 
 function loadSave() {
   try {
@@ -247,8 +252,11 @@ export function GameProvider({ children }) {
       let t = t0
       let s = s0
       let pool = null
-      if (PAIR[sel.leagueId]) {
-        const ol = index.leagues.find((l) => l.id === PAIR[sel.leagueId])
+      // 승강제를 끈 뒤에도(PAIR가 비어도) 이미 승격·강등이 반영된 예전 세이브는 그 구성을 유지한다 — 시즌 중간 세이브의 일정·기록이 어긋나지 않게.
+      //   챔피언십은 리그 목록(index)에서 빠졌지만 데이터 파일은 남아 있어 경로로 직접 읽는다
+      const otherId = PAIR[sel.leagueId] || (sel.leagueId === TOP && save.divisions?.[TOP]?.length ? LOW : null)
+      if (otherId) {
+        const ol = index.leagues.find((l) => l.id === otherId) || { seasons: [{ id: sel.seasonId, file: `${otherId}/${sel.seasonId}.json` }] }
         const os = ol && (ol.seasons.find((x) => x.id === sel.seasonId) || ol.seasons[0])
         const od = os ? await loadSeasonFile(os.file).catch(() => null) : null
         pool = Object.fromEntries([...(od?.teams || []), ...t0.teams].map((x) => [x.id, x]))
@@ -288,6 +296,13 @@ export function GameProvider({ children }) {
   // 예전 저장(보드 목표 없음)이면 지금 전력으로 목표를 정한다
   useEffect(() => {
     if (data && save.teamId && !save.board) setSave((s) => ({ ...s, board: newBoard(effectiveTeams(data.teams, s), s.teamId, null, data.leagueId) }))
+    // 승강제를 끄기 전의 목표('1부 잔류')나 대항전 축소 전 목표('대항전 진출 (7위 이내)')는 지금 기준으로 다시 (신뢰도·경고 기록은 유지)
+    else if (data && save.teamId && save.board && data.leagueId === save.league) {
+      const nb = newBoard(effectiveTeams(data.teams, save), save.teamId, save.board, data.leagueId)
+      if (/잔류/.test(save.board.label || '') || (/대항전 진출|챔피언스리그 진출/.test(save.board.label || '') && save.board.pos !== nb.pos && /대항전 진출|챔피언스리그 진출/.test(nb.label))) {
+        setSave((s) => ({ ...s, board: { ...s.board, pos: nb.pos, label: nb.label } }))
+      }
+    }
   }, [data, save.teamId, save.board])
 
   // 전술 구조 옮기기: 예전 세이브(운영 성향·공격 방식·수비 라인·공격 폭을 따로 고르던 구조)를 철학 중심 구조로
@@ -409,6 +424,13 @@ export function GameProvider({ children }) {
       return { ...s, contracts, finance, fans: s.fans ?? 60, inbox: [...inbox, ...(s.inbox || [])].slice(0, 80) }
     })
   }, [data, save.teamId, save.rosters, save.signed?.length, save.youth?.length, save.finance?.base ? 1 : 0])
+
+  // 이적 시장이 닫혔는데 답하지 않은 영입 제안이 남아 있으면 만료 처리 (예전 세이브: 겨울 제안이 시즌 끝까지 '답 필요'로 남았다)
+  useEffect(() => {
+    if (!data || !save.teamId || windowState(save.round, data.schedule.length).open) return
+    if (!(save.inbox || []).some((m) => m.offer && !m.resolved)) return
+    setSave((s) => ({ ...s, inbox: (s.inbox || []).map((m) => (m.offer && !m.resolved ? { ...m, resolved: 'expired', read: true, reply: '이적 시장이 닫혀 제안이 만료됐습니다.' } : m)) }))
+  }, [data, save.teamId, save.round])
 
   // FFP 징계 취소 (1회): 예전 규칙 오류로 받은 징계 — 사채 상환을 손실로 셈 + 연봉 개편으로 시즌 중간에 수입 규모가 바뀜
   //   연봉 개편 알림과 FFP 징계가 둘 다 있는 세이브만, 이번 시즌 징계를 취소하고 벌금을 돌려준다
@@ -580,7 +602,7 @@ export function GameProvider({ children }) {
 
     /** 이 경기의 구장·관중: 홈 구단 구장, 내 홈경기는 티켓 가격·민심으로 정한 관중률, 다른 경기는 82~99% */
     const venueOf = (homeId, lid = data?.leagueId, seed = '') => {
-      const st0 = stadiums[lid]?.[homeId] ?? (PAIR[lid] ? stadiums[PAIR[lid]]?.[homeId] : null) // 승격·강등된 팀은 원래 리그 기준으로 저장돼 있다
+      const st0 = stadiums[lid]?.[homeId] ?? stadiums[PAIR[lid] || (lid === TOP ? LOW : '')]?.[homeId] ?? null // 승격·강등된 팀은 원래 리그 기준으로 저장돼 있다 (승강을 끈 뒤의 예전 세이브 포함)
       // 명명권을 팔았으면 내 구장 이름이 바뀐다
       const nm = homeId === save.teamId && save.owner?.naming && save.owner.naming.until >= (save.seasonNo || 1) ? save.owner.naming.name : null
       const st = nm ? { ...(st0 || {}), name: nm } : st0
@@ -901,6 +923,8 @@ export function GameProvider({ children }) {
           const item = s.inbox.find((x) => x.id === id)
           if (!item?.offer || item.resolved) return s
           const mark = (sv, reply) => ({ ...sv, inbox: sv.inbox.map((x) => (x.id === id ? { ...x, resolved: action, reply, read: true } : x)) })
+          // 이적 시장이 닫혔으면 판매·협상은 안 된다 (예전 세이브에 남은 지난 제안)
+          if (action !== 'decline' && action !== 'nfs' && data && !windowState(s.round, data.schedule.length).open) return { ...s, inbox: s.inbox.map((x) => (x.id === id ? { ...x, resolved: 'expired', reply: '이적 시장이 닫혀 제안이 만료됐습니다.', read: true } : x)) }
           if (action === 'decline') return mark(s, '제안을 거절했습니다.')
           if (action === 'nfs') {
             // 판매 불가 선언: 이번 시즌 이 선수에게 오는 제안을 모두 막는다 (판매 목록에서도 내린다)
@@ -1098,6 +1122,16 @@ export function GameProvider({ children }) {
         if (shock.newBill > shock.income) fallout.push(`주급 총액 ${eur(shock.newBill)}이 시즌 수입 ${eur(shock.income)}을 넘어 매 경기 적자가 납니다`)
         return { ...d, fee, fallout }
       },
+      /** 기자회견 답변 → { fx, posts } (효과는 바로 저장) */
+      pressAnswer(q, opt, ctx) {
+        const r = applyAnswer(save, q, opt, { ...ctx, team: myTeam })
+        setSave(r.save)
+        return r
+      },
+      /** 기자회견 마치기: 답한 내용을 편지함에 남기고 같은 경기 회견을 다시 열지 않는다 */
+      pressClose(ctx, answered) {
+        setSave((s) => closePress(s, ctx, answered))
+      },
       /** 직접 입력한 말로 면담 → 반응 결과 (itemId: 편지함 면담 요청에 대한 답) */
       sayTo(playerId, text, itemId = null) {
         const player = myTeam?.players.find((p) => p.id === playerId)
@@ -1168,7 +1202,8 @@ export function GameProvider({ children }) {
             }
             const oppGap = strengthOf(opp) - strengthOf(myTeam)
             const money = settleMatch(after, { team: myTeam, leagueId: data.leagueId, home: nextFixture.isHome, result: Math.sign(gf - ga), totalRounds: data.schedule.length, cupStage: md.stage, cupPay: comp.pay, oppGap })
-            return done(afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap }))
+            const owned = afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap })
+            return done(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }))
           })
           return
         }
@@ -1182,7 +1217,7 @@ export function GameProvider({ children }) {
           const oppT = teamsById[mineIdx === 0 ? mine.away : mine.home]
           const oppGap = oppT ? strengthOf(oppT) - strengthOf(myTeam) : 0 // 상대가 강할수록 이겼을 때 민심이 더 오른다
           const money = settleMatch(next, { team: myTeam, leagueId: data.leagueId, home: mineIdx === 0, result: Math.sign(gf - ga), totalRounds: data.schedule.length, oppGap })
-          const owned = afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap })
+          const owned = afterMatchPress(afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap }), { key: mine.key, team: myTeam, opp: oppT, gf, ga, oppGap })
           const b = checkBankruptcy(owned, data.leagueId)
           if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
           return done(b.save)
