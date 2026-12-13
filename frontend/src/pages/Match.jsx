@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { buildSlots, fitOf, fitTone } from '../engine/formation.js'
 import { AI_STYLE, aiStyle, CORNER_EDGE, MAX_SUBS, advance, benchOf, clockText, createMatch, halfOver, dropInjured, fillVacant, moveToVacant, predict, ratings, reshape, step, substitute, summarize, swapPositions, tacticalEdges } from '../engine/match.js'
-import { styleName, tacOf } from '../engine/tactics.js'
+import { SHOUTS, adjText, applyShout, slotRoleOf, styleName, tacOf } from '../engine/tactics.js'
 import { TEAM_TALKS, teamTalkEffect, unavailable as outReason } from '../game/season.js'
 import Rating, { CondBar } from '../components/Rating.jsx'
 import { Crest, Flag, Kit } from '../components/Badges.jsx'
@@ -13,6 +13,8 @@ import { ink, kitColors, lineupOvr, myTactics, onDark, playerOvr, short, teamOvr
 import TacticsPanel, { CORNER_DEF_OPTS, CORNER_OPTS } from '../components/TacticsPanel.jsx'
 import Matchups from '../components/Matchups.jsx'
 import MatchPitch from './MatchPitch.jsx'
+import PenaltyGame from './PenaltyGame.jsx'
+import { clipMs } from '../engine/playback.js'
 import NeedTeam from './NeedTeam.jsx'
 import PressRoom from '../components/PressRoom.jsx'
 import { postQuestions, preQuestions, pressFacts } from '../game/press.js'
@@ -20,23 +22,32 @@ import { strengthOf } from '../game/market.js'
 import { FormationPicker, LINE_OPTS, MENTALITY, OptionGroup, PRESSING, TEMPO_OPTS } from './Tactics.jsx'
 
 // 장면 하나(보통 1분)를 보여주는 시간(ms). 배속은 화면 속도만 바꾸고 경기 결과에는 영향이 없다
-const SPEEDS = { '1x': 650, '2x': 325, '4x': 160, '8x': 80 }
+// 배속: 장면 하나의 재생 시간 = 대본 길이(engine/playback.js clipMs) ÷ 배수. 1배속은 공이 오가는 것이 보이는 속도(한 분 2~5초)
+const SPEEDS = { '1x': 1, '2x': 2, '4x': 5, '8x': 14 }
+const FF = 12 // '주요 장면' 보기에서 슛 장면이 아닌 구간을 빨리 감는 배수
+const KEY_FRAMES = 140 // 슛 장면은 슛 14초 전부터 제 속도로 보여 준다
+const IDLE_MS = 650 // 다음 분을 계산하기 전 잠깐 (1배속 기준)
 // 상황별 장면 길이 배수 — 슈팅·세트피스·골은 천천히, 재개(골킥·스로인)는 조금 더
 const TICK_MULT = { build: 1, card: 2, clear: 2, miss: 2.5, save: 2.5, goal: 5 }
-const tickDelay = (t, base) => base * ((TICK_MULT[t?.k] || 1) + (t?.sp ? 1.5 : 0) + (t?.sp === 'pen' ? 1.5 : 0) + (t?.r ? 0.6 : 0))
+const penSig = (m) => JSON.stringify(m.sides.map((s) => [s.onPitch, s.slots, s.tactics]))
+const tickDelay = (lineups, t, tactics, k) => Math.max(70, clipMs(lineups, t, tactics) / k)
+/** 경기장 배치: 포메이션 자리 좌표를 선수에게 붙인다 (경기장 그림과 장면 재생 시간 계산이 같이 쓴다) */
+function pitchLineups(match, teams) {
+  const byId = Object.fromEntries([...teams[0].players, ...teams[1].players].map((p) => [p.id, p]))
+  return match.sides.map((sd) => {
+    const all = buildSlots(sd.tactics.formation)
+    const used = new Set()
+    return sd.onPitch.map((id, i) => {
+      const k = all.findIndex((s, j) => !used.has(j) && s.role === sd.slots[i])
+      if (k >= 0) used.add(k)
+      const s = all[k]
+      return byId[id] && { ...byId[id], sx: s?.x, sy: s?.y, slot: sd.slots[i] }
+    }).filter(Boolean)
+  })
+}
 const POS_ORDER = { GK: 0, DF: 1, MF: 2, FW: 3 }
 const seedOf = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1e9 + 1 }
-// 터치라인 지시(FM식 외침): 버튼 한 번으로 지금 전술을 그 방향으로 민다. 여러 번 누르면 더 세진다
-const cl = (v) => Math.max(0, Math.min(100, v))
-const SHOUTS = [
-  ['push', '⚔️ 공격 앞으로', '라인을 올리고 더 많이 공격합니다', (t) => ({ mentality: cl(t.mentality + 20), line: cl(t.line + 10) })],
-  ['hold', '🛡️ 지키자', '내려앉아 리드를 지킵니다', (t) => ({ mentality: cl(t.mentality - 20), line: cl(t.line - 15) })],
-  ['press', '🔥 압박 올려', '전방에서 공을 뺏습니다 (체력 소모 ↑)', (t) => ({ pressing: cl(t.press + 25) })],
-  ['breathe', '😮‍💨 숨 고르기', '압박·템포를 낮춰 체력을 아낍니다', (t) => ({ pressing: cl(t.press - 25), tempo: cl(t.tempo - 20) })],
-  ['wings', '↔️ 측면으로', '넓게 벌려 측면을 공략합니다', (t) => ({ width: cl(t.width + 25), focus: 'wings' })],
-  ['direct', '🎯 뒷공간으로', '길고 빠르게 수비 뒤를 노립니다', (t) => ({ passing: cl(t.passing + 25), tempo: cl(t.tempo + 15) })],
-  ['waste', '⏳ 시간 끌기', '템포를 늦추고 볼을 돌립니다', (t) => ({ tempo: cl(t.tempo - 30), mentality: cl(t.mentality - 10), passing: cl(t.passing - 20) })],
-]
+// 터치라인 지시(engine/tactics.js SHOUTS): 버튼 한 번으로 이 경기 전술에 잠깐 더하는 값(adj)을 쌓는다. 여러 번 누르면 더 세지고, 한 번에 되돌릴 수 있다
 
 // 진행 중인 경기 (앱 안에서 다른 탭에 다녀와도 이어서 하도록 화면 밖에 보관). 새로 고침·창 닫기로는 사라진다
 const LIVE = { match: null, ui: null }
@@ -54,8 +65,11 @@ export default function Match() {
   const rerender = () => setVersion((v) => v + 1)
   const [phase, setPhase] = useState('pre') // pre → live → ht → live → ft
   const [paused, setPaused] = useState(false)
+  const [flag, setFlag] = useState(null) // 개발 중: '이 장면 이상함'으로 저장한 장면 { id, n, note, state }
   const [speed, setSpeed] = useState('1x')
+  const [watch, setWatch] = useState('key') // 보는 방식: 'key' 슛·골 장면만 제 속도로(나머지는 빨리 감기) · 'full' 전부 제 속도로
   const [sheet, setSheet] = useState(null) // 'subs' | 'tactics'
+  const [rolePick, setRolePick] = useState(null) // 경기장에서 누른 내 선수의 자리 (역할 고르기)
   const [interrupt, setInterrupt] = useState(null)
   const [talk, setTalk] = useState(null)
   const [press, setPress] = useState(null) // 열려 있는 기자회견 { ctx, questions }
@@ -64,6 +78,10 @@ export default function Match() {
   const [shown, setShown] = useState(-1) // 지금 보여주는 장면(timeline 번호) — 계산은 앞서 있고 화면이 차례로 따라간다
   const [lastShout, setLastShout] = useState(null)
   const [revealed, setRevealed] = useState(true) // 지금 장면의 결과(골·자막)를 드러냈는가
+  const [pen, setPen] = useState(null) // 직접 차거나 막을 페널티킥 (열려 있는 동안 경기는 멈춘다)
+  const skipRef = useRef(null) // 경기장에서 재생하지 않고 넘길 장면(직접 찬 페널티킥)
+  const penRef = useRef(null) // { snap: 그 분을 계산하기 전의 경기 상태, info, sig }
+  const [doneTick, setDoneTick] = useState(null) // 경기장이 재생을 끝냈다고 알려 온 장면
   const logRef = useRef(null)
 
   const fixtureKey = frozen.current?.key || (nextFixture ? `${nextFixture.cup ? 'cup' : 'lg'}-${save.round}-${nextFixture.home}-${nextFixture.away}` : '')
@@ -87,7 +105,7 @@ export default function Match() {
     if (save.pressPre?.key === fixtureKey) { matchRef.current.talk[myIdx] += save.pressPre.boost || 0; matchRef.current.talk[1 - myIdx] += save.pressPre.oppBoost || 0 } // 경기 전 기자회견 발언
     setPhase('pre'); setTalk(null); setInterrupt(null); setPaused(false); setShown(-1)
     rerender()
-  }, [fixtureKey, save.lineup.join(), save.formation, save.pressPre?.key, save.pressPre?.boost])
+  }, [fixtureKey, save.lineup.join(), save.formation, ctx?.teams.map((t) => t.players.map((p) => p.id).join()).join('|'), save.pressPre?.key, save.pressPre?.boost]) // 선수단이 바뀌면(이적 반영 등) 킥오프 전 명단을 다시 만든다 — 없는 선수가 선발에 남아 화면이 죽던 문제
 
 
   // 다른 탭에 다녀왔으면 보관해 둔 경기를 다시 꺼낸다 (같은 경기일 때만)
@@ -95,8 +113,31 @@ export default function Match() {
   // 다음 경기로 넘어가는 순간에는 이전 경기(홈·원정이 다를 수 있음)를 그리지 않는다 — 새 경기는 바로 아래 효과에서 만들어진다
   const match = matchRef.current && matchRef.current.key === fixtureKey ? matchRef.current : null
   if (import.meta.env.DEV) window.__match = match // 개발 중 디버깅용
+  if (import.meta.env.DEV) window.__penTest = (mine = true, pen = 78, gk = 75) => setPen({ key: 'test-' + Date.now(), atk: mine ? myIdx : 1 - myIdx, mine, takerName: '테스트 키커', pen, gk, p: 0.76 }) // 개발 중: 페널티킥 화면만 띄워 본다
   const lastTick = match && shown >= 0 ? match.timeline[shown] : null
-  const delay = tickDelay(lastTick, SPEEDS[speed])
+  const keyTick = !!lastTick && (lastTick.k === 'goal' || lastTick.k === 'save' || lastTick.k === 'miss' || lastTick.sp === 'pen') // 슛이 나오는 장면
+  // 개발 중: 지금 보고 있는 장면과 앞뒤 장면(22명 위치 기록·전술·점수)을 개발 서버에 보내 flags/ 폴더에 남긴다
+  const shownAt = useRef(0)
+  useEffect(() => { shownAt.current = performance.now() }, [shown])
+  const postFlag = (body) => fetch('/__flag', { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json())
+  const flagScene = () => {
+    if (!match || shown < 0) return
+    setPaused(true)
+    const id = String(Date.now())
+    const all = Object.fromEntries([...ctx.teams[0].players, ...ctx.teams[1].players].map((p) => [p.id, p]))
+    const body = {
+      id, at: new Date().toISOString(), key: match.key, seed: match.seed, shown, speed, frame: Math.floor(((performance.now() - shownAt.current) * SPEEDS[speed]) / 150), // 이 장면 안에서 몇 번째 그림쯤이었나 (어림)
+      score: match.timeline[shown]?.sc0 || match.score,
+      teams: ctx.teams.map((t) => t.name), myIdx,
+      sides: match.sides.map((s) => ({ tactics: s.tactics, players: s.onPitch.map((pid, k) => ({ id: pid, name: all[pid]?.name, pos: all[pid]?.pos, slot: s.slots[k] })) })),
+      ticks: match.timeline.slice(Math.max(0, shown - 2), shown + 2),
+    }
+    setFlag({ id, note: '', state: '저장 중…' })
+    postFlag(body).then((r) => setFlag((f) => (f && f.id === id ? { ...f, n: r.n, state: '저장됨' } : f))).catch(() => setFlag((f) => (f && f.id === id ? { ...f, state: '저장 실패 (개발 서버 확인)' } : f)))
+  }
+  const flagNote = () => { if (flag && flag.note.trim()) postFlag({ id: flag.id, note: flag.note.trim() }).then(() => setFlag((f) => (f ? { ...f, state: '설명까지 저장됨' } : f))) }
+  const pitchXI = match && ctx ? pitchLineups(match, ctx.teams) : null
+  const delay = match && lastTick ? tickDelay(pitchXI, lastTick, [match.sides[0].tactics, match.sides[1].tactics], SPEEDS[speed]) : IDLE_MS / SPEEDS[speed]
 
   // ── 자동 저장 · 중간 이탈 ──
   const saveResult = (m) => {
@@ -111,15 +152,16 @@ export default function Match() {
   // 남은 시간을 AI가 대신 지휘해 끝까지 진행 (내 팀 부상도 자동 교체)
   const playOut = (m, c) => {
     m.myIdx = null
+    m.rec = false
     let guard = 0
     while (!halfOver(m, 2) && guard++ < 200) advance(m, c, 90)
   }
   const liveRef = useRef({})
-  liveRef.current = { phase, match, shown, speed }
+  liveRef.current = { phase, match, shown, speed, watch }
   // 다시 들어오면: 보관해 둔 화면 상태(전반/후반·장면 위치·배속)를 되살리고 멈춘 상태로 기다린다
   useEffect(() => {
     if (LIVE.match && LIVE.match === matchRef.current && LIVE.ui) {
-      setPhase(LIVE.ui.phase); setShown(LIVE.ui.shown); setSpeed(LIVE.ui.speed); setPaused(LIVE.ui.phase === 'live')
+      setPhase(LIVE.ui.phase); setShown(LIVE.ui.shown); setSpeed(LIVE.ui.speed); setWatch(LIVE.ui.watch || 'key'); setPaused(LIVE.ui.phase === 'live')
     }
   }, [])
   // 경기 중에 다른 탭으로 나가면: 경기를 멈춘 채 보관한다 (결과를 미리 정하지 않는다).
@@ -128,7 +170,7 @@ export default function Match() {
     const L = liveRef.current
     if (!L.match || frozen.current || !(L.phase === 'live' || L.phase === 'ht')) { if (frozen.current) { LIVE.match = null; LIVE.ui = null } return }
     LIVE.match = L.match
-    LIVE.ui = { phase: L.phase, shown: L.shown, speed: L.speed }
+    LIVE.ui = { phase: L.phase, shown: L.shown, speed: L.speed, watch: L.watch }
   }, [])
   // 경기 시작을 세이브에 표시 → 새로 고침·창 닫기로 빠져나가도 다음에 열면 끝까지 진행해 저장한다
   useEffect(() => {
@@ -150,27 +192,44 @@ export default function Match() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [phase])
 
-  // 장면 결과는 슈팅이 날아간 뒤(장면의 약 75% 지점)에 드러낸다
+  // 장면 결과(점수·자막)는 경기장에서 슛이 끝난 순간 드러낸다 (MatchPitch onReveal). 타이머는 화면이 쉬고 있을 때(숨겨진 탭)만 쓰는 대비책
   useEffect(() => {
     setRevealed(false)
-    const t = setTimeout(() => setRevealed(true), delay * 0.72)
+    const t = setTimeout(() => setRevealed(true), delay * 2 + 12000 / SPEEDS[speed])
     return () => clearTimeout(t)
   }, [shown])
 
   // 경기 시계: 장면을 하나씩 보여주고, 다 보여주면 다음 1분을 계산한다 (멈춤·교체 화면·부상 알림 중에는 정지)
   useEffect(() => {
-    if (phase !== 'live' || paused || sheet || interrupt || !match) return
+    if (phase !== 'live' || paused || sheet || interrupt || pen || !match) return
     const tl = match.timeline
+    // 장면은 경기장이 재생을 끝냈을 때 넘어간다 (MatchPitch onEnd). 타이머로 넘기면 화면과 문자 중계가 어긋난다
+    const played = shown >= 0 && doneTick === lastTick
     const t = setTimeout(() => {
-      if (shown < tl.length - 1) { setShown(shown + 1); return }
+      if (shown >= 1 && tl[shown - 1]?.track) tl[shown - 1].track = null // 지나간 장면의 프레임은 버린다
+      if (shown < tl.length - 1) {
+        // 다음 장면이 내가 직접 할 페널티킥이면 화면을 연다. 그 사이 교체·전술을 바꿨으면(되돌리면 사라진다) 엔진 결과대로 둔다
+        const pp = penRef.current
+        if (pp && tl[shown + 1].penKey === pp.info.key) {
+          if (pp.sig === penSig(match)) { setPen(pp.info); return }
+          penRef.current = null
+        }
+        setShown(shown + 1); return
+      }
       if (match.minute === 45 && halfOver(match, 1) && !match.htShown) { match.htShown = true; setPhase('ht'); return }
       if (halfOver(match, 2)) { setPhase('ft'); return }
       const before = tl.length
+      // 직접 조작 페널티킥: 이 분에 내 팀의 페널티킥이 나오면, 계산 전 상태를 들고 있다가 내가 찬 결과를 넣어 이 분을 다시 계산한다
+      const snap = structuredClone(match)
+      match.manualPen = true; match.penPending = null
       const it = step(match, ctx)
+      match.manualPen = false
+      penRef.current = match.penPending && !it ? { snap, info: match.penPending, sig: penSig(match) } : null
+      match.penPending = null
       if (it) { setInterrupt(it); setSheet('subs') }
       setShown(before)
       rerender()
-    }, shown >= 0 ? delay : SPEEDS[speed])
+    }, shown < 0 || !lastTick ? IDLE_MS / SPEEDS[speed] : played ? (penRef.current && lastTick && tl[shown + 1]?.penKey === penRef.current.info.key ? 900 : 0) : penRef.current ? 40000 : lastTick.live ? ((lastTick.track?.f.length || 0) * 150) / SPEEDS[speed] + 3000 : delay * 2 + 16000 / SPEEDS[speed]) // 직접 할 페널티킥이 걸린 분은 1배속으로 반칙 장면을 끝까지 보여 주고, 한 박자 뒤에 화면을 연다
     return () => clearTimeout(t)
   })
 
@@ -191,19 +250,9 @@ export default function Match() {
   const byId = Object.fromEntries([...ctx.teams[0].players, ...ctx.teams[1].players].map((p) => [p.id, p]))
   const mySide = match.sides[myIdx]
   const rt = ratings(match, ctx)
-  const S = match.stats
+  const S = phase === 'live' && lastTick?.st0 ? lastTick.st0 : match.stats // 경기 중에는 지금 보고 있는 장면이 시작되기 전까지의 기록 (계산은 화면보다 앞서 있다)
   const live = phase === 'live' && match.minute > 0
-  // 경기장 배치: 포메이션 자리 좌표를 선수에게 붙인다
-  const lineups = match.sides.map((sd) => {
-    const all = buildSlots(sd.tactics.formation)
-    const used = new Set()
-    return sd.onPitch.map((id, i) => {
-      const k = all.findIndex((s, j) => !used.has(j) && s.role === sd.slots[i])
-      if (k >= 0) used.add(k)
-      const s = all[k]
-      return byId[id] && { ...byId[id], sx: s?.x, sy: s?.y, slot: sd.slots[i] }
-    }).filter(Boolean)
-  })
+  const lineups = pitchXI
 
   const kickoff = () => { setPhase('live'); rerender() }
   // 기자회견 열기: 경기 전(상대·선수단 질문) / 경기 후(결과·선수·팀 상황 질문)
@@ -222,10 +271,31 @@ export default function Match() {
   // 건너뛰기: 같은 계산을 한 번에 돌릴 뿐이라 결과는 천천히 볼 때와 같다
   const skip = () => {
     const first = !halfOver(match, 1)
+    penRef.current = null; setPen(null) // 건너뛰면 페널티킥도 엔진이 정한 대로
+    match.rec = false // 건너뛰는 동안은 프레임을 남기지 않는다 (계산은 같다)
     const it = advance(match, ctx, first ? 45 : 90)
+    match.rec = true
     setShown(match.timeline.length - 1)
     if (it) { setInterrupt(it); setSheet('subs') }
     else if (first) { match.htShown = true; setPhase('ht') } else setPhase('ft')
+    rerender()
+  }
+  // 페널티킥을 직접 찬(막은) 결과로 그 분을 다시 계산한다 (앞 장면들은 같은 난수라 그대로다)
+  const onPenDone = (outcome) => {
+    const pp = penRef.current
+    penRef.current = null
+    if (!pp) { setPen(null); return }
+    const s = pp.snap
+    s.penAnswers = { ...(s.penAnswers || {}), [pp.info.key]: outcome }
+    s.manualPen = true; s.penPending = null
+    const it = step(s, ctx)
+    s.manualPen = false; s.penPending = null
+    matchRef.current = s
+    if (LIVE.match === match) LIVE.match = s
+    if (it) { setInterrupt(it); setSheet('subs') }
+    skipRef.current = s.timeline[shown + 1] || null // 방금 직접 한 킥은 경기장에서 다시 틀지 않는다 (결과 자리로 바로 넘어간다)
+    setPen(null)
+    setShown(shown + 1)
     rerender()
   }
   const secondHalf = () => { setPhase('live'); setPaused(false); rerender() }
@@ -244,16 +314,24 @@ export default function Match() {
       const lineup = roles.map((r) => { const i = mySide.slots.findIndex((x, j) => !used.has(j) && x === r); if (i < 0) return null; used.add(i); return mySide.onPitch[i] })
       update({ formation: patch.formation, lineup })
     } else {
-      update(patch)
+      // 터치라인 지시(adj)는 이 경기에만 건다 — 저장된 팀 전술에는 넣지 않는다
+      const { adj: _adj, ...keep } = patch
+      update(keep)
       mySide.tactics = { ...mySide.tactics, ...patch }
     }
     rerender()
   }
   // 터치라인 지시: 이 경기 전술만 바꾸고(저장된 팀 전술은 그대로) 문자 중계에 남긴다
-  const shout = ([key, label, , fn]) => {
-    mySide.tactics = { ...mySide.tactics, ...fn(tacOf(mySide.tactics)) }
+  const shout = ([key, label]) => {
+    mySide.tactics = applyShout(mySide.tactics, key)
     match.events.push({ minute: match.minute, plus: match.plus || undefined, type: 'info', team: myIdx, text: `📣 ${mySide.name} 감독 지시: ${label.replace(/^\S+ /, '')}` })
     setLastShout(key)
+    rerender()
+  }
+  const clearShouts = () => {
+    mySide.tactics = { ...mySide.tactics, adj: null }
+    match.events.push({ minute: match.minute, plus: match.plus || undefined, type: 'info', team: myIdx, text: `📣 ${mySide.name} 감독 지시: 원래 전술로` })
+    setLastShout(null)
     rerender()
   }
   const doSub = (outId, inId) => {
@@ -286,7 +364,7 @@ export default function Match() {
   const clockLabel = phase === 'pre' ? '킥오프 전' : phase === 'ht' ? 'HT' : phase === 'ft' ? 'FT' : `${clockText_}'`
   const started = phase !== 'pre'
   const unavailable = save.lineup.filter((id) => id && (status[id]?.inj > 0 || status[id]?.susp > 0))
-  const preFit = Math.round((mySide.onPitch.reduce((s, id, i) => s + fitOf(byId[id], mySide.slots[i]), 0) / (mySide.onPitch.length || 1)) * 100)
+  const preFit = Math.round((mySide.onPitch.reduce((s, id, i) => s + (byId[id] ? fitOf(byId[id], mySide.slots[i]) : 0), 0) / (mySide.onPitch.length || 1)) * 100)
   const promised = myTeam.players.filter((p) => save.status?.[p.id]?.promise === save.round)
   const opp = ctx.teams[1 - myIdx]
   const mom = phase === 'ft' ? Object.keys(rt).sort((a, b) => rt[b] - rt[a])[0] : null
@@ -317,6 +395,7 @@ export default function Match() {
       </div>
       <div className="progress"><span style={{ width: `${(Math.min(90, nowMin) / 90) * 100}%` }} /></div>
 
+      {pen && <PenaltyGame key={pen.key} info={pen} seed={match.seed} colors={[home.color, away.color]} onDone={onPenDone} />}
       <div className="match-layout">
       <div className="ml-pitch">
       <MatchPitch
@@ -324,12 +403,28 @@ export default function Match() {
         away={away}
         myIdx={myIdx}
         lineups={lineups}
-        tick={live && !paused ? lastTick : null}
-        duration={live ? delay : 300}
+        tactics={[match.sides[0].tactics, match.sides[1].tactics]}
+        score={score}
+        tick={live ? lastTick : null}
+        nextTick={live && lastTick ? match.timeline[shown + 1] || null : null}
+        speed={penRef.current ? 1 : SPEEDS[speed]}
+        ff={watch === 'key' && !penRef.current ? FF : 1}
+        keyFrom={keyTick ? Math.max(0, (lastTick.track?.f.length || 0) - KEY_FRAMES) : Infinity}
+        instant={!!lastTick && lastTick === skipRef.current}
+        frozen={paused || !!sheet || !!interrupt || !!pen}
+        onReveal={(t) => { if (t === lastTick) setRevealed(true) }}
+        onEnd={(t) => { if (t === lastTick) { setRevealed(true); setDoneTick(t) } }}
         scorerName={lastTick?.p ? byId[lastTick.p]?.name : ''}
         idleLabel={phase === 'ht' ? '하프타임' : phase === 'ft' ? '경기 종료' : paused ? '일시정지' : '킥오프 대기'}
         caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#7c5cff') }}
+        onPlayer={phase === 'ft' ? null : (p) => setRolePick(p.slot)}
       />
+      {rolePick && slotRoleOf(rolePick) && (() => { const r = slotRoleOf(rolePick); const now = mySide.tactics[r.key] || 'normal'; return (
+        <div className="role-bar">
+          <div className="row between"><b className="small">{r.label} 역할 <span className="muted">· 고르면 바로 반영</span></b><button className="linkish small" onClick={() => setRolePick(null)}>닫기</button></div>
+          <div className="seg small">{r.opts.map(([k, l]) => <button key={k} className={now === k ? 'on' : ''} onClick={() => setTactics({ [r.key]: k === 'normal' ? null : k })}>{l}</button>)}</div>
+          <p className="small muted">→ {r.opts.find(([k]) => k === now)?.[2]}</p>
+        </div>) })()}
       </div>
       <div className="ml-side">
 
@@ -379,11 +474,27 @@ export default function Match() {
             <button className="btn small" onClick={() => setPaused((p) => !p)}>{paused ? '▶ 재개' : '⏸ 멈춤'}</button>
             <button className="btn small ghost" onClick={() => { setPaused(true); setSheet('subs') }}>🔁 {mySide.subsLeft}</button>
             <button className="btn small ghost" onClick={() => { setPaused(true); setSheet('tactics') }}>📋 전술</button>
+            {import.meta.env.DEV && <button className="btn small ghost" onClick={flagScene} title="지금 장면과 앞뒤 20초가량을 기록으로 남깁니다 (개발 중에만 보입니다)">🚩 이 장면 이상함</button>}
             <span className="grow" />
+            <button className={`chip ${watch === 'key' ? 'on' : ''}`} onClick={() => setWatch('key')} title="슛·골 장면만 제 속도로 보고 나머지는 빨리 감습니다 (한 경기 10분 안팎)">주요 장면</button>
+            <button className={`chip ${watch === 'full' ? 'on' : ''}`} onClick={() => setWatch('full')} title="90분을 전부 제 속도로 봅니다 (1x면 한 시간쯤 — 배속으로 줄이세요)">전체</button>
             {Object.keys(SPEEDS).map((s) => (
               <button key={s} className={`chip ${speed === s ? 'on' : ''}`} onClick={() => setSpeed(s)}>{s}</button>
             ))}
             <button className="chip" onClick={skip} aria-label="하프·경기 끝까지 건너뛰기" title={halfOver(match, 1) ? '후반 끝까지 건너뛰기' : '전반 끝까지 건너뛰기'}>⏭ {halfOver(match, 1) ? '후반' : '전반'}</button>
+          </div>
+        )}
+        {phase === 'live' && !paused && (
+          <div style={{ fontSize: 12, opacity: 0.7, textAlign: 'right', marginTop: 4 }}>
+            {watch === 'key' ? (keyTick ? '▶ 슛 장면 — 제 속도로 보여 줍니다' : '⏩ 빨리 감는 중 — 슛 장면이 나오면 제 속도로 돌아옵니다 · 전부 보려면 「전체」') : '90분을 전부 보는 중 — 한 경기 1x 한 시간 · 2x 30분 · 4x 12분 · 8x 4분'}
+          </div>
+        )}
+        {import.meta.env.DEV && flag && phase === 'live' && (
+          <div className="ctrl">
+            <span className="muted small">🚩 {flag.state}{flag.n ? ` · 모은 장면 ${flag.n}개` : ''}</span>
+            <input className="grow" style={{ minWidth: 0, padding: '6px 8px', borderRadius: 8, border: '1px solid #8884', background: 'transparent', color: 'inherit' }} placeholder="무엇이 이상했나요? (선택)" value={flag.note} onChange={(e) => setFlag({ ...flag, note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') flagNote() }} />
+            <button className="btn small" onClick={flagNote}>설명 저장</button>
+            <button className="btn small ghost" onClick={() => setFlag(null)}>닫기</button>
           </div>
         )}
         {(phase === 'live' || phase === 'ht') && (
@@ -394,6 +505,9 @@ export default function Match() {
                 <button key={s[0]} className={`chip shout ${lastShout === s[0] ? 'on' : ''}`} title={s[2]} onClick={() => shout(s)}>{s[1]}</button>
               ))}
             </div>
+            {adjText(mySide.tactics).length > 0 && (
+              <p className="small shout-adj">지금 걸린 지시: {adjText(mySide.tactics).map((x) => <b key={x}>{x}</b>)} <button type="button" className="linkish" onClick={clearShouts}>↺ 원래 전술로</button></p>
+            )}
           </div>
         )}
 
@@ -447,6 +561,7 @@ export default function Match() {
           </div>
 
           {tab === 'stats' && <StatsPanel stats={S} kits={kits} />}
+          {tab === 'stats' && match.cs && <ScenePanel scenes={match.cs} kits={kits} />}
           {tab === 'lineups' && <LineupPanel match={match} ctx={ctx} kits={kits} rt={rt} myIdx={myIdx} status={status} />}
           {tab === 'feed' && (
             <div className="card log" ref={logRef}>
@@ -503,6 +618,28 @@ function recentForm(results, teamId) {
 }
 
 // 포털 중계 화면처럼 항목별 좌우 비교
+// 장면 종류별 횟수 (공격 전개 사슬): 시도(성공) — 전술에 따라 비율이 달라진다
+const SCENE_ROWS = [['build', '짧은 빌드업'], ['long', '롱볼'], ['dribble', '측면 돌파'], ['combo', '중앙 콤비네이션'], ['through', '스루패스'], ['cross', '크로스 마무리'], ['oneOnOne', '1대1'], ['counter', '역습'], ['longshot', '중거리 슛'], ['press', '압박으로 뺏음']]
+function ScenePanel({ scenes, kits }) {
+  const cell = (side, k) => { const v = scenes[side]?.[k]; return v ? (v[1] === v[0] ? `${v[0]}` : `${v[0]} (${v[1]} 성공)`) : '0' }
+  return (
+    <div className="card scene-stats">
+      <h3>장면 <span className="muted small">공격을 어떻게 풀었나 — 시도 (성공)</span></h3>
+      <table>
+        <tbody>
+          {SCENE_ROWS.map(([k, label]) => (
+            <tr key={k}>
+              <td style={{ color: onDark(kits[0].color) }}>{cell(0, k)}</td>
+              <th>{label}</th>
+              <td style={{ color: onDark(kits[1].color) }}>{cell(1, k)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function StatsPanel({ stats: S, kits }) {
   const tot = S[0].poss + S[1].poss || 1
   const poss = Math.round((S[0].poss * 100) / tot)

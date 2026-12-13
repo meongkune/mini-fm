@@ -12,6 +12,7 @@ import Admin from './pages/Admin.jsx'
 import Inbox from './pages/Inbox.jsx'
 import Transfer from './pages/Transfer.jsx'
 import Club from './pages/Club.jsx'
+import LiveDemo from './pages/LiveDemo.jsx'
 import SaveTransfer from './pages/SaveTransfer.jsx'
 import Privacy from './pages/Privacy.jsx'
 import Social from './pages/Social.jsx'
@@ -96,6 +97,7 @@ function Pages() {
           <Route path="/social" element={<Social />} />
           <Route path="/transfer" element={<Transfer />} />
           <Route path="/club" element={<Club />} />
+          <Route path="/live-demo" element={<LiveDemo />} />
           <Route path="/save" element={<SaveTransfer />} />
           <Route path="/account" element={<SaveTransfer />} />
           <Route path="/privacy" element={<Privacy />} />

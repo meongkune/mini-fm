@@ -7,8 +7,11 @@ import { ROLE_POS, assignSlots, buildSlots, fitOf, shapeMods } from './formation
 import { aiTactics, edges, tacOf } from './tactics.js'
 import { CHANNEL_LABEL, aerialOf, channels } from './matchups.js'
 import { attrsOf, detailOf } from '../game/attributes.js'
+import { playChain } from './chain.js'
+import { playLive } from './liveMatch.js'
 
-const DEFAULT_TACTICS = { formation: '4-4-2', mentality: 'balanced', pressing: 'normal', line: 'normal', tempo: 'normal' }
+// 값이 없으면 철학(균형)의 기본값을 쓴다 — 여기에 line·tempo를 적어 두면 내 구단의 '배치에서 계산되는 수비 라인'을 덮어쓴다
+const DEFAULT_TACTICS = { formation: '4-4-2' }
 // 팀 지시: 수비 라인 높이, 템포
 export const LINE = { low: { mid: -3, def: 3, offside: 0.6 }, normal: { mid: 0, def: 0, offside: 1 }, high: { mid: 3, def: -2, offside: 1.7 } }
 export const TEMPO = { slow: { att: -2, mid: 2, acc: 0.03, drain: 0.95 }, normal: { att: 0, mid: 0, acc: 0, drain: 1 }, fast: { att: 3, mid: -1, acc: -0.03, drain: 1.1 } }
@@ -115,7 +118,11 @@ export function pickLineup(team, formation = '4-4-2', status = {}, { useConditio
   return assignSlots(team, formation, { status, useCondition, keep, available: (id) => available(status, id) }).filter(Boolean)
 }
 
-export function createMatch({ home, away, homeCfg = {}, awayCfg = {}, seed, status = {}, myIdx = null }) {
+/**
+ * engine: 'chain' = 공격 전개 사슬(engine/chain.js, 장면이 위치·선수 대결에서 생긴다) · 'quick' = 한 번 주사위(빠름)
+ *   정하지 않으면 내 경기(myIdx가 있는 경기)는 chain, 다른 팀끼리의 경기는 quick. 두 엔진의 결과 분포는 같게 맞춰 둔다
+ */
+export function createMatch({ home, away, homeCfg = {}, awayCfg = {}, seed, status = {}, myIdx = null, engine = null }) {
   // 리그 수준 보정: 엔진의 여러 기준(AI 전술 성향·상성 문턱)이 프리미어리그 수준의 절대값에 맞춰져 있어서, 수준이 낮은 리그는
   //   거의 모든 팀이 '약팀'으로 분류돼 수비적으로 나오고 골이 덜 나왔다 (에레디비시 2.2골 — 실제는 3골대).
   //   두 팀의 평균 수준이 기준(81)보다 낮으면 양 팀을 똑같이 올려서 본다 → 두 팀의 차이는 그대로
@@ -142,7 +149,7 @@ export function createMatch({ home, away, homeCfg = {}, awayCfg = {}, seed, stat
   const gap = levelOf(home) - levelOf(away)
   const mis = clamp((Math.abs(gap) - MISMATCH.from) * MISMATCH.k, 0, MISMATCH.max)
   const match = {
-    seed: s, rng: s, minute: 0, myIdx,
+    seed: s, rng: s, minute: 0, myIdx, engine: engine || (myIdx != null ? 'live' : 'quick'),
     plus: 0, added: [null, null], stop: 0, // 추가시간: 지금 +몇 분 · 전반/후반 추가시간 · 쌓인 지연(골·교체·부상·카드)
     teams: [home.id, away.id],
     sides: [sideState(home, homeCfg), sideState(away, awayCfg)],
@@ -403,6 +410,39 @@ function aiAdapt(match, ctx, idx, ai, withEvents) {
   if (withEvents) match.events.push({ minute: match.minute, type: 'info', team: idx, text: `🧠 ${sd.name} 벤치: 상대 전술에 맞춰 ${best.text}.` })
 }
 
+/**
+ * 경기를 보고 고친다 (실시간 엔진): 지난번 점검 이후 실제로 벌어진 일 — 패스 성공률·점유·슛 — 을 보고 지시를 하나 바꾼다.
+ * 이론상 상성(edges)이 아니라 경기장에서 일어난 일로 판단한다. 같은 처방은 경기당 한 번
+ */
+function aiLive(match, idx, ai, say) {
+  const L = match.live
+  if (!L?.stats) return
+  const me = L.stats[idx]
+  const op = L.stats[1 - idx]
+  const prev = ai.snap || { me: {}, op: {} }
+  const d = (now, old, k) => (now[k] || 0) - (old[k] || 0)
+  const pass = d(me, prev.me, 'passes'), ok = d(me, prev.me, 'passOk'), shots = d(me, prev.me, 'shots'), oshots = d(op, prev.op, 'shots')
+  const poss = d(me, prev.me, 'possT'), oposs = d(op, prev.op, 'possT')
+  ai.snap = { me: { ...me }, op: { ...op } }
+  const lead = match.score[idx] - match.score[1 - idx]
+  const fl = ai.flags
+  const set = (patch) => { ai.base = { ...ai.base, ...patch } }
+  if (match.minute >= 78 && !fl.late && lead !== 0) {
+    fl.late = 1
+    if (lead > 0) { set({ afterWin: 'keep', fullbacks: 'stay' }); say('리드를 지킵니다 — 풀백을 붙잡아 두고 뺏은 공은 서두르지 않습니다.') }
+    else { set({ afterWin: 'go', fullbacks: 'attack', dribbling: 'more' }); say('시간이 없습니다 — 풀백까지 올리고 과감하게 1대1을 겁니다.') }
+  }
+  if (pass < 25) return
+  const share = poss / Math.max(1, poss + oposs)
+  const acc = ok / Math.max(1, pass)
+  const ot = tacOf(match.sides[1 - idx].tactics)
+  const b = tacOf(ai.base)
+  if (!fl.long && acc < 0.6 && ot.press >= 60) { fl.long = 1; set({ goalKick: 'long', passing: clamp(b.passing + 25, 0, 100) }); say('상대 압박에 걸려 공을 못 돌립니다 — 골킥과 패스를 길게 가져갑니다.') }
+  else if (!fl.open && share > 0.55 && shots <= 3 && ot.line <= 45) { fl.open = 1; set({ focus: 'wings', fullbacks: 'attack', longShots: 'more' }); say('공은 갖는데 내려선 수비를 뚫지 못합니다 — 풀백을 올리고 측면으로 벌립니다.') }
+  else if (!fl.drop && oshots >= shots + 4 && b.line >= 55) { fl.drop = 1; set({ line: clamp(b.line - 18, 10, 90), afterLoss: 'drop' }); say('수비 뒤를 계속 내줍니다 — 수비 위치를 내리고, 뺏기면 물러나 자리부터 잡습니다.') }
+  else if (!fl.press && share < 0.43 && b.press < 60 && lead <= 0 && match.minute <= 70) { fl.press = 1; set({ pressing: clamp(b.press + 20, 10, 95), afterLoss: 'press' }); say('상대가 공을 너무 편하게 돌립니다 — 더 달려들어 뺏습니다.') }
+}
+
 function aiManage(match, ctx, idx, withEvents) {
   const sd = match.sides[idx]
   const team = ctx.teams[idx]
@@ -444,10 +484,13 @@ function aiManage(match, ctx, idx, withEvents) {
     else if (ROLE_POS[role] === 'MF') { sd.slots = sd.slots.map((r, j) => (j === out.i ? role : r)); say(`퇴장에 대응해 ${out.p.name}을(를) 중원으로 내립니다.`) }
   }
 
+  // 전반 30분: 실시간 엔진 경기에서만 한 번 경기 내용을 보고 고친다 (다른 팀끼리의 빠른 계산은 건드리지 않는다)
+  if (!match.plus && match.minute === 30 && match.live) { const b0 = ai.base; aiLive(match, idx, ai, say); if (ai.base !== b0) sd.tactics = { ...sd.tactics, ...ai.base, formation: sd.tactics.formation } }
   if (match.plus || !AI_MINUTES.includes(match.minute)) return
   const m = match.minute
   // 2) 상대 전술 대응: 하프타임과 70분에 한 번씩 다시 본다
   if (m === 46 || m === 70) aiAdapt(match, ctx, idx, ai, withEvents)
+  aiLive(match, idx, ai, say)
   // 3) 점수·시간에 따른 운영: 기본 전술(base)에서 단계만큼 옮긴다
   const s = aiStance(match, ctx, idx, style)
   const b = tacOf(ai.base)
@@ -591,14 +634,16 @@ export function step(match, ctx, { withEvents = true } = {}) {
   if (withEvents && minute === 46 && !match.plus) match.events.push({ minute: 45, type: 'info', text: '후반전 시작!' })
   const r = [sideRatings(match, ctx, 0), sideRatings(match, ctx, 1)]
   const mid = [r[0].midfield + HOME_ADV, r[1].midfield] // 홈 어드밴티지
-  const atk = rng.random() < clamp(0.5 + (mid[0] - mid[1]) / K_POSS + (r[0].tMid - r[1].tMid) / K_TMID, 0.22, 0.78) ? 0 : 1
-  const dfn = 1 - atk
+  const chainOn = match.engine === 'chain'
+  const drawn = rng.random() < clamp(0.5 + (mid[0] - mid[1]) / K_POSS + (r[0].tMid - r[1].tMid) / K_TMID, 0.22, 0.78) ? 0 : 1
+  const liveOn = match.engine === 'live' // 내 경기: 선수 22명이 움직이는 실시간 시뮬레이션 (engine/live.js)
+  let atk = chainOn && match.counter ? match.counter.t : drawn // 실시간 시뮬레이션에서는 사건마다 바뀐다 (setSide)
+  let dfn = 1 - atk
   const S = match.stats
-  S[atk].poss++
+  if (!liveOn) S[atk].poss++
   const n = 8 + Math.floor(rng.random() * 6)
   const acc = clamp(0.8 + (r[atk].midfield - r[dfn].midfield) / 200 + (r[atk].passTech - 70) / 400 + r[atk].acc, 0.62, 0.94)
-  S[atk].passes += n
-  S[atk].passesOk += Math.round(n * acc)
+  if (!liveOn) { S[atk].passes += n; S[atk].passesOk += Math.round(n * acc) }
   const names = [match.sides[0].name, match.sides[1].name]
   let interrupt = null
 
@@ -609,6 +654,7 @@ export function step(match, ctx, { withEvents = true } = {}) {
     seal()
     // sc0·n0·gs0 = 장면 시작 전 값 (화면은 장면이 끝날 무렵에야 결과를 드러낸다)
     tick = { m: minute, plus: match.plus, t: atk, i: match.timeline.length, sc0: [...match.score], n0: match.events.length, gs0: match.scorers.length, ...t }
+    if (withEvents && liveOn) tick.st0 = match.stats.map((x) => ({ ...x })) // 장면 시작 전의 기록 — 화면의 기록지는 아직 보여 주지 않은 장면의 슛·패스를 미리 세지 않는다
     if (withEvents) match.timeline.push(tick)
     return tick
   }
@@ -626,7 +672,8 @@ export function step(match, ctx, { withEvents = true } = {}) {
   const gkAttr = r[dfn].gk ? r[dfn].gk.A || attrsOf(r[dfn].gk).map : null
 
   // 슈팅 판정 (오픈 플레이·세트피스 공통): 'goal' | 'save' | 'miss'
-  const resolve = ({ shooter, assister, pOn, pGoal, how }) => {
+  //   force('goal'·'save'·'miss'): 감독이 직접 찬(막은) 페널티킥의 결과 — 주사위 대신 그 결과를 쓴다
+  const resolve = ({ shooter, assister, pOn, pGoal, how, force = null }) => {
     if (how !== 'pen') { const g = pOn * pGoal; pOn *= ON_TARGET_K; pGoal = Math.min(0.75, g / pOn) }
     S[atk].shots++
     match.ps[shooter.id].sh++
@@ -634,11 +681,11 @@ export function step(match, ctx, { withEvents = true } = {}) {
     S[atk].xg += xg
     match.ps[shooter.id].xg += xg
     Object.assign(tick, { k: 'miss', p: shooter.id })
-    if (rng.random() < pOn) {
+    if (force ? force !== 'miss' : rng.random() < pOn) {
       S[atk].onTarget++
       match.ps[shooter.id].sot++
       tick.k = 'save'
-      if (rng.random() < pGoal) {
+      if (force ? force === 'goal' : rng.random() < pGoal) {
         tick.k = 'goal'
         match.score[atk]++
         match.stop += 0.5
@@ -708,17 +755,36 @@ export function step(match, ctx, { withEvents = true } = {}) {
   }
 
   // 직접 프리킥: 키커의 킥 vs 골키퍼
-  const directFk = () => {
+  //   dist(골문까지 거리, 사슬 엔진만): 가까울수록 잘 들어간다
+  const directFk = (dist = null) => {
     const taker = takerOf(match, atk, r[atk].xi, 'fk')
     if (!taker) return
-    scene({ k: 'miss', sp: 'fk', p: taker.id, kt: taker.id, side: rng.random() < 0.5 ? -1 : 1 })
+    scene({ k: 'miss', sp: 'fk', p: taker.id, kt: taker.id, side: rng.random() < 0.5 ? -1 : 1, ...(dist ? { dist: Math.round(dist) } : {}) })
     const kick = kickOf(taker)
+    const near = dist ? clamp(1.25 - (dist - 18) / 22, 0.75, 1.25) : 1
     const pOn = clamp(0.36 + (kick - 75) / 300, 0.25, 0.5)
-    const pGoal = clamp(0.15 + (kick - 75) / 150 - ((gkAttr?.['선방'] ?? keeper) - 70) / 300, 0.06, 0.32)
+    const pGoal = clamp((0.15 + (kick - 75) / 150 - ((gkAttr?.['선방'] ?? keeper) - 70) / 300) * near, 0.06, dist ? 0.36 : 0.32)
     const res = resolve({ shooter: taker, assister: null, pOn, pGoal, how: 'fk' })
     if (res === 'goal') goalEvent(`⚽ 프리킥 골!! ${taker.name}(${names[atk]})의 킥이 벽을 넘어 그대로 꽂힙니다!`, taker, null)
     else if (res === 'save') { say({ type: 'save', text: `🧤 ${taker.name}(${names[atk]})의 직접 프리킥, 골키퍼가 막아냅니다!` }); tick.r = 'gk' }
     else { say({ type: 'miss', text: `🎯 ${taker.name}(${names[atk]})의 직접 프리킥이 벽에 막힙니다.` }); tick.r = 'goalkick' }
+  }
+
+  // 위험 지역 프리킥(사슬 엔진): 반칙 지점의 거리·키커의 킥·팀 철학에 따라 직접 때리거나, 박스로 올리거나, 짧게 연결한다
+  //   (예전에는 거리와 무관하게 전부 직접 슛이라 경기당 5번씩 나왔다)
+  const smartFk = () => {
+    const taker = takerOf(match, atk, r[atk].xi, 'fk')
+    if (!taker) return
+    const dist = 18 + rng.random() * 14 // 골문까지 18~32m
+    const pShoot = clamp((dist <= 23 ? 0.6 : dist <= 27 ? 0.3 : 0.05) + (kickOf(taker) - 75) / 50, 0.02, 0.9)
+    if (rng.random() < pShoot) return directFk(dist)
+    const phil = match.sides[atk].tactics.phil
+    if (rng.random() < (phil === 'possession' ? 0.55 : phil === 'direct' ? 0.15 : 0.3)) {
+      if (withEvents && hash(`fs-${match.seed}-${minute}-${match.plus}`) < 0.4) say({ type: 'chance', text: `🎯 ${names[atk]}, ${Math.round(dist)}m 프리킥을 짧게 연결합니다.` })
+      tick.r = 'fk'
+      return
+    }
+    aerialPlay('fkx')
   }
 
   // 페널티킥: 키커(결정력·기술) vs 골키퍼(선방) — 평균 성공률 약 76%
@@ -728,22 +794,27 @@ export function step(match, ctx, { withEvents = true } = {}) {
     S[atk].pens++
     match.stop += 0.5
     say({ type: 'pen', text: `⚠️ 페널티킥! ${fouler.name}(${names[dfn]})의 박스 안 반칙. 키커는 ${taker.name}.` })
-    scene({ k: 'miss', sp: 'pen', p: taker.id, kt: taker.id, side: rng.random() < 0.5 ? -1 : 1 })
+    // 직접 조작(match.manualPen — 경기를 지켜보는 중에만 켠다): 내 팀이 차거나 막는 페널티킥은 화면에서 직접 한 결과(match.penAnswers)를 쓴다.
+    //   아직 답이 없으면 penPending으로 알리고 일단 주사위 결과로 진행한다 — 화면이 이 분을 되돌려 답을 넣고 다시 계산한다
+    const penKey = `${minute}-${match.plus || 0}-${atk}`
+    const answer = match.manualPen ? match.penAnswers?.[penKey] ?? null : null
+    scene({ k: 'miss', sp: 'pen', p: taker.id, kt: taker.id, side: rng.random() < 0.5 ? -1 : 1, ...(match.manualPen ? { penKey } : {}) })
     const p = clamp(0.76 + (penOf(taker) - 75) / 250 - ((gkAttr?.['선방'] ?? keeper) - 75) / 300, 0.6, 0.9)
-    const res = resolve({ shooter: taker, assister: null, pOn: 0.93, pGoal: clamp(p / 0.93, 0, 0.97), how: 'pen' })
+    if (match.manualPen && !answer && match.myIdx != null && !match.penPending) match.penPending = { key: penKey, atk, mine: atk === match.myIdx, takerId: taker.id, takerName: taker.name, pen: Math.round(penOf(taker)), gk: Math.round(gkAttr?.['선방'] ?? keeper), p }
+    const res = resolve({ shooter: taker, assister: null, pOn: 0.93, pGoal: clamp(p / 0.93, 0, 0.97), how: 'pen', force: answer })
     if (res === 'goal') { S[atk].penGoals++; goalEvent(`⚽ 골!! ${taker.name}(${names[atk]})가 페널티킥을 침착하게 성공시킵니다!`, taker, null) }
     else if (res === 'save') { say({ type: 'save', text: `🧤 막았습니다! ${names[dfn]} 골키퍼가 ${taker.name}의 페널티킥을 쳐냅니다!` }); tick.r = 'gk' }
     else { say({ type: 'miss', text: `😱 ${taker.name}(${names[atk]})의 페널티킥이 골대를 벗어납니다!` }); tick.r = 'goalkick' }
   }
 
   // 오픈 플레이 슈팅: long=true면 먼 거리·수비 맞고 굴절되는 낮은 확률의 슈팅
-  const shoot = (long) => {
+  const shoot = (long, opts = {}) => {
     const shooters = field(atk)
     if (!shooters.length) return
     const w = long ? SHOT_W.long : SHOT_W.open
     // 공격력이 높은 선수일수록 슈팅 기회가 많다. 박스 안 찬스는 중앙 공격수(ST)에게 더 몰린다 → 득점왕이 실제처럼 25~30골
     // 개인 매치업: 찬스가 어느 통로(왼쪽·오른쪽·중앙·공중볼)에서 났는가 — 전술이 그 통로를 쓰는 비중 × 그 통로의 유불리
-    const ch = !long && lanes.length ? rng.weighted(lanes, lanes.map((c) => c.w * Math.exp(c.adv / MU_PICK))) : null
+    const ch = opts.lane !== undefined ? opts.lane : !long && lanes.length ? rng.weighted(lanes, lanes.map((c) => c.w * Math.exp(c.adv / MU_PICK))) : null
     const wide = ch && (ch.key === 'left' || ch.key === 'right') ? ch.a.id : null // 그 측면을 뚫은 선수
     const teamAtt = avg(shooters.map(shotOf), 70)
     const posAtt = Object.fromEntries(['DF', 'MF', 'FW'].map((k) => [k, avg(shooters.filter((p) => p.pos === k).map(shotOf), teamAtt)]))
@@ -751,12 +822,12 @@ export function step(match, ctx, { withEvents = true } = {}) {
     const easing = match.score[atk] - match.score[dfn] >= 2 // 이 분이 시작될 때 2골 넘게 앞서 있었나
     const shotPow = easing ? SHOT_W.easePow : SHOT_W.pow
     const stK = easing ? SHOT_W.easeSt : SHOT_W.st
-    const shooter = rng.weighted(shooters, shooters.map((p) => w[p.pos] * (!long && p.slot === 'ST' ? stK : 1) * (shotOf(p) / refOf(p)) ** shotPow * SHOT_W.mark ** (match.ps[p.id]?.g || 0)))
+    const shooter = rng.weighted(shooters, shooters.map((p) => w[p.pos] * (!long && p.slot === 'ST' ? stK : 1) * (shotOf(p) / refOf(p)) ** shotPow * SHOT_W.mark ** (match.ps[p.id]?.g || 0) * (opts.shooterK ? opts.shooterK(p) : 1)))
     const helpers = shooters.filter((p) => p.id !== shooter.id)
-    const assister = helpers.length && rng.random() < (long ? 0.35 : 0.78) ? rng.weighted(helpers, helpers.map((p) => ({ MF: 2.2, FW: 1.6, DF: 0.7 })[p.pos] * (p.id === wide ? crossOf(p) * 3 : createOf(p)))) : null
-    if (ch) { tick.ch = ch.key; tick.w = ch.a.id } // 화면: 어느 통로에서, 누가 만든 찬스인가
-    const quality = long ? LONG_Q : OPEN_Q + flow.q + (ch ? clamp(ch.adv, -MU_CAP, MU_CAP) / K_MU : 0) + (finishOf(shooter) - keeper) / K_FINISH + (a - d) / K_QUAL + tEdge / K_TQUAL + r[atk].quality
-    const pOn = long ? 0.28 : clamp(0.45 + (shotOf(shooter) - 60) / 200, 0.25, 0.75)
+    const assister = opts.assister === false ? null : opts.assister && opts.assister.id !== shooter.id ? opts.assister : helpers.length && rng.random() < (long ? 0.35 : 0.78) ? rng.weighted(helpers, helpers.map((p) => ({ MF: 2.2, FW: 1.6, DF: 0.7 })[p.pos] * (p.id === wide ? crossOf(p) * 3 : createOf(p)))) : null
+    if (ch) { tick.ch = ch.key; tick.w = tick.w ?? ch.a.id } // 화면: 어느 통로에서, 누가 만든 찬스인가
+    const quality = long ? LONG_Q : OPEN_Q + flow.q + (ch ? clamp(ch.adv, -MU_CAP, MU_CAP) / K_MU : 0) + (finishOf(shooter) - keeper) / K_FINISH + (a - d) / K_QUAL + tEdge / K_TQUAL + r[atk].quality + (opts.q || 0)
+    const pOn = long ? 0.28 : clamp(0.45 + (shotOf(shooter) - 60) / 200 + (opts.on || 0), 0.25, 0.75)
     const pGoal = clamp(quality, long ? 0.04 : 0.08, 0.55)
     const res = resolve({ shooter, assister, pOn, pGoal, how: long ? 'long' : 'open' })
     if (res === 'goal') {
@@ -772,44 +843,66 @@ export function step(match, ctx, { withEvents = true } = {}) {
     }
   }
 
-  if (rng.random() > (CHANCE * (0.84 + 0.32 * Math.min(1, minute / 90)) + r[atk].chance + (a - d) / K_CHANCE + (r[atk].create - r[dfn].organise) / K_CRE + tEdge / K_TCHANCE) * flow.ch * (atk === 0 ? HOME.ch : 1) * (1 - (match.mis?.[atk] ?? 0))) {
+  // 반칙 처리: 카드 판정 → 위치에 따라 페널티킥·직접 프리킥·크로스 프리킥·중원 프리킥
+  const commitFoul = (fouler, zone, follow = true) => {
+    S[dfn].fouls++
+    const c = rng.random()
+    const sd = match.sides[dfn]
+    const yellowAt = zone === 'pen' ? 0.4 : 0.195
+    if (c < 0.0015 || (c < 0.035 && sd.yellows[fouler.id])) { // 경고 받은 선수는 조심하므로 두 번째 경고 확률이 낮다
+      const second = c >= 0.0015
+      S[dfn].red++
+      if (second) S[dfn].yellow++
+      match.ps[fouler.id].rc++
+      if (second) match.ps[fouler.id].yc++
+      sd.sentOff.push(fouler.id)
+      sd.lostRoles = [...(sd.lostRoles || []), sd.slots[sd.onPitch.indexOf(fouler.id)]] // AI 감독이 빈 자리를 메울 때 쓴다
+      removeFromPitch(match, dfn, fouler.id, minute)
+      match.stop += 0.5
+      Object.assign(tick, { k: 'card', p: fouler.id })
+      if (withEvents) match.events.push({ minute, type: 'red', team: dfn, player: fouler.name, text: `🟥 ${fouler.name}(${names[dfn]}) 퇴장! ${second ? '경고 누적입니다.' : '위험한 태클에 곧바로 레드카드.'}` })
+    } else if (c < yellowAt) {
+      S[dfn].yellow++
+      sd.yellows[fouler.id] = 1
+      match.ps[fouler.id].yc++
+      match.stop += 0.2
+      Object.assign(tick, { k: 'card', p: fouler.id })
+      if (withEvents) match.events.push({ minute, type: 'card', team: dfn, player: fouler.name, text: `🟨 ${fouler.name}(${names[dfn]}) 경고. ${zone === 'pen' ? '박스 안에서 무리한 태클이었습니다.' : '거친 태클이었습니다.'}` })
+    }
+    if (!follow) return // 실시간 시뮬레이션: 프리킥·페널티킥은 시뮬레이션 안에서 이어진다
+    if (zone === 'pen') penalty(fouler)
+    else if (zone === 'fk') { if (chainOn) smartFk(); else directFk() }
+    else if (zone === 'fkx') aerialPlay('fkx')
+    else tick.r = 'fk'
+  }
+
+  // 이 공격이 결정적 찬스로 이어질 확률 (전력·전술 상성·경기 흐름·홈·전력 차 밀집 수비)
+  const pCh = (CHANCE * (0.84 + 0.32 * Math.min(1, minute / 90)) + r[atk].chance + (a - d) / K_CHANCE + (r[atk].create - r[dfn].organise) / K_CRE + tEdge / K_TCHANCE) * flow.ch * (atk === 0 ? HOME.ch : 1) * (1 - (match.mis?.[atk] ?? 0))
+  if (liveOn) {
+    playLive({
+      match, ctx, rng, r, minute, withEvents, names, hash, say, resolve, goalEvent, scene,
+      tick: () => tick, setSide: (s) => { atk = s; dfn = 1 - s }, foul: commitFoul,
+      takerOf: (side, kind) => takerOf(match, side, r[side].xi, kind),
+    })
+  } else if (chainOn) {
+    // 사슬 엔진: 빌드업 → 전진 → 마무리 (engine/chain.js). 세트피스는 공격의 결과로만 생긴다
+    playChain({
+      match, rng, r, atk, dfn, minute, pCh, lanes, hash, withEvents,
+      t: tacOf(match.sides[atk].tactics), to: tacOf(match.sides[dfn].tactics),
+      skill: { det, shotOf, createOf, crossOf, tackleOf, aerialOf },
+      tick: () => tick, say, shoot, foul: commitFoul, corner: () => aerialPlay('corner'),
+    })
+  } else if (rng.random() > pCh) {
     // 결정적 찬스 없이 끝난 공격: 파울(→ 프리킥·페널티킥), 오프사이드, 중거리 슈팅, 태클, 크로스 → 코너킥
     const x = rng.random()
     const defenders = field(dfn)
     if (x < 0.24 * r[dfn].foul && defenders.length) {
-      S[dfn].fouls++
       // 규율이 낮은(파울·카드가 잦은) 선수가 반칙을 더 자주 한다 — 규율 70 기준 1배, 50이면 약 1.4배, 90이면 약 0.6배
       const fouler = rng.weighted(defenders, defenders.map((p) => ({ DF: 2, MF: 1.6, FW: 0.6 })[p.pos] * clamp((120 - det(p, '규율', 70)) / 50, 0.4, 1.8)))
       // 반칙 위치: 박스 안(페널티킥) · 슈팅 거리(직접 프리킥) · 측면(크로스 프리킥) · 그 밖(그냥 재개)
       const z = rng.random()
       const zone = z < P_PEN ? 'pen' : z < P_PEN + P_FK ? 'fk' : z < P_PEN + P_FK + P_FKX ? 'fkx' : 'mid'
-      const c = rng.random()
-      const sd = match.sides[dfn]
-      const yellowAt = zone === 'pen' ? 0.4 : 0.195
-      if (c < 0.0015 || (c < 0.035 && sd.yellows[fouler.id])) { // 경고 받은 선수는 조심하므로 두 번째 경고 확률이 낮다
-        const second = c >= 0.0015
-        S[dfn].red++
-        if (second) S[dfn].yellow++
-        match.ps[fouler.id].rc++
-        if (second) match.ps[fouler.id].yc++
-        sd.sentOff.push(fouler.id)
-        sd.lostRoles = [...(sd.lostRoles || []), sd.slots[sd.onPitch.indexOf(fouler.id)]] // AI 감독이 빈 자리를 메울 때 쓴다
-        removeFromPitch(match, dfn, fouler.id, minute)
-        match.stop += 0.5
-        Object.assign(tick, { k: 'card', p: fouler.id })
-        if (withEvents) match.events.push({ minute, type: 'red', team: dfn, player: fouler.name, text: `🟥 ${fouler.name}(${names[dfn]}) 퇴장! ${second ? '경고 누적입니다.' : '위험한 태클에 곧바로 레드카드.'}` })
-      } else if (c < yellowAt) {
-        S[dfn].yellow++
-        sd.yellows[fouler.id] = 1
-        match.ps[fouler.id].yc++
-        match.stop += 0.2
-        Object.assign(tick, { k: 'card', p: fouler.id })
-        if (withEvents) match.events.push({ minute, type: 'card', team: dfn, player: fouler.name, text: `🟨 ${fouler.name}(${names[dfn]}) 경고. ${zone === 'pen' ? '박스 안에서 무리한 태클이었습니다.' : '거친 태클이었습니다.'}` })
-      }
-      if (zone === 'pen') penalty(fouler)
-      else if (zone === 'fk') directFk()
-      else if (zone === 'fkx') aerialPlay('fkx')
-      else tick.r = 'fk'
+      commitFoul(fouler, zone)
     } else if (x < 0.24 * r[dfn].foul + 0.032 * r[dfn].offside) {
       S[atk].offsides++ // 수비 라인이 높을수록 상대가 오프사이드에 자주 걸린다
       tick.r = 'offside'
@@ -822,9 +915,10 @@ export function step(match, ctx, { withEvents = true } = {}) {
   } else {
     shoot(false)
   }
-  if (rng.random() < P_CROSS_CORNER) aerialPlay('corner') // 크로스·돌파가 수비 맞고 나가 코너킥
+  if (!chainOn && !liveOn && rng.random() < P_CROSS_CORNER) aerialPlay('corner') // 크로스·돌파가 수비 맞고 나가 코너킥 (사슬 엔진은 막힌 돌파·크로스에서 직접 나온다)
   // 아무 일 없이 끝난 장면은 가끔 스로인으로 끊긴다 (화면 연출만, 결과에는 영향 없음)
-  if (tick.k === 'build' && !tick.r && hash(`throw-${match.seed}-${minute}-${match.plus}`) < 0.32) tick.r = 'throw'
+  //   사슬 엔진은 공이 누구에게 넘어갔는지가 정해져 있으므로(뺏은 선수가 이어서 공격한다) 임의의 스로인을 붙이지 않는다
+  if (!chainOn && !liveOn && tick.k === 'build' && !tick.r && hash(`throw-${match.seed}-${minute}-${match.plus}`) < 0.32) tick.r = 'throw'
 
   // 부상 (팀당 경기마다 약 0.3명)
   for (const idx of [0, 1]) {
@@ -1023,13 +1117,14 @@ export function summarize(match, ctx) {
     mom,
     injuries: match.injuries || [],
     energy,
+    ...(match.cs ? { scenes: match.cs } : {}), // 사슬 엔진: 장면 종류별 [시도, 성공]
   }
 }
 
 /** AI 경기: 이벤트 없이 90분 */
-export function quickMatch(home, away, status, seed) {
+export function quickMatch(home, away, status, seed, { engine = null } = {}) {
   const ctx = { teams: [home, away], status }
-  const match = createMatch({ home, away, seed, status })
+  const match = createMatch({ home, away, seed, status, engine })
   advance(match, ctx, 90, { withEvents: false })
   return summarize(match, ctx)
 }

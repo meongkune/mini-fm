@@ -311,6 +311,33 @@ select { background: var(--panel-2); color: var(--text); border: 1px solid var(-
   background: rgba(0, 0, 0, .6); font-size: .74rem; font-weight: 700; white-space: nowrap;
 }
 .pitch-hud em { font-style: normal; color: #fde047; }
+/* 공 궤적: 뜬 공·크로스는 날아가는 동안 솟았다가 떨어진다 (a·b는 같은 모양 — 단계마다 번갈아 써서 애니메이션을 다시 시작시킨다) */
+@keyframes ball-loft-a { 0% { transform: translateZ(5px) rotateX(calc(-1 * var(--tilt))); } 45% { transform: translateZ(64px) rotateX(calc(-1 * var(--tilt))) scale(1.35); } 100% { transform: translateZ(calc(var(--z) + 5px)) rotateX(calc(-1 * var(--tilt))); } }
+@keyframes ball-loft-b { 0% { transform: translateZ(5px) rotateX(calc(-1 * var(--tilt))); } 45% { transform: translateZ(64px) rotateX(calc(-1 * var(--tilt))) scale(1.35); } 100% { transform: translateZ(calc(var(--z) + 5px)) rotateX(calc(-1 * var(--tilt))); } }
+@keyframes ball-cross-a { 0% { transform: translateZ(5px) rotateX(calc(-1 * var(--tilt))); } 55% { transform: translateZ(40px) rotateX(calc(-1 * var(--tilt))) scale(1.2); } 100% { transform: translateZ(calc(var(--z) + 14px)) rotateX(calc(-1 * var(--tilt))); } }
+@keyframes ball-cross-b { 0% { transform: translateZ(5px) rotateX(calc(-1 * var(--tilt))); } 55% { transform: translateZ(40px) rotateX(calc(-1 * var(--tilt))) scale(1.2); } 100% { transform: translateZ(calc(var(--z) + 14px)) rotateX(calc(-1 * var(--tilt))); } }
+.ball.arc.loft.a { animation: ball-loft-a var(--fly) ease-out; }
+.ball.arc.loft.b { animation: ball-loft-b var(--fly) ease-out; }
+.ball.arc.cross.a { animation: ball-cross-a var(--fly) ease-out; }
+.ball.arc.cross.b { animation: ball-cross-b var(--fly) ease-out; }
+.scene-stats table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.scene-stats th { font-weight: 600; text-align: center; color: var(--muted, #94a3b8); padding: 4px 6px; }
+.scene-stats td { width: 34%; padding: 4px 6px; font-weight: 800; }
+.scene-stats td:first-child { text-align: right; }
+/* 연속 재생(Canvas): 위에서 내려다본 평면 — 3D 기울임을 쓰지 않는다 */
+.pitch-stage.flat { perspective: none; padding: 34px 10px 30px; }
+.pitch-stage.flat .pitch-plane { transform: none; width: 100%; margin: 0 auto; box-shadow: 0 10px 24px rgba(0, 0, 0, .45); border-radius: 6px; overflow: hidden; }
+.pitch-canvas { display: block; width: 100%; height: 100%; }
+/* 크게 보기 */
+.pitch-big { position: absolute; right: 8px; top: 6px; z-index: 4; width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .55); color: #fff; font-size: .9rem; cursor: pointer; }
+.pitch-score { position: absolute; left: 12px; top: 8px; z-index: 3; padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, .6); font-size: .8rem; font-weight: 800; }
+.pitch-score b { color: var(--c); filter: brightness(1.6) saturate(.8); }
+.pitch-stage.big { position: fixed; inset: 0; z-index: 3000; margin: 0; padding: 44px 12px 34px; border: 0; border-radius: 0; display: grid; place-items: center; perspective: 1400px; }
+.pitch-stage.big .pitch-plane { width: min(94vw, calc((100vh - 96px) * 68 / 105)); margin: 0 auto; }
+.pitch-stage.big.land .pitch-plane { aspect-ratio: 105 / 68; width: min(96vw, calc((100vh - 90px) * 105 / 68)); margin: 0 auto; }
+.pitch-stage.big .pl span { width: 26px; height: 26px; font-size: 11px; }
+.pitch-stage.big .ball { width: 12px; height: 12px; }
+.pitch-stage:fullscreen { width: 100vw; height: 100vh; }
 .hud-dot { width: 9px; height: 9px; border-radius: 50%; }
 .pitch-legend { position: absolute; left: 10px; right: 10px; bottom: 6px; z-index: 3; display: flex; justify-content: space-between; font-size: .66rem; font-weight: 700; }
 .pitch-legend span { display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .55); }
@@ -1163,8 +1190,18 @@ html.framed body { overflow: hidden; height: 100vh; }
 .screen .tr-stats { grid-template-columns: auto 1fr; gap: 4px 8px; }
 /* 팀 지시 패널 */
 .tp-presets { margin-bottom: 8px; }
+.tp-warn { list-style: none; margin: 0 0 10px; padding: 8px 10px; border-radius: 9px; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .35); display: grid; gap: 4px; font-size: .76rem; color: #fcd34d; }
+.tp-read { display: grid; grid-template-columns: 5.2em 1fr 5em; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .8rem; }
+.tp-read em { font-style: normal; text-align: right; color: var(--muted, #94a3b8); }
+.tp-read-bar { position: relative; height: 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+.tp-read-bar i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--accent); }
+.tp-fine { margin: 6px 0 10px; }
+.tp-fine summary { cursor: pointer; font-size: .8rem; font-weight: 700; margin-bottom: 8px; }
+.tp-phil { margin: -4px 0 10px; }
+.shout-adj { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.shout-adj b { padding: 1px 7px; border-radius: 999px; background: rgba(124, 92, 255, .18); font-weight: 700; }
 .tp-style { color: var(--accent); }
-.tp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 16px; }
 .tp.compact .tp-cols, .screen .tp-cols { grid-template-columns: 1fr; gap: 6px; }
 .tp-cols h4 { margin: 6px 0; }
 .tp-slider { display: grid; gap: 2px; margin-bottom: 10px; }
@@ -1336,7 +1373,13 @@ html.desktop .tabs-line { position: static; margin: 0 0 12px; padding: 0; backgr
 /* 세트피스 지시 */
 .tp-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: 13px; }
 .tp-select select { flex: 1; max-width: 62%; background: var(--card2, #1e1b2e); color: inherit; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 5px 6px; font: inherit; }
-.tp-cols > section:nth-child(3) { grid-column: 1 / -1; }
+.tp-now { margin: 0 0 10px; padding: 10px 12px; border-radius: 11px; background: rgba(124, 92, 255, .1); border: 1px solid rgba(124, 92, 255, .3); display: grid; gap: 4px; }
+.tp-now b { font-size: .74rem; color: var(--accent); }
+.tp-now p { margin: 0; font-size: .88rem; line-height: 1.55; font-weight: 600; }
+.tp-ask { display: grid; gap: 4px; margin-bottom: 12px; font-size: .8rem; }
+.tp-ask .seg { margin: 0; }
+.tp-say { margin: 0; line-height: 1.5; color: var(--text); opacity: .85; }
+.tp-say .linkish { margin-left: 4px; }
 .sp-note { margin: 4px 0 8px; line-height: 1.5; }
 
 /* 터치라인 지시 */
@@ -1758,6 +1801,32 @@ a.dt-chip { color: inherit; text-decoration: none; }
 
 .form-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: rgba(124,92,255,.22); color: #ddd6fe; font-weight: 800; font-size: .82rem; }
 
+/* 페널티킥 직접 조작 */
+.pen-wrap { align-items: center; justify-content: center; background: rgba(5, 4, 10, .86); }
+.pen-box { width: 100%; max-width: var(--app-w); padding: 12px; }
+.pen-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; color: #fff; }
+.pen-head b { font-size: 1.05rem; }
+.pen-head span { font-size: .82rem; color: var(--muted); }
+.pen-stage { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+.pen-canvas { display: block; width: 100%; aspect-ratio: 100 / 72; touch-action: none; cursor: crosshair; }
+.pen-banner { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.6rem; font-weight: 900; color: #fff; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); background: rgba(0, 0, 0, .28); animation: fadein .15s ease-out; }
+.pen-banner.goal { color: #fde047; }
+.pen-tip { margin: 10px 2px; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+.pen-shoot { width: 100%; font-size: 1.05rem; padding: 14px; }
+
+/* 자리 옆 역할 표시 (전술 탭 포메이션 그림): 고른 역할이 화살표로 보인다 */
+.slot-mark { position: absolute; top: -4px; left: 4px; z-index: 2; min-width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: .72rem; font-weight: 900; border-radius: 8px; background: #facc15; color: #14111f; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.slot-roles { margin: 0 0 12px; padding: 10px 12px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.slot-roles .seg { margin: 8px 0 6px; background: transparent; padding: 0; border: 0; }
+.slot-roles p { margin: 0 0 8px; }
+/* 경기 화면: 내 선수를 누르면 경기장 바로 아래에 뜨는 역할 고르기 */
+.role-bar { margin: 8px 0 0; padding: 10px 12px 4px; border: 1px solid #facc15; border-radius: 12px; background: var(--panel); }
+.role-bar .seg { margin: 8px 0 6px; }
+.role-bar p { margin: 0 0 6px; }
+.pitch-canvas { cursor: pointer; }
+/* 긴 경기장을 보고 있어도 보이게 화면 아래에 붙는다 (모바일은 아래 메뉴 위) */
+.role-bar { position: sticky; bottom: 12px; z-index: 30; box-shadow: 0 6px 24px rgba(0,0,0,.55); }
+@media (max-width: 1023px) { .role-bar { bottom: 78px; } }
 /* ── 계정·클라우드 저장 ── */
 .cloud-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text, #eee); font-size: .72rem; font-weight: 700; margin-bottom: 8px; max-width: 100%; }
 .cloud-badge.compact { margin: 0 6px 0 0; padding: 4px 9px; font-size: .72rem; gap: 4px; }
