@@ -24,7 +24,7 @@ export const LIVE = {
   pressOut: 1, // 압박 대응: 붙은 수비 앞에서는 침착성·드리블에 따라 0.4~1.2초 안에 결정하고, 잘 지키는 선수는 몰고 빠져나오고 못 지키는 선수는 급히 내준다 (0이면 예전 방식)
   backPen: [0.5, 0.3, 0.15], // 방금 나에게 공을 준 동료(가장 최근·그 앞·그 앞)에게 되돌려 주는 패스를 깎는 정도 — 둘이서만 주고받지 않게
   stroll: 1, // 갈 곳이 가까우면 뛰지 않고 걷는다(0 끔 · 1 켬) — 공과 먼 선수가 늘 조깅하지 않게
-  farShot: 0.07, // 박스 밖(17~27m)에서 수비가 붙지 않은 채 공을 잡았을 때 중거리 슛을 때릴 확률 — 슈팅 능력이 좋을수록, 전술의 중거리 지시가 「보이면 쏘기」일수록 높다 (한 번 잡을 때 한 번만 정한다)
+  farShot: 0.05, // 박스 밖(17~27m)에서 수비가 붙지 않은 채 공을 잡았을 때 중거리 슛을 때릴 확률 — 슈팅 능력이 좋을수록, 전술의 중거리 지시가 「보이면 쏘기」일수록 높다 (한 번 잡을 때 한 번만 정한다)
   headAt: 11, headFar: 0.3, // 뜬 공을 받았을 때: 골문에서 이 거리(m) 안이면 바로 머리로, 더 멀면 이 확률로만 머리를 댄다 (나머지는 받아 놓는다)
   classK: 1, // 실력 차 반영(과정): 패스가 빗나가는 정도와 상대가 길을 끊는 범위를 패서의 패스 능력과 끊는 선수의 위치 선정의 차이로 더 크게 가른다 (0 끔)
   throwOut: 1, // 터치라인 근처에서 태클·차단·걷어낸 공이 옆줄 밖으로 나가는 정도 (0이면 스로인이 거의 없다)
@@ -32,6 +32,7 @@ export const LIVE = {
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.052,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
+  boxShot: 0.07, // 박스 안쪽 선(11~17m)에서 쏠 틈이 있을 때 때릴 확률
   shootBias: 0.19, // 슛을 고르는 정도
   xgK: 0.39, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
   tire: 0.0003, rest: 0.00003, pressTire: 3.2,
@@ -518,6 +519,11 @@ function decide(L, p) {
   if (!dead && LIVE.farShot && best.kind !== 'shoot' && dGoal > 17 && dGoal < 27 && Math.abs(p.y - H / 2) < 20 && pressure > 2.5 && xg > 0.006 && !p.gk && p.pos !== 'DF') {
     const pf = LIVE.farShot * clamp(1 + ((p.shot ?? 70) - 74) / 20, 0.4, 2) * (T.longShots === 'more' ? 2 : T.longShots === 'less' ? 0.3 : 1) * (phil === 'possession' ? 0.7 : 1) * (dGoal < 22 ? 1.3 : 0.7)
     if (roll('far') < pf) best = { kind: 'shoot', v: 2, xg }
+  }
+  // 박스 안쪽 선(11~17m): 박스 밖은 중거리 규칙, 골문 앞은 '바로 슛'이 맡는데 그 사이가 비어 69번 들어와 1.3번 쐈다 — 쏠 틈(수비가 1.5m 넘게 떨어짐)이 있으면 슈팅 능력만큼 때린다
+  if (!dead && LIVE.boxShot && best.kind !== 'shoot' && dGoal > 11 && dGoal <= 17 && Math.abs(p.y - H / 2) < 16 && pressure > 1.5 && xg > 0.01 && !p.gk) {
+    const pb = LIVE.boxShot * clamp(1 + ((p.shot ?? 70) - 74) / 25, 0.5, 1.8) * clamp(pressure / 3, 0.5, 1.4) * (p.pos === 'DF' ? 0.5 : 1)
+    if (roll('box') < pb) best = { kind: 'shoot', v: 2, xg }
   }
   best.bp = bp
   best.xg0 = dead ? 0 : xg // 지금 자리에서 쏘면 들어갈 확률 (문에서 '확실한 기회'를 가릴 때 쓴다)
