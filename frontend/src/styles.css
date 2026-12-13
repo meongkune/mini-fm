@@ -2573,34 +2573,3 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .cd-offers { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .cdo-act .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: .76rem; }
 
-/* ---------- 관리자: 선수 데이터 손질 (pages/AdminData.jsx) ---------- */
-.admin-data { display: grid; gap: 12px; }
-.ad-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-.ad-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.ad-box.ok { border-color: rgba(34, 197, 94, .55); }
-.ad-box.bad { border-color: rgba(245, 158, 11, .7); background: var(--warn-bg); }
-.ad-box-v { font-weight: 700; margin: 2px 0; }
-.ad-note { word-break: break-all; }
-.ad-box input { min-width: 0; flex: 1; }
-.ad-leagues { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.ad-cols { display: grid; grid-template-columns: 200px 260px minmax(0, 1fr); gap: 12px; align-items: start; }
-@media (max-width: 1000px) { .ad-cols { grid-template-columns: 1fr; } }
-.ad-list { display: grid; gap: 2px; max-height: 75vh; overflow: auto; }
-.ad-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; }
-.ad-item:hover { background: rgba(255, 255, 255, .04); }
-.ad-item.on { border-color: var(--accent); background: rgba(124, 92, 255, .12); }
-.ad-item .grow, .admin-data .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ad-pos { font-size: .72rem; font-weight: 700; color: var(--muted); width: 24px; }
-.ad-dot { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--warn); color: #111; font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-.ad-badge { font-size: .78rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-.ad-badge.on { border-color: var(--warn); color: var(--warn-fg); background: var(--warn-bg); }
-.ad-section { margin-top: 14px; }
-.ad-sec-title { font-weight: 700; margin-bottom: 4px; }
-.ad-row { display: grid; grid-template-columns: 96px minmax(70px, 180px) minmax(90px, 130px) auto; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 6px; border-left: 3px solid transparent; }
-.ad-row.changed { border-left-color: var(--warn); background: var(--warn-bg); }
-.ad-row.pending .ad-label::after { content: ' •'; color: var(--accent); }
-.ad-row.bad input { outline: 2px solid #ef4444; }
-.ad-row input, .ad-row select { width: 100%; }
-.ad-label { font-size: .88rem; }
-.ad-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.ad-footer { position: sticky; bottom: 0; margin-top: 14px; padding: 10px 0 4px; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }

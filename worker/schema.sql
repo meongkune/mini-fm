@@ -23,3 +23,21 @@ CREATE TABLE IF NOT EXISTS overrides (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (league, season, kind, target, field)
 );
+
+-- 관리자 키 틀림 잠금 (IP는 해시 앞 12자만)
+CREATE TABLE IF NOT EXISTS admin_guard (
+  ip TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL,
+  until INTEGER NOT NULL
+);
+
+-- 손질 변경 기록: 누가(IP 해시)·언제·무엇을·이전 값·새 값
+CREATE TABLE IF NOT EXISTS overrides_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  who TEXT,
+  action TEXT NOT NULL,       -- set · reset
+  league TEXT, season TEXT, kind TEXT, target TEXT, field TEXT,
+  old_value TEXT, new_value TEXT
+);
+CREATE INDEX IF NOT EXISTS overrides_log_at ON overrides_log(at);
