@@ -86,7 +86,7 @@ export function makePromise(kind, round, totalRounds) {
  * 라운드가 끝날 때 약속 판정. sum = 이 선수의 경기 기록(없으면 결장), fitOk = 본 포지션(적합도 0.9 이상)으로 뛰었는지
  * 반환: 바뀐 상태와 편지함 소식
  */
-export function checkPromises(p, s, { round, sum, fitOk, renewed, sold, wage = null }) {
+export function checkPromises(p, s, { round, sum, fitOk, renewed, sold, wage = null, noDeadline = false }) {
   const items = []
   const keep = []
   for (const pr of s.promises || []) {
@@ -99,7 +99,7 @@ export function checkPromises(p, s, { round, sum, fitOk, renewed, sold, wage = n
     if ((pr.kind === 'start' || pr.kind === 'role') && pr.got >= pr.need) state = 'kept'
     else if (pr.kind === 'contract' && renewed) state = pr.minWage && (wage ?? 0) < pr.minWage ? 'broken' : 'kept'
     else if (pr.kind === 'transfer' && sold) state = 'kept'
-    else if (round >= pr.until) state = 'broken'
+    else if (!noDeadline && round >= pr.until) state = 'broken' // 대항전 경기는 출전만 세고 기한 판정은 리그 라운드에서
     if (!state) { keep.push(pr); continue }
     if (state === 'kept') {
       s.trust = clamp((s.trust ?? 52) + 10, 0, 100)

@@ -1,7 +1,7 @@
 // 팀 엠블럼 · 국기 · 유니폼 아이콘
 // 엠블럼은 football-data.org가 제공하는 이미지(팀 ext ID), 못 불러오면 팀 색 + 약자로 대신한다.
 // 국기는 flagcdn.com 이미지 (Windows는 국기 이모지를 표시하지 못해 이미지로 쓴다)
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ink } from '../store.jsx'
 
 const crestUrls = (ext) => [`https://crests.football-data.org/${ext}.svg`, `https://crests.football-data.org/${ext}.png`]
@@ -76,12 +76,17 @@ export function Flag({ nation, size = 16 }) {
 }
 
 /** 팀 색 유니폼 + 등번호 */
-export function Kit({ color = '#7c5cff', number, size = 26 }) {
+// 셔츠 음영(Blender 렌더, public/scenes/kit-shade.png)의 알파로 구단 색을 칠하고, 그림을 곱하기로 얹어 주름·입체감을 낸다.
+const KIT_SHADE = `${import.meta.env.BASE_URL || '/'}scenes/kit-shade.png`
+export function Kit({ color = '#64748b', number, size = 26 }) {
   const fg = ink(color)
+  const id = `kit${useId().replace(/:/g, '')}`
   return (
     <svg className="kit" viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
-      <path d="M11 3 L6 5 L1 11 L5 15 L8 12.5 L8 29 L24 29 L24 12.5 L27 15 L31 11 L26 5 L21 3 Q16 7 11 3 Z" fill={color} stroke="rgba(0,0,0,.35)" strokeWidth="1" strokeLinejoin="round" />
-      <path d="M11 3 Q16 7 21 3" fill="none" stroke={fg} strokeOpacity=".5" strokeWidth="1.2" />
+      <mask id={id} style={{ maskType: 'alpha' }}><image href={KIT_SHADE} width="32" height="32" /></mask>
+      <rect width="32" height="32" fill={color} mask={`url(#${id})`} />
+      <image href={KIT_SHADE} width="32" height="32" style={{ mixBlendMode: 'multiply' }} />
+      <path d="M11 3 Q16 7 21 3" fill="none" stroke={fg} strokeOpacity=".45" strokeWidth="1.1" />
       {number !== undefined && <text x="16" y="23" textAnchor="middle" fontSize="11" fontWeight="900" fill={fg} fontFamily="system-ui, sans-serif">{number}</text>}
     </svg>
   )

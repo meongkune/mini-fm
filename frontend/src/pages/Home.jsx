@@ -10,7 +10,7 @@ import { moraleLabel, unavailable } from '../game/season.js'
 import { eur } from '../game/finance.js'
 import { fanLabel } from '../game/owner.js'
 import { ink, lineupOvr, playerOvr, short, teamOvr, useGame } from '../store.jsx'
-import { boardTarget } from '../game/career.js'
+import { boardTarget, wonThisSeason } from '../game/career.js'
 import { SLOTS } from '../game/cup.js'
 import { potentialOf } from '../game/trade.js'
 
@@ -141,26 +141,32 @@ export default function Home() {
 
   return (
     <section className="home-dash">
+      <div className="team-hero" style={{ '--c': myTeam.color, '--ink': ink(myTeam.color) }}>
+        <span className="th-crest"><Crest team={myTeam} size={54} /></span>
+        <div className="th-text">
+          <span className="th-label">내 팀 · {seasonText}{save.seasonNo > 1 ? ` · ${save.seasonNo}번째 시즌` : ''}</span>
+          <h1>{myTeam.name}</h1>
+          <span className="th-line">
+            <b className="num">{played ? `${rank}위` : '-'}</b><small>순위</small>
+            <b className="num">{me.w}-{me.d}-{me.l}</b><small>승-무-패</small>
+            <b className="num">{me.pts}</b><small>승점</small>
+          </span>
+        </div>
+        {!seasonOver && opp && (
+          <Link className="th-next" to="/match" aria-label={`다음 경기 ${opp.name} (${isHome ? '홈' : '원정'}) — 경기장으로`}>
+            <span className="th-next-head">{nextFixture.cup ? `${nextFixture.comp?.icon || '🏆'} ${nextFixture.label}` : `다음 경기 · ${save.round + 1}R`} · {isHome ? '홈' : '원정'}</span>
+            <span className="th-vs"><Crest team={isHome ? myTeam : opp} size={36} /><em>VS</em><Crest team={isHome ? opp : myTeam} size={36} /></span>
+            <span className="th-next-go">{short(opp)} 전 · 경기장으로 ▶</span>
+          </Link>
+        )}
+        <div className="th-ovr" title={`최고 전력 ${teamOvr(myTeam)}`}><strong>{lineupOvr(myTeam, save.formation, save.lineup)}</strong><span>라인업</span></div>
+      </div>
       <div className="dash-col">
         <InboxPanel inbox={save.inbox || []} unread={unread} />
       </div>
       <div className="dash-col">
       {!played && (save.seasonNo || 1) === 1 && <StartGuide board={save.board} />}
-      <div className="team-hero" style={{ '--c': myTeam.color, '--ink': ink(myTeam.color) }}>
-        <span className="th-crest"><Crest team={myTeam} size={54} /></span>
-        <div className="th-text">
-          <span className="th-label">내 팀</span>
-          <h1>{myTeam.name}</h1>
-          <span className="th-sub">{seasonText}{save.seasonNo > 1 ? ` · ${save.seasonNo}번째 시즌` : ''}</span>
-        </div>
-        <div className="th-ovr" title={`최고 전력 ${teamOvr(myTeam)}`}><strong>{lineupOvr(myTeam, save.formation, save.lineup)}</strong><span>라인업</span></div>
-      </div>
 
-      <div className="grid-3">
-        <div className="card stat"><span>순위</span><strong>{played ? `${rank}위` : '-'}</strong></div>
-        <div className="card stat"><span>전적</span><strong>{me.w}승 {me.d}무 {me.l}패</strong></div>
-        <div className="card stat"><span>승점</span><strong>{me.pts}</strong></div>
-      </div>
 
       <RecentMatches save={save} teamId={myTeam.id} teamsById={teamsById} />
 
@@ -169,7 +175,7 @@ export default function Home() {
 
       <div className="card next-match">
         {seasonOver ? (
-          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} team={myTeam} save={save} onPick={setDetail} />
+          <SeasonEnd review={review} rank={rank} history={save.history || []} onNext={startNextSeason} team={myTeam} save={save} onPick={setDetail} won={wonThisSeason({ ...save, cupLeague: save.cupLeague || data.leagueId }, standings).map((w) => (w.id === 'league' ? { ...w, name: `${data.leagueInfo?.name || '리그'} 우승` } : w))} />
         ) : (
           <>
             <div className="row between">
@@ -350,10 +356,10 @@ function BoardCard({ board, rank }) {
       </div>
       <strong className="board-goal">{board.label}</strong>
       <div className="conf"><span>보드 신뢰도</span><div className="conf-bar"><i style={{ width: `${board.confidence}%` }} className={board.confidence >= 60 ? 'hi' : board.confidence >= 35 ? 'mid' : 'lo'} /></div><b>{board.confidence}</b></div>
-      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번에도 못 채우면 신뢰가 더 떨어집니다.</p>}
+      {board.fails > 0 && <p className="small bad-text">지난 시즌 목표 미달 — 이번에도 못 채우면 신뢰가 더 떨어지고, 다음 시즌 이적 자금이 줄어듭니다.</p>}
       <details className="board-why">
         <summary>이사회 신뢰는 무엇에 영향을 주고, 어떻게 바뀌나요?</summary>
-        <p><b>영향</b> 다음 시즌 이사회가 주는 이적 자금(신뢰가 높을수록 많이). 시즌 목표를 채우면 매출 전망이 오르고(+4%), 못 채우면 내려갑니다(−2%).</p>
+        <p><b>영향</b> 시즌 반환점 중간 평가에서 순항이면 남은 이적 자금 +10%, 목표와 멀면 −25%. 다음 시즌 이사회가 주는 이적 자금은 신뢰에 따라 0.75~1.25배. 시즌 목표를 채우면 매출 전망이 오르고(+4%), 못 채우면 내려갑니다(−2%).</p>
         <p><b>오르는 때</b> 시즌 중간 평가 순항 +5 · 시즌 목표 달성 +15 · 팬 민심 85 이상이면 경기마다 +1 · 기자회견 답변.</p>
         <p><b>떨어지는 때</b> 시즌 중간 평가 미달 −15 · 시즌 목표 미달 −20 · 팬 민심 20 미만이면 경기마다 −2 · 기자회견 답변.</p>
         <p className="muted">경질은 없습니다. 구단주 겸 감독이라 게임 오버는 <Link className="link" to="/club">구단 현금</Link>이 바닥나 파산할 때뿐입니다.</p>
@@ -362,7 +368,7 @@ function BoardCard({ board, rank }) {
   )
 }
 
-function SeasonEnd({ review, rank, history, onNext, team, save, onPick }) {
+function SeasonEnd({ review, rank, history, onNext, team, save, onPick, won = [] }) {
   if (!review) return null
   // 다음 시즌 시작을 누르기 전에 할 수 있는 일: 계약이 끝나는 선수(누르면 떠남)·은퇴할 수 있는 선수
   const no = save.seasonNo || 1
@@ -370,6 +376,16 @@ function SeasonEnd({ review, rank, history, onNext, team, save, onPick }) {
   const retiring = team.players.filter((p) => !p.youth && p.age + 1 >= 35).sort((a, b) => b.age - a.age)
   return (
     <div className="season-end">
+      {won.length > 0 && (
+        // 우승 시상식: Blender로 렌더한 시상대 그림(public/scenes/ceremony.webp) 위에 구단 색 빛과 든 트로피
+        <div className="se-ceremony" style={{ '--c': team.color || '#64748b' }}>
+          <div className="se-cer-text">
+            <strong>🏆 우승!</strong>
+            <span>{won.map((w) => w.name).join(' · ')}</span>
+            <small>{team.name} · 구단 화면 트로피 진열장에 놓였습니다</small>
+          </div>
+        </div>
+      )}
       <h2>🏁 시즌 종료 · 최종 {rank}위{rank === 1 ? ' 🏆' : ''}</h2>
       <div className={`verdict ${review.success ? 'ok' : 'bad'}`}>
         <strong>{review.success ? '보드 목표 달성' : '보드 목표 미달'}</strong>

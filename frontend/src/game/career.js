@@ -3,7 +3,7 @@ import { playerOvrOf } from '../engine/engine.js'
 import { news } from './season.js'
 import { potentialOf } from './trade.js'
 import { aiUntil, ROSTER_MAX } from './finance.js'
-import { SLOTS } from './cup.js'
+import { SLOTS, compOf } from './cup.js'
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
 const rnd = (key) => (hash(key) % 10000) / 10000
@@ -48,15 +48,22 @@ export function newBoard(teams, myTeamId, prev, leagueId = null) {
   return { ...boardTarget(teams, myTeamId, leagueId), confidence: prev?.confidence ?? 60, fails: prev?.fails ?? 0, warned: false }
 }
 
-/** 시즌 중반 점검: 목표보다 많이 뒤처지면 경고 (라운드 결과 반영 직후 호출) */
+/** 시즌 중반 점검: 목표보다 많이 뒤처지면 경고 + 남은 이적 자금 삭감, 순항하면 칭찬 + 이적 자금 조금 더 (라운드 결과 반영 직후 호출) */
 export function boardMidCheck(save, standings, totalRounds) {
   const b = save.board
   if (!b || b.warned || save.round !== Math.floor(totalRounds / 2)) return save
   const pos = standings.findIndex((s) => s.id === save.teamId) + 1
+  const f = save.finance || {}
+  const v5 = (f.fm || 0) >= 5
+  const r1 = (x) => Math.round(x * 10) / 10
   if (pos <= b.pos + 3) {
-    return { ...save, board: { ...b, warned: true, confidence: clamp(b.confidence + 5, 0, 100) }, inbox: [news(save.round, 'board', '보드: 중간 평가', `현재 ${pos}위로 목표(${b.label})를 향해 순조롭게 가고 있습니다. 계속 이렇게 해 주십시오.`), ...save.inbox] }
+    const add = v5 ? r1((f.tb || 0) * 0.1) : 0
+    const finance = add ? { ...f, tb: r1((f.tb || 0) + add) } : f
+    return { ...save, finance, board: { ...b, warned: true, confidence: clamp(b.confidence + 5, 0, 100) }, inbox: [news(save.round, 'board', '보드: 중간 평가 · 순항', `현재 ${pos}위로 목표(${b.label})를 향해 순조롭게 가고 있습니다. 계속 이렇게 해 주십시오. (이사회 신뢰 +5${add ? `, 이적 자금 +10%` : ''})`), ...save.inbox] }
   }
-  return { ...save, board: { ...b, warned: true, confidence: clamp(b.confidence - 15, 0, 100) }, inbox: [news(save.round, 'board', '보드: 경고', `현재 ${pos}위입니다. 목표(${b.label})와 거리가 멉니다. 후반기에 반등하지 못하면 거취를 논의하겠습니다.`), ...save.inbox] }
+  const cut = v5 ? r1((f.tb || 0) * 0.25) : 0
+  const finance = cut ? { ...f, tb: r1((f.tb || 0) - cut) } : f
+  return { ...save, finance, board: { ...b, warned: true, confidence: clamp(b.confidence - 15, 0, 100) }, inbox: [news(save.round, 'board', '보드: 중간 평가 · 경고', `현재 ${pos}위입니다. 목표(${b.label})와 거리가 멉니다. 남은 이적 자금을 줄이겠습니다. 후반기에 반등하지 못하면 다음 시즌 예산도 더 줄어듭니다. (이사회 신뢰 −15${cut ? `, 남은 이적 자금 −25%` : ''})`), ...save.inbox] }
 }
 
 /** 시즌 평가 */
@@ -79,6 +86,16 @@ const NAMES = {
 }
 
 /** 다음 시즌 준비: 성장·노화·은퇴·유스, 기록 초기화, 보드 목표 갱신 */
+/** 이 시즌에 든 트로피: [{ id: 'league'|'lc'|'ucl'|'uel'|'uecl', name }] — 리그는 순위표 1위, 대회는 결승 승자 */
+export function wonThisSeason(save, standings) {
+  const out = []
+  if (standings?.length && standings[0].id === save.teamId && (save.round || 0) > 0) out.push({ id: 'league', name: '리그 우승' })
+  for (const c of save.cups || []) {
+    if (c.winner && save.cupLeague && c.winner === `${save.cupLeague}/${save.teamId}`) { const k = compOf(c); out.push({ id: k.id, name: k.name }) }
+  }
+  return out
+}
+
 export function nextSeason(save, { teams, baseTeams, standings, country, baseSeason }) {
   const review = seasonReview(save, standings)
   const no = save.seasonNo || 1
@@ -91,6 +108,7 @@ export function nextSeason(save, { teams, baseTeams, standings, country, baseSea
   const history = [...(save.history || []), {
     seasonNo: no, label, pos: review.pos, pts: standings[review.pos - 1]?.pts, target: review.target.label, success: review.success,
     champion: standings[0]?.id, topScorer: top ? { name: top.p.name, g: top.s.g } : null,
+    won: wonThisSeason(save, standings), // 이 시즌에 든 트로피 (구단 화면 진열장)
   }]
 
   // 성장·노화 (모든 구단). PA는 처음 계산한 값을 mods에 고정

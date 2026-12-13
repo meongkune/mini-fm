@@ -220,7 +220,7 @@ export default function MatchPitch({ home, away, lineups, tick, nextTick = null,
       <button type="button" className="pitch-big" onClick={toggleBig} title={big ? '원래 크기로 (Esc)' : '경기장 크게 보기'} aria-label={big ? '원래 크기로' : '경기장 크게 보기'}>{big ? '✕' : '⛶'}</button>
       {big && score && <div className="pitch-score"><b style={{ '--c': home.color }}>{short(home)}</b> {score[0]} : {score[1]} <b style={{ '--c': away.color }}>{short(away)}</b></div>}
       <div className="pitch-hud">
-        <span className="hud-dot" style={{ background: tick ? teams[tick.t].color : '#94a3b8' }} />
+        <span className="hud-dot" style={{ background: tick ? teams[tick.t].color : 'var(--muted)' }} />
         {attackLabel}
       </div>
       <div className="pitch-plane" ref={planeRef}>

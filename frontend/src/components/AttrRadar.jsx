@@ -4,7 +4,7 @@ import { attrsOf, to20 } from '../game/attributes.js'
 const tone = (v) => (v >= 85 ? 'elite' : v >= 78 ? 'good' : v >= 70 ? 'ok' : 'low')
 // 화면 숫자는 FM식 1~20점 (막대·그래프 모양은 원래 척도)
 
-export default function AttrRadar({ player, color = '#7c5cff', sta = null }) {
+export default function AttrRadar({ player, color = '#64748b', sta = null }) {
   const a = attrsOf(player)
   const n = a.values.length
   const R = 44

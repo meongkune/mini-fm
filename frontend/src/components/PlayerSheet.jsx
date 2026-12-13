@@ -11,6 +11,7 @@ import Rating, { CondBar } from './Rating.jsx'
 import { PLAYER_TALKS, moraleLabel } from '../game/season.js'
 import { personality, personalityText } from '../game/speech.js'
 import TalkRoom from './TalkRoom.jsx'
+import SigningCeremony from './SigningCeremony.jsx'
 import { applyDeal, situationOf } from '../game/aiTalk.js'
 import { eur, eurBrief, yearsLeft } from '../game/finance.js'
 import { useGame } from '../store.jsx'
@@ -19,6 +20,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
   const { status, save, talkTo, myTeam, teams, finishTalk, totalRounds, contractOf, renewalAsk, renew, releaseCost, release, forceSell, addPromise, isLoanIn, loanOptions, loanOut, transferWindow, clearNotForSale, buyLoan } = useGame()
   const [optMsg, setOptMsg] = useState('')
   const [nego, setNego] = useState(null) // 연봉 협상 대화 (재계약)
+  const [cer, setCer] = useState(null) // 재계약 서명 연출
   const [negoMsg, setNegoMsg] = useState('')
   const [battle, setBattle] = useState(false)
   const [deal, setDeal] = useState(null)
@@ -43,6 +45,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
   const fxSulk = st.sulk > 0 ? -0.06 : 0
   const mine = myTeam?.players.some((p) => p.id === player.id)
   const talked = save.status?.[player.id]?.talkRound === save.round
+  const worded = save.status?.[player.id]?.wordRound === save.round
 
   return (
     <div className="sheet-wrap" onClick={onClose}>
@@ -112,7 +115,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
               </div>
             ) : (
               <>
-                <ContractBox player={player} save={save} contractOf={contractOf} renewalAsk={renewalAsk} renew={renew} releaseCost={releaseCost}
+                <ContractBox player={player} save={save} contractOf={contractOf} renewalAsk={renewalAsk} renew={renew} releaseCost={releaseCost} onSigned={setCer}
                   onNego={(ask) => { setNegoMsg(''); setNego(ask) }} negoMsg={negoMsg}
                   onRelease={() => { if (confirm(`${player.name}을(를) 방출할까요? 위약금 ${eur(releaseCost(player))}`)) { release(player); onClose() } }}
                   onSell={() => { if (confirm(`${player.name}을(를) 감독·선수 의사와 상관없이 즉시 팔까요? (가치의 60~120%)`)) { setDeal(forceSell(player)) } }} />
@@ -132,22 +135,23 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
                 onClose={() => setNego(null)}
                 onFinish={(r) => {
                   finishTalk(player.id, r)
-                  if (r.deal) { const x = applyDeal({ player, deal: r.deal, renew, addPromise, round: save.round }); setNegoMsg(x.ok ? `✍️ 재계약 합의: 연봉 €${r.deal.wage}M × ${r.deal.years}년${r.deal.raise ? ' · 활약 시 인상 약속' : ''}` : `⚠️ ${x.reason}`) }
+                  if (r.deal) { const x = applyDeal({ player, deal: r.deal, renew, addPromise, round: save.round }); if (x.ok) setCer({ kind: 'renew', terms: [['연봉', `€${r.deal.wage}M/년`], ['연장', `${r.deal.years}년`], ...(r.deal.raise ? [['약속', '활약 시 인상']] : [])] }); setNegoMsg(x.ok ? `✍️ 재계약 합의: 연봉 €${r.deal.wage}M × ${r.deal.years}년${r.deal.raise ? ' · 활약 시 인상 약속' : ''}` : `⚠️ ${x.reason}`) }
                   setNego(null)
                 }} />
             )}
             {deal && <p className="notice ok">💸 {deal.buyer}에 {eur(deal.fee)}에 팔았습니다. <button className="linkish" onClick={onClose}>닫기</button></p>}
-            <h4>개별 면담 <span className="muted small">{talked ? '이번 라운드 면담 완료' : '라운드당 1회 · 최근 폼에 맞는 말을 해야 효과가 있습니다'}</span></h4>
-            {!talked && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
+            <h4>짧은 한마디 <span className="muted small">{worded ? '이번 라운드에 이미 했습니다' : '라운드당 1회 · 사기만 조금(±1~3) · 면담과 따로'}</span></h4>
+            {!worded && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
             <div className="options">
               {PLAYER_TALKS.map(([k, label, desc]) => (
-                <button key={k} className="option" disabled={talked} onClick={() => setReply(talkTo(player.id, k))}>
+                <button key={k} className="option" disabled={worded} onClick={() => setReply(talkTo(player.id, k))}>
                   <strong>{label}</strong><span className="small muted">{desc}</span>
                 </button>
               ))}
             </div>
             {reply && <p className="notice">{reply}</p>}
             <h4>대화 면담 <span className="muted small">성격: {personalityText(personality(player)).join(' · ')}</span></h4>
+            <p className="small muted">사기와 감독 신뢰가 크게 움직이고, 선발·역할·재계약 약속과 이적 문제는 여기서만 다룹니다. 라운드당 1회.</p>
             <button className="btn wide talk-start" disabled={talked} onClick={() => setBattle(true)}>🗣️ {talked ? '이번 라운드 면담 완료' : st.wantsOut ? '이적 문제로 면담하기' : '면담하기'}</button>
             {battle && (
               <TalkRoom player={player} team={myTeam} status={st} topic={st.wantsOut ? 'transfer' : 'general'}
@@ -159,6 +163,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
           </>
         )}
       </div>
+      {cer && <SigningCeremony player={player} to={myTeam} kind={cer.kind} terms={cer.terms} onClose={() => setCer(null)} />}
     </div>
   )
 }
@@ -188,7 +193,7 @@ function LoanOutBox({ player, open, options, onLoan }) {
   )
 }
 
-function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, onSell, releaseCost, onNego, negoMsg }) {
+function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, onSell, releaseCost, onNego, negoMsg, onSigned }) {
   const c = contractOf(player)
   const left = yearsLeft(save, c)
   const ask = renewalAsk(player)
@@ -212,7 +217,7 @@ function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, o
           <div className="rn-years"><span>연장 기간</span>
             <div className="seg small">{Array.from({ length: ask.maxYears }, (_, i) => i + 1).map((y) => <button key={y} type="button" className={years === y ? 'on' : ''} onClick={() => setYears(y)}>+{y}년</button>)}</div>
           </div>
-          <button className="btn wide" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else setDone(true) }}>✍️ 재계약 — {eurBrief(ask.wage)}/년 × {years}년 추가</button>
+          <button className="btn wide" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else { setDone(true); onSigned?.({ kind: 'renew', terms: [['연봉', `${eurBrief(ask.wage)}/년`], ['연장', `${years}년`]] }) } }}>✍️ 재계약 — {eurBrief(ask.wage)}/년 × {years}년 추가</button>
         </div>
       ) : <p className="small good-text">✍️ 재계약 완료</p>}
       {err && <p className="small bad-text">{err}</p>}

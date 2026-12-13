@@ -365,7 +365,8 @@ export default function Match() {
   const started = phase !== 'pre'
   const unavailable = save.lineup.filter((id) => id && (status[id]?.inj > 0 || status[id]?.susp > 0))
   const preFit = Math.round((mySide.onPitch.reduce((s, id, i) => s + (byId[id] ? fitOf(byId[id], mySide.slots[i]) : 0), 0) / (mySide.onPitch.length || 1)) * 100)
-  const promised = myTeam.players.filter((p) => save.status?.[p.id]?.promise === save.round)
+  // 면담에서 한 선발 약속(아직 못 채웠고 기한 안): 지금 약속 기록(promises)에서 읽는다 — 옛 필드 promise는 시즌 처리 때 옮겨진다
+  const promised = myTeam.players.filter((p) => (save.status?.[p.id]?.promises || []).some((q) => q.kind === 'start' && q.got < q.need && q.until >= save.round))
   const opp = ctx.teams[1 - myIdx]
   const mom = phase === 'ft' ? Object.keys(rt).sort((a, b) => rt[b] - rt[a])[0] : null
   const res = score[myIdx] > score[1 - myIdx] ? 'win' : score[myIdx] === score[1 - myIdx] ? 'draw' : 'loss'
@@ -416,7 +417,7 @@ export default function Match() {
         onEnd={(t) => { if (t === lastTick) { setRevealed(true); setDoneTick(t) } }}
         scorerName={lastTick?.p ? byId[lastTick.p]?.name : ''}
         idleLabel={phase === 'ht' ? '하프타임' : phase === 'ft' ? '경기 종료' : paused ? '일시정지' : '킥오프 대기'}
-        caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#7c5cff') }}
+        caption={caption && { text: caption.text, minute: clockText(caption.minute, caption.plus), type: caption.type, color: onDark(kits[caption.team]?.color || '#94a3b8') }}
         onPlayer={phase === 'ft' ? null : (p) => setRolePick(p.slot)}
       />
       {rolePick && slotRoleOf(rolePick) && (() => { const r = slotRoleOf(rolePick); const now = mySide.tactics[r.key] || 'normal'; return (
@@ -543,7 +544,7 @@ export default function Match() {
             <p className="small good-text" style={{ margin: '6px 0' }}>✅ 결과가 자동으로 저장됐습니다</p>
             {save.pressDone?.post === doneKey
               ? <p className="small muted">🎙️ 경기 후 기자회견을 마쳤습니다 · <Link className="link" to="/social">SNS 반응 보기 →</Link></p>
-              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>선수·팬·이사회가 지켜봅니다</small></button>}
+              : <button className="btn wide press-btn" onClick={() => openPress('post')}>🎙️ 경기 후 기자회견 <small>건너뛰면 다음 경기 때 '불참' 기사 · 언론 관계 −4</small></button>}
             <div className="row">
               <button className="btn ghost" onClick={() => navigate(nextFixture.cup ? '/league?tab=cup' : '/league')}>순위 보기</button>
               <button className="btn" onClick={nextMatch}>다음 경기 ▶</button>

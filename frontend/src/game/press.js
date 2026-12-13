@@ -827,6 +827,14 @@ export function afterMatchPress(save, info) {
     inbox.push(news(save.round, 'press', ok ? `🎙️ 공약 달성: "${pl.say || pl.text}"` : `🎙️ 공약 실패: "${pl.say || pl.text}"`, `${why}에서 한 말${ok ? '을 지켰습니다. 팬들이 환호합니다' : '이 돌아왔습니다. 팬들이 비꼽니다'}. (민심 ${d > 0 ? '+' : ''}${d})`))
     posts.push(makePost(`${key}-pl-${pl.text}`, save.round, fanAuthor(`${key}-pl`, info.team), ok ? `감독이 "${pl.say || pl.text}"더니 진짜 해냈다 🔥` : `"${pl.say || pl.text}" 하더니 이게 뭐냐… 캡처 돌아다니는 중`, ok ? 1 : -1, 1.6))
   }
+  // 지난 경기 후 기자회견을 건너뛰었으면: 언론이 '회견 불참'을 쓴다 (언론 관계 −4, 민심 −1)
+  let media = save.media ?? 50
+  const owed = save.pressOwed
+  if (owed && owed.key !== key && save.pressDone?.post !== owed.key) {
+    media = clamp(media - 4, 0, 100)
+    fans -= 1
+    inbox.push(news(save.round, 'press', '📰 감독, 경기 후 기자회견 불참', `${owed.label || '지난 경기'} 뒤 감독이 기자회견에 나타나지 않았다는 기사가 났습니다. (언론 관계 −4, 민심 −1) 언론 관계는 스폰서 수입(최대 ±5%)과 회견 질문의 날카로움에 영향을 줍니다.`, { read: false }))
+  }
   let pressPre = save.pressPre
   if (pressPre?.key === key) { for (const pl of pressPre.pledges || []) judge(pl, '경기 전 기자회견'); pressPre = null }
   let pressNext = save.pressNext
@@ -835,6 +843,8 @@ export function afterMatchPress(save, info) {
     ...save,
     pressPre,
     pressNext,
+    media,
+    pressOwed: key ? { key, label: info.label || (info.opp?.name ? `${info.opp.name}전` : '') } : null,
     fans: clamp(Math.round(fans * 10) / 10, 0, 100),
     social: [...posts, ...(save.social || [])].slice(0, 80),
     inbox: [...inbox, ...(save.inbox || [])].slice(0, 80),

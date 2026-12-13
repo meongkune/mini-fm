@@ -1,6 +1,6 @@
 // 선수 얼굴: 중계 그래픽처럼 모두 같은 틀 — 구단 색 원 + 배경을 지운 머리~가슴 사진.
 // 통일 사진이 없는 선수는 같은 원 안에 구단 색 실루엣.
-export default function Avatar({ player, color = '#7c5cff', size = 48, number = true }) {
+export default function Avatar({ player, color = '#64748b', size = 48, number = true }) {
   const style = { '--c': color, width: size, height: size }
   return (
     <span className={`avatar ${player.face ? 'has-face' : 'no-face'}`} style={style}>

@@ -328,19 +328,23 @@ export const PLAYER_TALKS = [
   ['demand', '📣 분발 요구', '더 잘할 수 있다고 압박한다'],
   ['support', '🤝 격려', '부진해도 믿는다고 말한다'],
 ]
+/**
+ * 훈련장에서 건네는 짧은 한마디: 사기만 조금(±1~3) 움직인다. 라운드당 1번, 면담(대화)과는 따로 센다.
+ * 신뢰·약속·이적 문제는 대화 면담(TalkRoom)에서만 다룬다 — 예전에는 이 버튼이 면담 기회를 같이 써서 대화 면담을 고를 이유가 없었다(#81)
+ */
 export function playerTalk(save, playerId, kind) {
   const s = { ...defaultStatus(), ...(save.status?.[playerId] || {}) }
-  if (s.talkRound === save.round) return { save, text: '이번 라운드에는 이미 면담했습니다.' }
+  if (s.wordRound === save.round) return { save, text: '이번 라운드에는 이미 한마디 했습니다.' }
   const good = (s.form ?? 6.6) >= 6.9
   const bad = (s.form ?? 6.6) < 6.4
   const table = {
-    praise: good ? [6, '"감사합니다! 계속 이렇게 하겠습니다."'] : bad ? [-3, '"…지금 저한테 칭찬이요?" (진정성이 없다고 느낌)'] : [3, '"힘이 나네요."'],
-    demand: bad ? [5, '"알겠습니다. 다음 경기에서 증명하겠습니다."'] : good ? [-6, '"이 정도로 뛰는데 뭘 더 하라는 거죠?"'] : [1, '"…노력하겠습니다."'],
-    support: bad ? [4, '"믿어 주셔서 감사합니다."'] : [2, '"네, 감독님."'],
+    praise: good ? [3, '"감사합니다! 계속 이렇게 하겠습니다."'] : bad ? [-2, '"…지금 저한테 칭찬이요?" (진정성이 없다고 느낌)'] : [1, '"힘이 나네요."'],
+    demand: bad ? [3, '"알겠습니다. 다음 경기에서 증명하겠습니다."'] : good ? [-3, '"이 정도로 뛰는데 뭘 더 하라는 거죠?"'] : [0, '"…노력하겠습니다."'],
+    support: bad ? [2, '"믿어 주셔서 감사합니다."'] : [1, '"네, 감독님."'],
   }
   const [dm, text] = table[kind]
   s.morale = clamp(s.morale + dm, 0, 100)
-  s.talkRound = save.round
+  s.wordRound = save.round
   return { save: { ...save, status: { ...save.status, [playerId]: s } }, text: `${text} (사기 ${dm >= 0 ? '+' : ''}${dm})` }
 }
 
@@ -368,6 +372,8 @@ export function applyCupMatch(save, { myTeam, mineIdx, summary, label, oppName }
     s.cond = Math.min(100, Math.round(after + RECOVERY * 0.5 + (100 - after) * 0.15 + (p.sta - 70) / 20))
     s.morale = Math.round(clamp(s.morale + (res > 0 ? 3 : res < 0 ? -3 : 0) + clamp((r.r - 6.6) * 3, -4, 4), 0, 100))
     s.benched = 0
+    // 면담에서 한 선발 약속: 대항전 선발도 한 번으로 센다 (기한은 리그 라운드에서 판정)
+    if ((s.promises || []).length) inbox.push(...checkPromises(p, s, { round: save.round, sum: r, fitOk: false, renewed: false, sold: false, noDeadline: true }))
     st[p.id] = s
   }
   for (const inj of summary.injuries) {

@@ -4,6 +4,7 @@ import { api, loadSeasonFile, loadStadiums } from './api.js'
 import { playerOvrOf, roundRobin } from './engine/engine.js'
 import { available } from './engine/match.js'
 import { assignSlots, buildSlots, fitOf, setCustomLayout, shapeNeeds } from './engine/formation.js'
+import { realStadium, starterStadium, startWork, repairCost, crowdOf } from './game/stadium.js'
 import { applyCupMatch, applyRound, customTalk, engineStatus, news, playerTalk, resolveTalk } from './game/season.js'
 import { cleanName, effectiveTeams } from './game/roster.js'
 import { applyTalkResult } from './game/aiTalk.js'
@@ -321,6 +322,13 @@ export function GameProvider({ children }) {
     })
   }, [save.teamId, save.phil])
 
+  // 홈구장: 새 게임은 작은 구장(이사회 기금 포함), 예전 세이브는 실제 구장 그대로
+  useEffect(() => {
+    if (!data || !save.teamId || save.stadium || !save.finance?.base || !Object.keys(stadiums).length) return
+    const ref = stadiums[save.league]?.[save.teamId]?.cap ?? Object.values(stadiums).map((x) => x?.[save.teamId]?.cap).find(Boolean) ?? 20000
+    setSave((s) => (s.stadium || s.teamId !== save.teamId ? s : { ...s, stadium: s.stadiumNew ? starterStadium(ref, s.finance?.base || 40) : realStadium(ref) }))
+  }, [data, save.teamId, !!save.stadium, !!save.finance?.base, stadiums])
+
   // 재정 5판으로 옮기기: 매출 고정 · 운영비 · 이사회 예산(이적 자금/임금 예산) · 이적료 분할
   useEffect(() => {
     if (!data || !save.teamId || !save.finance?.base || save.finance.wageModel !== 4 || save.finance.fm >= FIN_MODEL) return
@@ -609,6 +617,11 @@ export function GameProvider({ children }) {
       if (!st) return null
       let rate = 0.82 + ((([...String(`${homeId}-${seed}`)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)) % 1000) / 1000) * 0.17
       if (homeId === save.teamId && save.finance) rate = gateModel(save.finance, save.fans ?? 60, save).att
+      // 내 구장(새 게임: 직접 키우는 구장)은 좌석 수와 팬 수요로
+      if (homeId === save.teamId && save.stadium && !save.stadium.real) {
+        const cw = crowdOf(save.stadium, rate)
+        return { name: st.name, cap: cw.seats, crowd: cw.crowd, rate: cw.seats ? cw.crowd / cw.seats : 0, demand: cw.demand, sellout: cw.sellout, ref: save.stadium.ref }
+      }
       return { name: st.name, cap: st.cap, crowd: st.cap ? Math.round(st.cap * Math.min(1, rate)) : null, rate }
     }
     return {
@@ -625,7 +638,7 @@ export function GameProvider({ children }) {
       chooseTeam(teamId) {
         const lineup = autoSlots(teamsById[teamId], '4-4-2', {})
         const base = effectiveTeams(data.teams, EMPTY_SAVE)
-        setSave((s) => ({ ...EMPTY_SAVE, league: s.league, season: s.season, teamId, lineup, slotLineup: true, board: newBoard(base, teamId, null, data.leagueId) }))
+        setSave((s) => ({ ...EMPTY_SAVE, league: s.league, season: s.season, teamId, lineup, slotLineup: true, board: newBoard(base, teamId, null, data.leagueId), stadiumNew: true })) // 새 게임은 작은 구장에서 시작
       },
       seasonText: data ? `${data.leagueInfo.name} ${seasonLabel(data.season, save.seasonNo)}` : '',
       review: data && save.teamId && save.round >= data.schedule.length ? seasonReview(save, computeStandings(teams, save.results, penaltyOf(save))) : null,
@@ -695,7 +708,10 @@ export function GameProvider({ children }) {
             ...(ffp.penalty ? [news(0, 'finance', '⚖️ FFP 위반 징계', `최근 3시즌 손익 ${eur(ffp.st.total)} (허용 -${eur(ffp.st.allowance)}) · 매출 대비 연봉 ${Math.round(ffp.st.ratio * 100)}%. 벌금 ${eur(ffp.penalty.fine)}, 이번 시즌 선수 영입 금지${ffp.penalty.points ? `, 승점 ${ffp.penalty.points}점 감점` : ''}.`)] : []),
             ...(leaving.length ? [news(0, 'contract', `📄 계약 만료 ${leaving.length}명 이탈`, `${leaving.map((id) => byIdNow[id]?.name).join(', ')} 선수가 계약이 끝나 팀을 떠났습니다. FA 시장에서 다시 영입할 수 있습니다.`)] : []),
           ]
-          r.save = { ...r.save, finance, owner, rosters, released, lineup: r.save.lineup.map((id) => (leaving.includes(id) ? null : id)), inbox: [...closing, ...(r.save.inbox || [])].slice(0, 80) }
+          // 구장 기금: 새 시즌마다 이사회가 조금 더 넣는다 (목표를 이루면 더)
+          const sd = r.save.stadium || s.stadium
+          const stadium = sd && !sd.real ? { ...sd, fund: Math.round(((sd.fund || 0) + (finance.base || 40) * (r.review.success ? 0.05 : 0.03)) * 10) / 10 } : sd
+          r.save = { ...r.save, finance, owner, rosters, released, ...(stadium ? { stadium } : {}), lineup: r.save.lineup.map((id) => (leaving.includes(id) ? null : id)), inbox: [...closing, ...(r.save.inbox || [])].slice(0, 80) }
           const nextTeams = effectiveTeams(data.teams, r.save)
           const mine = nextTeams.find((t) => t.id === s.teamId)
           const keep = Object.fromEntries(r.save.lineup.map((id, i) => [i, id]).filter(([, id]) => id && mine.players.some((p) => p.id === id)))
@@ -780,7 +796,7 @@ export function GameProvider({ children }) {
         if (tries >= PATIENCE) return { verdict: 'reject', reason: '"더 이상 이야기하지 않겠습니다." (이번 이적 시장 협상 횟수 소진)' }
         // 재정난 구단은 원하는 금액을 10% 깎아 준다 (다른 구단끼리 거래할 때와 같은 기준). 셀온을 주겠다고 하면 7% 더 깎아 준다
         const broke = theirs && teams.some((t) => t.id === theirs.id) && inDeficit(save, theirs.id) ? 0.1 : 0
-        const r = evaluateBid({ theirs, player, fee, status, tries, talk: talk + broke + (sellOn ? SELL_ON_CUT : 0), swap: swapOf(theirs, swapId), value: valueOf(player, status[player.id], valueCtx(save, player, data.leagueId)) })
+        const r = evaluateBid({ theirs, player, fee, status, tries, talk: talk + broke, swap: swapOf(theirs, swapId), value: valueOf(player, status[player.id], valueCtx(save, player, data.leagueId)) })
         setSave((s) => ({ ...s, bidTalks: { ...(s.bidTalks || {}), [key]: tries + 1 } }))
         return { ...r, tries: tries + 1, swapId, sellOn }
       },
@@ -948,7 +964,7 @@ export function GameProvider({ children }) {
             const want = amount ? Math.round(amount * 10) / 10 : Math.max(o.ask ?? o.fee * 1.15, Math.round(o.fee * 1.1 * 10) / 10)
             const club = teamsById[o.teamId]?.name || '상대 구단'
             const pName = teamsById[s.teamId]?.players.find((x) => x.id === o.playerId)?.name || '선수'
-            const acts = (fee, last) => [['accept', '✅ 수락', `${eur(fee)}에 판매합니다`], ['sellon', '📎 셀온 붙여 수락', `지금은 ${eur(Math.round(fee * SELL_ON_NOW * 10) / 10)}만 받고, 나중에 다시 팔리면 그 이적료의 ${SELL_ON}%를 받습니다`], ...(last ? [] : [['counter', '↗️ 한 번 더 요구', '더 올려 달라고 합니다']]), ['decline', '❌ 거절', '제안을 거절합니다'], ['nfs', '🔒 판매 불가', '이번 시즌에는 어떤 제안도 받지 않습니다 (다른 제안도 모두 거절)']]
+            const acts = (fee, last) => [['accept', '✅ 수락', `${eur(fee)}에 판매합니다`], ...(last ? [] : [['counter', '↗️ 한 번 더 요구', '더 올려 달라고 합니다']]), ['decline', '❌ 거절', '제안을 거절합니다'], ['nfs', '🔒 판매 불가', '이번 시즌에는 어떤 제안도 받지 않습니다 (다른 제안도 모두 거절)']]
             let follow
             if (want <= o.fee) follow = news(s.round, 'offer', `🤝 ${club}: ${pName} ${eur(o.fee)}에 합의`, `요구한 금액이 이미 제안보다 낮아, 제안 금액 ${eur(o.fee)} 그대로 판매할 수 있습니다.`, { offer: { ...o, tries: (o.tries || 0) + 1 }, actions: acts(o.fee, true) })
             else if (want <= o.cap) follow = news(s.round, 'offer', `🤝 ${club}: ${pName} ${eur(want)}에 합의`, `${club}이(가) 요구를 받아들였습니다. ${eur(want)}에 판매할 수 있습니다.`, { offer: { ...o, fee: want, tries: (o.tries || 0) + 1 }, actions: acts(want, true) })
@@ -957,8 +973,8 @@ export function GameProvider({ children }) {
             else follow = news(s.round, 'offer', `🚪 ${club}: 협상 결렬`, `${club}이(가) 더 이상 금액을 올릴 수 없다며 협상을 접었습니다.`)
             return { ...mark(s, `${eur(want)}을 요구했습니다.`), inbox: [follow, ...mark(s, `${eur(want)}을 요구했습니다.`).inbox] }
           }
-          // 셀온 붙여 수락: 지금은 8% 덜 받고, 이 선수가 다시 팔릴 때 이적료의 15%를 받는다
-          const withSellOn = action === 'sellon'
+          // 셀온은 뺐다(#83): 다른 리그로 간 선수는 다시 팔리지 않아 받을 일이 거의 없었다. 예전 메일의 '셀온 붙여 수락'은 그냥 수락으로 처리
+          const withSellOn = false
           const { teamId, playerId } = item.offer
           const fee = withSellOn ? Math.round(item.offer.fee * SELL_ON_NOW * 10) / 10 : item.offer.fee
           if (!playerId || !teamsById[s.teamId]?.players.some((p) => p.id === playerId)) return mark(s, '이미 선수 구성이 바뀌어 제안이 무효가 됐습니다.')
@@ -981,10 +997,31 @@ export function GameProvider({ children }) {
           const owedRest = { ...(s.sellOnOwed || {}) }
           delete owedRest[playerId]
           const fin = cut ? book(takeFee(moved.finance, fee), -cut, '셀온 지급') : takeFee(moved.finance, fee)
-          const sold = mark({ ...moved, finance: fin, sellOnOwed: owedRest, ...(withSellOn ? { sellOn: { ...(s.sellOn || {}), [playerId]: { pct: SELL_ON, name: p.name, club: teamsById[teamId]?.name || '상대 구단' } } } : {}), tradeLog: [...(s.tradeLog || []), { round: s.round, out: playerId, to: teamId, fee }] }, `${p.name}을(를) ${eur(fee)}에 팔았습니다.${withSellOn ? ` 다시 팔리면 이적료의 ${SELL_ON}%를 받습니다.` : ''}${cut ? ` 영입 때 약속한 셀온 ${eur(cut)}을 ${owed.club}에 줬습니다.` : ''}`)
+          const sold = mark({ ...moved, finance: fin, sellOnOwed: owedRest, ...(withSellOn ? { sellOn: { ...(s.sellOn || {}), [playerId]: { pct: SELL_ON, name: p.name, club: teamsById[teamId]?.name || '상대 구단' } } } : {}), tradeLog: [...(s.tradeLog || []), { round: s.round, out: playerId, to: teamId, ...(lid && lid !== data.leagueId ? { lid } : {}), toName: teamsById[teamId]?.name, fee }] }, `${p.name}을(를) ${eur(fee)}에 팔았습니다.${withSellOn ? ` 다시 팔리면 이적료의 ${SELL_ON}%를 받습니다.` : ''}${cut ? ` 영입 때 약속한 셀온 ${eur(cut)}을 ${owed.club}에 줬습니다.` : ''}`)
           // 같은 선수에게 온 다른 구단 제안은 자동으로 취소 (이미 팔린 선수)
           return { ...sold, inbox: sold.inbox.map((x) => (x.id !== id && x.offer?.playerId === playerId && !x.resolved ? { ...x, resolved: 'void', reply: `${p.name}이(가) 다른 구단으로 이적해 이 제안은 취소됐습니다.`, read: true } : x)) }
         })
+      },
+      /** 구장 공사 시작 (구장 기금 먼저, 모자라면 현금) → { ok, text } */
+      buildStadium(key) {
+        const r = startWork(save.stadium, key, save.finance?.cash)
+        if (r.error) return { ok: false, text: r.error }
+        setSave((s) => {
+          const again = startWork(s.stadium, key, s.finance?.cash)
+          if (again.error) return s
+          // 시설 투자는 FFP 손익에 넣지 않는다 (실제 UEFA 규정도 경기장·훈련장 투자는 제외)
+          const finance = again.fromCash ? cashOnly(s.finance, -again.fromCash) : s.finance
+          const ss = finance.season || {}
+          return { ...s, stadium: again.stadium, finance: { ...finance, season: { ...ss, infra: Math.round(((ss.infra || 0) + again.work.cost) * 10) / 10 } }, inbox: [news(s.round, 'stadium', `🏗️ 착공: ${again.work.title}`, `공사비 €${again.work.cost}M (구장 기금 €${Math.round(again.fromFund * 10) / 10}M${again.fromCash ? ` + 현금 €${again.fromCash}M` : ''}). ${again.work.total}라운드 뒤 완공 예정입니다.`, { read: true }), ...(s.inbox || [])].slice(0, 80) }
+        })
+        return { ok: true, text: `${r.work.title} 착공 — ${r.work.total}라운드 뒤 완공` }
+      },
+      /** 구장 보수: 노후도 100으로 (현금) */
+      repairStadium() {
+        const cost = repairCost(save.stadium)
+        if ((save.finance?.cash || 0) < cost) return { ok: false, text: `돈이 모자랍니다 (필요 €${cost}M)` }
+        setSave((s) => ({ ...s, stadium: { ...s.stadium, cond: 100 }, finance: book(s.finance, -cost, '구장 보수') }))
+        return { ok: true, text: `보수 완료 — €${cost}M` }
       },
       /** 구단주 결정 실행 → { title, text, good } */
       ownerDecide(key) {
@@ -1203,7 +1240,10 @@ export function GameProvider({ children }) {
             const oppGap = strengthOf(opp) - strengthOf(myTeam)
             const money = settleMatch(after, { team: myTeam, leagueId: data.leagueId, home: nextFixture.isHome, result: Math.sign(gf - ga), totalRounds: data.schedule.length, cupStage: md.stage, cupPay: comp.pay, oppGap })
             const owned = afterMatchOwner({ ...after, ...money }, Math.sign(gf - ga), { home: nextFixture.isHome, cup: true, oppGap })
-            return done(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }))
+            // 대항전 홈경기 적자도 리그와 똑같이 파산 판정
+            const b = checkBankruptcy(afterMatchPress(owned, { key: mine.key, team: myTeam, opp, gf, ga, oppGap, cup: true, label: `${cup.name} ${md.label}` }), data.leagueId, { cup: true })
+            if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
+            return done(b.save)
           })
           return
         }
@@ -1218,7 +1258,9 @@ export function GameProvider({ children }) {
           const oppGap = oppT ? strengthOf(oppT) - strengthOf(myTeam) : 0 // 상대가 강할수록 이겼을 때 민심이 더 오른다
           const money = settleMatch(next, { team: myTeam, leagueId: data.leagueId, home: mineIdx === 0, result: Math.sign(gf - ga), totalRounds: data.schedule.length, oppGap })
           const owned = afterMatchPress(afterMatchOwner({ ...next, ...money }, Math.sign(gf - ga), { home: mineIdx === 0, cup: false, oppGap }), { key: mine.key, team: myTeam, opp: oppT, gf, ga, oppGap })
-          const b = checkBankruptcy(owned, data.leagueId)
+          // 시즌 반환점: 이사회 중간 평가 (목표와 멀면 남은 이적 자금 삭감)
+          const checked = boardMidCheck(owned, computeStandings(effectiveTeams(data.teams, owned), owned.results, penaltyOf(owned)), data.schedule.length)
+          const b = checkBankruptcy(checked, data.leagueId)
           if (b.bankrupt) return { ...EMPTY_SAVE, league: s.league, season: s.season, sacked: { team: s.teamId, history: s.history, bankrupt: true, cash: b.save.finance.cash } }
           return done(b.save)
         })

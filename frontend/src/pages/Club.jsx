@@ -2,15 +2,30 @@
 import Stars, { abilityStars } from '../components/Stars.jsx'
 import Money from '../components/Money.jsx'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ROSTER_MAX, eur, ffpStatus, gateModel, ticketPct, wageBill, wageBudget, yearsLeft, transferFunds, shiftRange, revenueOf } from '../game/finance.js'
 import { DECISIONS, activeEffects, crowdBoost, decisionReady, fanLabel, fanMoneyK } from '../game/owner.js'
 import { playerOvr, useGame } from '../store.jsx'
 import PlayerSheet from '../components/PlayerSheet.jsx'
 import CurrencyToggle from '../components/CurrencyToggle.jsx'
 import NeedTeam from './NeedTeam.jsx'
+import StadiumCard from '../components/StadiumCard.jsx'
+import HonoursCard from '../components/HonoursCard.jsx'
+import { crowdOf } from '../game/stadium.js'
+
+// 구단 화면 구역: 한 화면에 다 펼치지 않고 나눠서 본다 (?tab= 으로 바로 열 수 있음)
+const CLUB_TABS = [
+  ['money', '💰 재정'],
+  ['stadium', '🏟️ 경기장'],
+  ['owner', '🎲 구단주 결정'],
+  ['contracts', '📝 계약'],
+  ['honours', '🏆 트로피'],
+]
 
 export default function Club() {
+  const [params, setParams] = useSearchParams()
+  const tab = CLUB_TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'money'
+  const setTab = (k) => setParams(k === 'money' ? {} : { tab: k }, { replace: true })
   const { myTeam, save, data, ownerDecide, setTicket, setWageRatio, setBudgetShift, contractOf, totalRounds } = useGame()
   const [last, setLast] = useState(null)
   const [detail, setDetail] = useState(null)
@@ -49,7 +64,18 @@ export default function Club() {
         </div>
       </div>
 
-      {f.last && (
+      <div className="tabs-line club-tabs" role="tablist" aria-label="구단 운영 구역">
+        {CLUB_TABS.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            {label}{k === 'contracts' && expiring.length > 0 && <b className="tab-badge">{expiring.length}</b>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'stadium' && <StadiumCard />}
+      {tab === 'honours' && <HonoursCard />}
+
+      {tab === 'money' && f.last && (
         <div className="card">
           <h3>지난 경기 정산 <span className={`small ${f.last.net >= 0 ? 'good-text' : 'bad-text'}`}>{f.last.net >= 0 ? '+' : ''}{eur(f.last.net)}</span></h3>
           <div className="ledger-items">{f.last.items.map(([k, v]) => <span key={k} className={v >= 0 ? 'plus' : 'minus'}>{k} {v >= 0 ? '+' : ''}{eur(v)}</span>)}</div>
@@ -70,9 +96,9 @@ export default function Club() {
         </div>
       )}
 
-      <FinancePanel f={f} bill={bill} save={save} setTicket={setTicket} setWageRatio={setWageRatio} setBudgetShift={setBudgetShift} fans={fans} totalRounds={totalRounds} />
+      {tab === 'money' && <FinancePanel f={f} bill={bill} save={save} setTicket={setTicket} setWageRatio={setWageRatio} setBudgetShift={setBudgetShift} fans={fans} totalRounds={totalRounds} />}
 
-      <div className="card">
+      {tab === 'owner' && <div className="card">
         <h3>구단주 결정</h3>
         <p className="small muted" style={{ marginTop: 0 }}>모든 결정에는 대가가 있고, 결과는 운에 따라 달라질 수 있습니다. 결정에 쓰고 번 돈은 장부(항목별 수입·지출, FFP)에 그대로 기록됩니다.</p>
         {activeEffects(save).length > 0 && (
@@ -92,10 +118,11 @@ export default function Club() {
             )
           })}
         </div>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>📢 다음 상대 도발은 <Link className="link" to="/match">경기 전 기자회견</Link>의 '도발' 답변으로 합니다(이번 경기 기세 + 이기면 민심↑, 지면 조롱).</p>
         {last && <div className={`notice ${last.good ? 'ok' : 'bad'}`}><b>{last.title}</b><p className="small" style={{ margin: '4px 0 0' }}>{last.text}</p></div>}
-      </div>
+      </div>}
 
-      <div className="card">
+      {tab === 'contracts' && <div className="card">
         <div className="row between">
           <h3>선수단 · 계약</h3>
           <span className="muted small">{myTeam.players.length}/{ROSTER_MAX}명 · <Link className="link" to="/transfer?tab=fa">FA 시장 →</Link></span>
@@ -119,7 +146,7 @@ export default function Club() {
             )
           })}
         </ul>
-      </div>
+      </div>}
 
       {detail && <PlayerSheet player={detail} onClose={() => setDetail(null)} />}
     </section>
@@ -161,7 +188,8 @@ function BudgetCard({ f, bill, setBudgetShift }) {
 function FinancePanel({ f, bill, save, setTicket, setWageRatio, setBudgetShift, fans, totalRounds }) {
   const pct = ticketPct(f)
   const g = gateModel(f, fans, save, pct)
-  const perGame = ((f.base || 40) * 0.3) / (totalRounds / 2) * g.revenueK
+  const cw = crowdOf(save.stadium, g.att) // 내 구장 좌석이 팬 수요보다 적으면 그만큼만
+  const perGame = ((f.base || 40) * 0.3) / (totalRounds / 2) * g.revenueK * cw.k
   const ffp = ffpStatus(f, bill)
   const budget = wageBudget(f)
   const ss = f.season || { rev: 0, exp: 0 }
@@ -249,10 +277,13 @@ function FinancePanel({ f, bill, save, setTicket, setWageRatio, setBudgetShift, 
         <input className="ticket-range" type="range" min={-50} max={100} step={5} value={pct} onChange={(e) => setTicket(Number(e.target.value))} />
         <div className="tp-ends"><small>-50% 반값</small><small>기준</small><small>+100% 두 배</small></div>
         <div className="ffp-grid">
-          <div><span>예상 관중</span><b>{Math.round(g.att * 100)}%</b></div>
+          {save.stadium && !save.stadium.real
+            ? <div><span>예상 관중</span><b>{cw.crowd.toLocaleString()}명</b>{cw.sellout && <small className="good-text"> 매진 (원하는 팬 {cw.demand.toLocaleString()}명)</small>}</div>
+            : <div><span>예상 관중</span><b>{Math.round(g.att * 100)}%</b></div>}
           <div><span>홈경기당 관중 수입</span><b>{eur(perGame)}</b></div>
           <div><span>홈경기마다 민심</span><b className={g.dFans < 0 ? 'bad-text' : g.dFans > 0 ? 'good-text' : ''}>{g.dFans > 0 ? '+' : ''}{g.dFans}</b></div>
         </div>
+        {save.stadium && !save.stadium.real && cw.sellout && cw.demand - cw.seats > 1000 && <p className="small" style={{ margin: '6px 0 0', color: 'var(--info-fg)' }}>🎟️ 매진 — 표를 못 구한 팬 {(cw.demand - cw.seats).toLocaleString()}명. 가격을 올려도 매진이 이어질 수 있고(대신 민심이 내려감), 위 홈구장에서 증축하면 관중 수입이 늘어납니다.</p>}
         {f.last?.att !== undefined && <p className="small muted" style={{ marginBottom: 0 }}>지난 홈경기: 관중 {Math.round(f.last.att * 100)}% (가격 {f.last.pct > 0 ? '+' : ''}{f.last.pct}%)</p>}
       </div>
     </>
