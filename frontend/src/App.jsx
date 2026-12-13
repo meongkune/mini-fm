@@ -1,3 +1,4 @@
+import { fmtDate } from './game/calendar.js'
 import { Component, useEffect, useRef, useState } from 'react'
 import PrepBar from './components/PrepBar.jsx'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
@@ -118,7 +119,7 @@ function Pages() {
 
 /** PC: FM식 — 왼쪽 메뉴 + 위쪽 상태줄(라운드·현금·다음 경기) + 넓은 본문 */
 function DesktopApp() {
-  const { myTeam, unread, seasonText, save, nextFixture, totalRounds, seasonOver } = useGame()
+  const { myTeam, unread, seasonText, save, nextFixture, totalRounds, seasonOver, today } = useGame()
   const { pathname } = useLocation()
   const mainRef = useRef(null)
   useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [pathname])
@@ -150,7 +151,7 @@ function DesktopApp() {
         <header className="desk-top">
           {myTeam ? (
             <>
-              <span className="dt-round">{seasonOver ? '시즌 종료' : `${save.round + 1} / ${totalRounds} 라운드`}</span>
+              <span className="dt-round">{seasonOver ? '시즌 종료' : `${save.round + 1} / ${totalRounds} 라운드`}{today && !seasonOver && <small className="dt-date" title="게임 속 다음 경기 날짜">📅 {fmtDate(today)}</small>}</span>
               {save.finance && <Link to="/club" className="dt-chip" title="구단이 지금 가진 현금 (이적료를 낼 수 있는 돈)"><small>구단 현금</small> {eur(save.finance.cash)}</Link>}
               <Link to="/club" className="dt-chip" title="팬 민심 (0~100) — 성적·티켓 가격에 따라 변합니다"><small>팬 민심</small> {Math.round(save.fans ?? 60)}/100</Link>
               <span className="grow" />

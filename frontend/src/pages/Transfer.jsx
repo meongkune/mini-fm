@@ -6,6 +6,7 @@ import Stars, { abilityStars, potentialStarsOf, starText } from '../components/S
 import { useEffect, useMemo, useState } from 'react'
 import { inDeficit } from '../game/market.js'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { fmtDate } from '../game/calendar.js'
 import SigningCeremony from '../components/SigningCeremony.jsx'
 import FreeAgents from './FreeAgents.jsx'
 import { Crest, Flag } from '../components/Badges.jsx'
@@ -367,6 +368,7 @@ function TradeLog({ log, byId, clubOf, color }) {
 
 /** 이 거래로 무엇을 얼마나 쓰는지: 이적료 vs 이적 자금, 연봉 vs 연봉 여유, 계약 기간, 총 비용 */
 function DealSummary({ fee, cash, wage, room, years, setYears, age }) {
+  const { save, endOf } = useGame()
   const bar = (use, have) => Math.min(100, have > 0 ? (use / have) * 100 : 100)
   const feeOk = fee <= cash
   const wageOk = wage <= room
@@ -385,6 +387,7 @@ function DealSummary({ fee, cash, wage, room, years, setYears, age }) {
       <div className="ds-years">
         <span>계약 기간</span>
         <div className="seg small">{[1, 2, 3, 4, 5].map((y) => <button key={y} type="button" className={years === y ? 'on' : ''} onClick={() => setYears(y)}>{y}년</button>)}</div>
+        <b className="ds-until">📅 {fmtDate(endOf((save.seasonNo || 1) + years - 1))}까지</b>
         <small>{age >= 31 ? '31세 이상 — 길게 묶으면 기량이 떨어진 뒤에도 연봉을 줍니다' : age <= 23 ? '어린 선수 — 길게 묶을수록 나중에 팔 때 유리합니다' : '계약이 길수록 나중에 팔 때 몸값이 덜 깎입니다'}</small>
       </div>
       <div className="ds-total"><span>총 비용 ({years}년)</span><Money v={Math.round((fee + wage * years) * 10) / 10} /><small>이적료 + 연봉 × {years}년</small></div>
@@ -399,7 +402,7 @@ const ROLE_TXT = (rank) => (rank < 3 ? '핵심 선수' : rank < 11 ? '주전' : 
 const STEPS = [['club', '구단과 이적료'], ['terms', '개인 조건'], ['sign', '서명']]
 /** 영입 협상: ① 구단과 이적료(또는 임대 조건) → ② 선수와 개인 조건(연봉·기간) → ③ 서명. 실제 이적 순서대로, 한 번에 한 단계만 보인다 */
 function BidSheet({ p, t, lid, onClose }) {
-  const { bidFor, loanBid, loanIn, loanWage, swapPreview, signTransfer, askWage, transferWindow, valueFor, save, myTeam, data, totalRounds, addPromise, isLoanIn, contractOf } = useGame()
+  const { bidFor, loanBid, loanIn, loanWage, swapPreview, signTransfer, askWage, transferWindow, valueFor, save, myTeam, data, totalRounds, addPromise, isLoanIn, contractOf, endOf } = useGame()
   const navigate = useNavigate()
   const [opt, setOpt] = useState(false) // 임대에 완전 영입 옵션을 붙인다
   const clause = buyoutOf(p)
@@ -439,13 +442,13 @@ function BidSheet({ p, t, lid, onClose }) {
   }
   const signBuy = (yrs, agreedWage = null) => {
     const x = signTransfer(ref, p.id, cashFee, yrs, agreedWage, { swapId: reply.swapId })
-    finishSign(x, { kind: 'buy', terms: [['이적료', <Money key="f" v={cashFee} />], ['연봉', <Money key="w" v={x.wage ?? wage} unit="/년" />], ['계약', `${yrs}년`], ...(reply.swapId ? [['포함 선수', byName(reply.swapId)]] : [])] })
+    finishSign(x, { kind: 'buy', until: (save.seasonNo || 1) + yrs - 1, terms: [['이적료', <Money key="f" v={cashFee} />], ['연봉', <Money key="w" v={x.wage ?? wage} unit="/년" />], ...(reply.swapId ? [['포함 선수', byName(reply.swapId)]] : [])] })
     return x
   }
   const byName = (id) => myTeam.players.find((x) => x.id === id)?.name || '선수'
   const signLoan = () => {
     const x = { ...loanIn(ref, p.id, cashFee, share, reply.option || null), loan: true, option: reply.option }
-    finishSign(x, { kind: 'loan', terms: [['임대료', <Money key="f" v={cashFee} />], ['연봉 부담', `${Math.round(share * 100)}%`], ['기간', '시즌 끝까지'], ...(reply.option ? [['완전 영입 옵션', <Money key="o" v={reply.option} />]] : [])] })
+    finishSign(x, { kind: 'loan', until: save.seasonNo || 1, terms: [['임대료', <Money key="f" v={cashFee} />], ['연봉 부담', `${Math.round(share * 100)}%`], ...(reply.option ? [['완전 영입 옵션', <Money key="o" v={reply.option} />]] : [])] })
   }
   // 단장에게 넘길 사실 (게임이 정한 결정 포함)
   const facts = (r) => ({
@@ -484,7 +487,7 @@ function BidSheet({ p, t, lid, onClose }) {
           <fieldset className="bid-step" disabled={!open}>
             <div className="seg deal-mode">
               <button type="button" className={mode === 'buy' ? 'on' : ''} onClick={() => { setMode('buy'); reset() }}>✍️ 완전 이적</button>
-              <button type="button" className={mode === 'loan' ? 'on' : ''} onClick={() => { setMode('loan'); reset() }}>🔁 임대 (시즌 끝까지)</button>
+              <button type="button" className={mode === 'loan' ? 'on' : ''} onClick={() => { setMode('loan'); reset() }}>🔁 임대 (이번 시즌 끝까지)</button>
             </div>
             {mode === 'buy' ? (
               <>
@@ -556,7 +559,7 @@ function BidSheet({ p, t, lid, onClose }) {
                 <dl className="bid-terms">
                   <div><dt>임대료</dt><dd><Money v={cashFee} /></dd></div>
                   <div><dt>연봉 부담</dt><dd>{Math.round(share * 100)}% · {eur(r1(fullWage * share))}/년</dd></div>
-                  <div><dt>기간</dt><dd>시즌 끝까지</dd></div>
+                  <div><dt>기간</dt><dd>{fmtDate(endOf(save.seasonNo || 1))}까지 (이번 시즌 끝)</dd></div>
                   {reply.option && <div><dt>완전 영입 옵션</dt><dd><Money v={reply.option} /></dd></div>}
                 </dl>
                 <button className="btn wide sign-btn" onClick={signLoan}>✒️ 임대 계약서에 서명</button>
@@ -590,7 +593,7 @@ function BidSheet({ p, t, lid, onClose }) {
         {step === 'sign' && done?.ok && <p className="notice ok">{done.loan ? `🔁 임대 완료! 연봉 부담 ${eur(done.wage)}/년 · 시즌이 끝나면 ${ro(t.name)} 돌아갑니다` : `✍️ 영입 완료! 연봉 ${eur(done.wage)}/년`}</p>}
       </div>
       {ceremony && (
-        <SigningCeremony player={p} from={t} to={myTeam} kind={ceremony.kind} terms={ceremony.terms}
+        <SigningCeremony player={p} from={t} to={myTeam} kind={ceremony.kind} terms={ceremony.terms} until={ceremony.until}
           onClose={() => { setCeremony(null); onClose() }} onSquad={() => { setCeremony(null); onClose(); navigate('/squad') }} />
       )}
     </div>

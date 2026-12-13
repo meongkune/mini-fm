@@ -1,5 +1,7 @@
 // 선수 상세: 상태(컨디션·사기·폼·부상·징계), 시즌 기록, 선발 넣기/빼기, 개별 면담
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { fmtDate } from '../game/calendar.js'
 import Money from './Money.jsx'
 import { fetchProfile } from '../game/wiki.js'
 import PlayerCard from './PlayerCard.jsx'
@@ -17,13 +19,14 @@ import { eur, eurBrief, yearsLeft } from '../game/finance.js'
 import { useGame } from '../store.jsx'
 
 export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
-  const { status, save, talkTo, myTeam, teams, finishTalk, totalRounds, contractOf, renewalAsk, renew, releaseCost, release, forceSell, addPromise, isLoanIn, loanOptions, loanOut, transferWindow, clearNotForSale, buyLoan } = useGame()
+  const { status, save, talkTo, myTeam, teams, finishTalk, totalRounds, contractOf, renewalAsk, renew, releaseCost, release, toggleSale, setAskPrice, valueFor, addPromise, isLoanIn, loanOptions, loanOut, transferWindow, clearNotForSale, buyLoan } = useGame()
   const [optMsg, setOptMsg] = useState('')
   const [nego, setNego] = useState(null) // 연봉 협상 대화 (재계약)
   const [cer, setCer] = useState(null) // 재계약 서명 연출
   const [negoMsg, setNegoMsg] = useState('')
   const [battle, setBattle] = useState(false)
-  const [deal, setDeal] = useState(null)
+  const navigate = useNavigate()
+  const [relErr, setRelErr] = useState('')
   const [reply, setReply] = useState('')
   const [profile, setProfile] = useState(null)
   useEffect(() => {
@@ -117,8 +120,9 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
               <>
                 <ContractBox player={player} save={save} contractOf={contractOf} renewalAsk={renewalAsk} renew={renew} releaseCost={releaseCost} onSigned={setCer}
                   onNego={(ask) => { setNegoMsg(''); setNego(ask) }} negoMsg={negoMsg}
-                  onRelease={() => { if (confirm(`${player.name}을(를) 방출할까요? 위약금 ${eur(releaseCost(player))}`)) { release(player); onClose() } }}
-                  onSell={() => { if (confirm(`${player.name}을(를) 감독·선수 의사와 상관없이 즉시 팔까요? (가치의 60~120%)`)) { setDeal(forceSell(player)) } }} />
+                  onRelease={(msg) => { if (!confirm(msg)) return; const r = release(player); if (r?.ok === false) setRelErr(r.reason); else onClose() }} relErr={relErr}
+                  listed={(save.forSale || []).includes(player.id)}
+                  onSell={() => { if (!(save.forSale || []).includes(player.id)) { if (!save.askPrice?.[player.id]) setAskPrice(player.id, Math.round(valueFor(player) * 1.2 * 10) / 10); toggleSale(player.id) } navigate('/transfer?tab=sell') }} />
                 {optMsg && <p className="small notice">{optMsg}</p>}
                 {save.sellOnOwed?.[player.id] && <p className="small notice">📎 셀온 약속: 이 선수를 팔면 이적료의 {save.sellOnOwed[player.id].pct}%를 {save.sellOnOwed[player.id].club}에 줘야 합니다.</p>}
                 {save.notForSale?.[player.id] === (save.seasonNo || 1) && (
@@ -135,11 +139,10 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
                 onClose={() => setNego(null)}
                 onFinish={(r) => {
                   finishTalk(player.id, r)
-                  if (r.deal) { const x = applyDeal({ player, deal: r.deal, renew, addPromise, round: save.round }); if (x.ok) setCer({ kind: 'renew', terms: [['연봉', `€${r.deal.wage}M/년`], ['연장', `${r.deal.years}년`], ...(r.deal.raise ? [['약속', '활약 시 인상']] : [])] }); setNegoMsg(x.ok ? `✍️ 재계약 합의: 연봉 €${r.deal.wage}M × ${r.deal.years}년${r.deal.raise ? ' · 활약 시 인상 약속' : ''}` : `⚠️ ${x.reason}`) }
+                  if (r.deal) { const x = applyDeal({ player, deal: r.deal, renew, addPromise, round: save.round }); if (x.ok) setCer({ kind: 'renew', until: (save.seasonNo || 1) + r.deal.years, terms: [['연봉', `€${r.deal.wage}M/년`], ['연장', `+${r.deal.years}년`], ...(r.deal.raise ? [['약속', '활약 시 인상']] : [])] }); setNegoMsg(x.ok ? `✍️ 재계약 합의: 연봉 €${r.deal.wage}M × ${r.deal.years}년${r.deal.raise ? ' · 활약 시 인상 약속' : ''}` : `⚠️ ${x.reason}`) }
                   setNego(null)
                 }} />
             )}
-            {deal && <p className="notice ok">💸 {deal.buyer}에 {eur(deal.fee)}에 팔았습니다. <button className="linkish" onClick={onClose}>닫기</button></p>}
             <h4>짧은 한마디 <span className="muted small">{worded ? '이번 라운드에 이미 했습니다' : '라운드당 1회 · 사기만 조금(±1~3) · 면담과 따로'}</span></h4>
             {!worded && <p className="small muted">지금 폼 <b>{(st.form ?? 6.6).toFixed(1)}</b> — {(st.form ?? 6.6) >= 6.9 ? '좋음: 칭찬이 잘 통하고, 분발 요구는 반발을 삽니다' : (st.form ?? 6.6) < 6.4 ? '나쁨: 분발 요구·격려가 통하고, 칭찬은 진정성 없게 들립니다' : '보통: 어떤 말이든 효과가 작습니다'}</p>}
             <div className="options">
@@ -163,7 +166,7 @@ export default function PlayerSheet({ player, onClose, inLineup, onToggle }) {
           </>
         )}
       </div>
-      {cer && <SigningCeremony player={player} to={myTeam} kind={cer.kind} terms={cer.terms} onClose={() => setCer(null)} />}
+      {cer && <SigningCeremony player={player} to={myTeam} kind={cer.kind} terms={cer.terms} until={cer.until} onClose={() => setCer(null)} />}
     </div>
   )
 }
@@ -193,9 +196,13 @@ function LoanOutBox({ player, open, options, onLoan }) {
   )
 }
 
-function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, onSell, releaseCost, onNego, negoMsg, onSigned }) {
+function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, onSell, releaseCost, onNego, negoMsg, onSigned, listed, relErr }) {
+  const { endOf } = useGame()
   const c = contractOf(player)
   const left = yearsLeft(save, c)
+  const cost = releaseCost(player)
+  const wageLeft = Math.round(c.wage * left * 10) / 10
+  const saveNet = Math.round((wageLeft - cost) * 10) / 10
   const ask = renewalAsk(player)
   const [years, setYears] = useState(Math.min(2, ask.maxYears || 1))
   const [done, setDone] = useState(false)
@@ -205,7 +212,7 @@ function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, o
       <h4>📝 계약</h4>
       {left <= 1 && <p className="ct-alert">⏳ <b>이번 시즌이 끝나면 계약 만료</b> — 재계약하지 않으면 시즌 뒤 FA로 떠나고 이적료도 못 받습니다. 아래에서 재계약하거나, 원하지 않으면 지금 파세요.</p>}
       <div className="ct-grid">
-        <div className="ct-left"><span>남은 기간</span><b className={left <= 1 ? 'bad-text' : left <= 2 ? 'warn-text' : ''}>{left <= 1 ? '이번 시즌까지' : `${left}년`}</b>
+        <div className="ct-left"><span>남은 기간</span><b className={left <= 1 ? 'bad-text' : left <= 2 ? 'warn-text' : ''}>{left <= 1 ? '이번 시즌까지' : `${left}시즌`}</b><small className="ct-until">📅 {fmtDate(endOf(c.until))} 만료</small>
           <i className="ct-years">{Array.from({ length: 5 }, (_, i) => <i key={i} className={i < left ? (left <= 1 ? 'bad' : left <= 2 ? 'warn' : 'on') : ''} />)}</i></div>
         <div><span>연봉 <em className={`wage-src ${c.real ? 'real' : ''}`} title={c.real ? '실제 보도 연봉' : '능력·구단 규모로 추정한 연봉'}>{c.real ? '실제 보도' : c.renewed ? '재계약' : '추정'}</em></span><Money v={c.wage} unit="/년" /></div>
         <div><span>방출 위약금</span><Money v={releaseCost(player)} /></div>
@@ -217,15 +224,22 @@ function ContractBox({ player, save, contractOf, renewalAsk, renew, onRelease, o
           <div className="rn-years"><span>연장 기간</span>
             <div className="seg small">{Array.from({ length: ask.maxYears }, (_, i) => i + 1).map((y) => <button key={y} type="button" className={years === y ? 'on' : ''} onClick={() => setYears(y)}>+{y}년</button>)}</div>
           </div>
-          <button className="btn wide" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else { setDone(true); onSigned?.({ kind: 'renew', terms: [['연봉', `${eurBrief(ask.wage)}/년`], ['연장', `${years}년`]] }) } }}>✍️ 재계약 — {eurBrief(ask.wage)}/년 × {years}년 추가</button>
+          <button className="btn wide" onClick={() => { const r = renew(player, years, ask.wage); if (r?.ok === false) setErr(r.reason); else { setDone(true); onSigned?.({ kind: 'renew', until: (save.seasonNo || 1) + years, terms: [['연봉', `${eurBrief(ask.wage)}/년`], ['연장', `+${years}년`]] }) } }}>✍️ 재계약 — {eurBrief(ask.wage)}/년 × {years}년 추가</button>
         </div>
       ) : <p className="small good-text">✍️ 재계약 완료</p>}
       {err && <p className="small bad-text">{err}</p>}
       {!ask.refuse && <button className="btn small talk-start" onClick={() => onNego?.(ask)}>🗣️ 대화로 연봉 협상 (금액·기간·인상 약속)</button>}
       {negoMsg && <p className="small notice">{negoMsg}</p>}
-      <div className="row">
-        <button className="btn ghost small" onClick={onRelease}>🚪 방출</button>
-        <button className="btn ghost small" onClick={onSell}>💸 강제 매각</button>
+      <div className="ct-exit">
+        <div className="ct-exit-opt">
+          <button className="btn ghost small" onClick={onSell}>{listed ? '📞 판매 중 · 연락망 보기' : '💰 판매 목록에 올리기'}</button>
+          <small>{listed ? '관심 구단 제안이 이적 시장 판매 탭 연락망으로 옵니다' : '이적료를 받고 팝니다 — 희망가(몸값의 120%)로 등록하고 연락망에서 제안을 비교합니다'}</small>
+        </div>
+        <div className="ct-exit-opt">
+          <button className="btn ghost small" onClick={() => onRelease(`${player.name}과(와) 계약을 해지할까요?\n\n· 위약금 ${eur(cost)}을 지금 냅니다\n· 남은 연봉 ${eur(wageLeft)}(${left}시즌)을 아낍니다\n· 이적료는 0, 선수는 FA가 되어 다른 구단이 데려갈 수 있습니다`)}>🚪 계약 해지 (방출)</button>
+          <small>이적료 없이 내보냅니다 — 위약금 <b>{eur(cost)}</b> 내고 남은 연봉 <b>{eur(wageLeft)}</b> 절약 {saveNet >= 0 ? <em className="good-text">(순 {eur(saveNet)} 이득)</em> : <em className="bad-text">(순 {eur(-saveNet)} 손해)</em>}</small>
+        </div>
+        {relErr && <p className="small bad-text">{relErr}</p>}
       </div>
     </div>
   )

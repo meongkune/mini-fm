@@ -2447,14 +2447,14 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .sign-wrap { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 16px; overflow: auto;
   background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0), rgba(0,0,0,.55) 80%), var(--desk) center 42% / cover no-repeat, #07080b;
   animation: sg-in .45s ease-out both; cursor: default; }
-.sign-wrap.ph0, .sign-wrap.ph1, .sign-wrap.ph2 { cursor: pointer; }
+.sign-wrap.ph0, .sign-wrap.ph1, .sign-wrap.ph3 { cursor: pointer; }
 @keyframes sg-in { from { opacity: 0; } to { opacity: 1; } }
 .sign-stage { display: grid; justify-items: center; gap: 18px; width: min(560px, 100%); }
 .sign-paper { position: relative; width: 100%; padding: 22px 24px 18px; border-radius: 4px; color: #1c1a17; overflow: hidden;
   background: linear-gradient(180deg, #f7f3ea, #efe9dc); box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 2px 0 rgba(255,255,255,.6) inset;
   transform-origin: 50% 100%; animation: sg-paper .7s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes sg-paper { from { transform: perspective(900px) translateY(60px) rotateX(18deg); opacity: 0; } to { transform: perspective(900px) translateY(0) rotateX(6deg); opacity: 1; } }
-.sign-wrap.ph3 .sign-paper { transform: perspective(900px) rotateX(6deg) scale(.96); transition: transform .5s ease; }
+.sign-wrap.ph4 .sign-paper { transform: perspective(900px) rotateX(6deg) scale(.96); transition: transform .5s ease; }
 .sp-head { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid var(--club); }
 .sp-head > div { display: grid; flex: 1; } .sp-head small { font-size: .7rem; color: #6b645a; font-weight: 700; letter-spacing: .04em; }
 .sp-head b { font-size: 1.15rem; letter-spacing: .02em; }
@@ -2472,27 +2472,27 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 .sp-line small { font-size: .66rem; color: #7b7368; border-top: 1px solid #b9b0a1; width: 260px; padding-top: 3px; }
 .sig-box { position: relative; width: 260px; height: 70px; }
 .sig-ink { fill: none; stroke: #13233f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.ph1 .sig-ink { animation: sg-ink 1.55s cubic-bezier(.45,.05,.4,1) forwards; }
-.ph2 .sig-ink, .ph3 .sig-ink { stroke-dashoffset: 0; }
+.ph1 .sig-ink.pl, .ph2:not(.hand) .sig-ink.me { animation: sg-ink 1.55s cubic-bezier(.45,.05,.4,1) forwards; }
+.ph2 .sig-ink.pl, .ph3 .sig-ink, .ph4 .sig-ink, .hand .sig-ink.me, .sig-ink.drawn { stroke-dashoffset: 0; } .sig-ink.drawn { stroke-dasharray: none; }
 @keyframes sg-ink { to { stroke-dashoffset: 0; } }
 .sig-pen { position: absolute; left: 0; top: 0; width: 150px; height: 150px; pointer-events: none; offset-anchor: 10% 90%; offset-rotate: 0deg; offset-distance: 0%;
   opacity: 0; filter: drop-shadow(6px 10px 6px rgba(0,0,0,.35)); }
 .ph0 .sig-pen { opacity: 0; offset-distance: 0%; }
-.ph1 .sig-pen { opacity: 1; animation: sg-pen 1.55s cubic-bezier(.45,.05,.4,1) forwards; transition: opacity .2s; }
-.ph2 .sig-pen { opacity: 0; offset-distance: 100%; transform: translate(30px, -30px); transition: opacity .4s, transform .4s; }
+.sig-pen.me { opacity: 0; } .ph1 .sig-pen.pl, .ph2:not(.hand) .sig-pen.me { opacity: 1; animation: sg-pen 1.55s cubic-bezier(.45,.05,.4,1) forwards; transition: opacity .2s; }
+.ph2 .sig-pen.pl, .ph3 .sig-pen, .ph4 .sig-pen { opacity: 0; offset-distance: 100%; transform: translate(30px, -30px); transition: opacity .4s, transform .4s; }
 @keyframes sg-pen { from { offset-distance: 0%; } to { offset-distance: 100%; } }
 .sp-seal { flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 2px;
   border: 3px double var(--club); color: var(--club); background: color-mix(in srgb, var(--club) 8%, transparent);
   font-family: var(--font-num); font-weight: 800; font-size: .78rem; letter-spacing: .14em; opacity: 0; transform: scale(2.2) rotate(-4deg); mix-blend-mode: multiply; }
-.ph2 .sp-seal, .ph3 .sp-seal { animation: sg-seal .38s cubic-bezier(.3,1.6,.5,1) forwards; }
+.ph3 .sp-seal, .ph4 .sp-seal { animation: sg-seal .38s cubic-bezier(.3,1.6,.5,1) forwards; }
 @keyframes sg-seal { 0% { opacity: 0; transform: scale(2.2) rotate(-4deg); } 70% { opacity: .95; transform: scale(.94) rotate(-14deg); } 100% { opacity: .9; transform: scale(1) rotate(-12deg); } }
-.ph2 .sign-paper { animation: sg-paper .7s cubic-bezier(.2,.8,.2,1) both, sg-thud .25s .26s ease-out; }
+.ph3 .sign-paper { animation: sg-paper .7s cubic-bezier(.2,.8,.2,1) both, sg-thud .25s .26s ease-out; }
 @keyframes sg-thud { 0%, 100% { translate: 0 0; } 40% { translate: 0 3px; } }
 .sp-sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); }
-.ph3 .sp-sheen { animation: sg-sheen .9s .1s ease-out; }
+.ph4 .sp-sheen { animation: sg-sheen .9s .1s ease-out; }
 @keyframes sg-sheen { to { transform: translateX(120%); } }
 .sign-news { display: grid; justify-items: center; gap: 6px; text-align: center; opacity: 0; transform: translateY(10px); pointer-events: none; }
-.ph3 .sign-news { opacity: 1; transform: none; pointer-events: auto; transition: opacity .45s .15s, transform .45s .15s; }
+.ph4 .sign-news { opacity: 1; transform: none; pointer-events: auto; transition: opacity .45s .15s, transform .45s .15s; }
 .sn-tag { font-size: .72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; color: #0b0d12; background: var(--club); }
 .sign-news h2 { margin: 0; font-size: 1.6rem; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
 .sign-news h2 span { font-weight: 600; opacity: .8; font-size: .8em; }
@@ -2572,3 +2572,35 @@ html:not(.desktop) .subnav a { flex: 1; text-align: center; padding: 8px 6px; }
 @media (max-width: 640px) { .cd-bubble, .cd-offers, .cd-nfs { margin-left: 0; } }
 .cd-offers { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .cdo-act .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: .76rem; }
+
+/* 감독 서명 (#84): 선수·감독 두 서명란, 도장은 감독 서명 위에 겹쳐 찍힘 */
+.sign-stage { width: min(640px, 100%); }
+.sp-sign { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; }
+.sp-line small { width: 100%; max-width: 260px; }
+.sp-line.me { position: relative; }
+.sp-seal { position: absolute; right: 6px; bottom: 4px; mix-blend-mode: multiply; pointer-events: none; }
+.sp-no { display: grid; justify-items: end; } .sp-no em { font-style: normal; font-size: .66rem; color: #8a8276; }
+.sig-pad-wrap { display: grid; gap: 6px; }
+.sig-pad { display: block; width: 260px; height: 70px; border: 1.5px dashed color-mix(in srgb, var(--club) 70%, #8a8276); border-radius: 4px; background: rgba(255,255,255,.55); touch-action: none; cursor: crosshair;
+  animation: sg-pad 1.6s ease-in-out infinite; }
+@keyframes sg-pad { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--club) 22%, transparent); } }
+.sig-pad text { font-size: 13px; fill: #a39b8f; font-weight: 700; pointer-events: none; }
+.sig-pad-act { display: flex; gap: 6px; } .sig-pad-act .btn:last-child { flex: 1; }
+.sig-pad-act .btn.ghost { color: #4b463f; border-color: #cfc6b6; background: transparent; }
+.sig-pad-note { font-size: .64rem; color: #7b7368; line-height: 1.4; border: 0 !important; padding: 0 !important; }
+.sp-line.pad > small:last-child { display: none; }
+.sn-resign { color: rgba(255,255,255,.55) !important; font-size: .72rem !important; margin-top: 2px; }
+@media (max-width: 640px) {
+  .sp-sign { grid-template-columns: 1fr; gap: 6px; }
+  .sp-seal { right: 4px; bottom: 6px; }
+  .sig-pad { width: 100%; height: auto; aspect-ratio: 260 / 70; }
+}
+@media (prefers-reduced-motion: reduce) { .sig-pad { animation: none; } }
+.ds-until { font-size: .78rem; color: var(--accent); }
+.dt-date { margin-left: 8px; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.ct-until { display: block; font-size: .68rem; color: var(--muted); margin-top: 2px; }
+.ct-exit { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.ct-exit-opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+.ct-exit-opt .btn { white-space: nowrap; }
+.ct-exit-opt small { font-size: .72rem; color: var(--muted); line-height: 1.45; }
+@media (max-width: 640px) { .ct-exit-opt { grid-template-columns: 1fr; gap: 4px; } }

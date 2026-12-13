@@ -8,7 +8,8 @@ import { applyCupMatch, applyRound, customTalk, engineStatus, news, playerTalk, 
 import { cleanName, effectiveTeams } from './game/roster.js'
 import { applyTalkResult } from './game/aiTalk.js'
 import { checkPromises } from './game/relations.js'
-import { PATIENCE, SELL_ON, SELL_ON_CUT, SELL_ON_NOW, buyoutOf, evaluateBid, evaluateLoan, executeTransfer, loanTargets, optionFee, swapCredit, valueCtx, windowState } from './game/trade.js'
+import { PATIENCE, SELL_ON, SELL_ON_CUT, SELL_ON_NOW, buyoutOf, evaluateBid, evaluateLoan, executeTransfer, loanTargets, optionFee, squadProblem, swapCredit, valueCtx, windowState } from './game/trade.js'
+import { contractEnd, roundDate } from './game/calendar.js'
 import { boardMidCheck, newBoard, nextSeason, seasonLabel, seasonReview } from './game/career.js'
 import { COMPS, CUP_LEAGUES, LC_LEAGUES, buildCups, buildLeagueCup, compOf, cupKey, cupPrizes, cupStatus, dueMatchday, lcName, myCupFixture, playMatchday } from './game/cup.js'
 import { FX_DEFAULT, FIN_MODEL, boardBudgets, payFee, takeFee, toFinanceV5, transferFunds, shiftRange, cashOnly, gateModel, clubKOf, legacyWageV3, setClubK, setFx, wageInfo, ROSTER_MAX, book, checkBankruptcy, contractOf, eur, faDecision, ffpReview, newFinance, prizeMoney, releaseCost, renewalAsk, settleMatch, wageBill, wageBudget, wageFor, wageShock } from './game/finance.js'
@@ -182,7 +183,7 @@ export function computeStandings(teams, results, penalty = null) {
   )
 }
 
-const GameContext = createContext(null)
+export const GameContext = createContext(null)
 
 const FX_KEY = 'mini-fm-fx' // 통화 표시 설정·오늘 환율
 
@@ -757,6 +758,9 @@ export function GameProvider({ children }) {
         setSave((s) => resolveTalk(s, id, action))
       },
       transferWindow: data ? windowState(save.round, data.schedule.length) : { open: false },
+      /** 게임 속 오늘 날짜 (다음 경기일) · until번째 시즌 계약 만료일 */
+      today: data ? roundDate(data.season, save.seasonNo, Math.min(save.round + 1, data.schedule.length), data.schedule.length) : null,
+      endOf: (until) => contractEnd(data?.season, until),
       /** 영입 제안: 상대 구단에 이적료 제시 → { verdict, reason, ask? } (이적 시장마다 같은 선수에 3번까지) */
       bidFor(ref, playerId, fee, { swapId = null, talk = 0, sellOn = false } = {}) {
         if (!windowState(save.round, data.schedule.length).open) return { verdict: 'reject', reason: '이적 시장이 닫혀 있습니다.' }
@@ -888,6 +892,8 @@ export function GameProvider({ children }) {
       },
       /** 판매 목록 등록·해제 (이적 시장이 열려 있으면 다른 구단 제안이 들어온다) */
       /** 판매 희망 가격 */
+      /** 감독 서명(직접 그린 선, 260×70 SVG 경로) — 한 번 남기면 이후 계약서에 자동으로 들어간다. null이면 지움 */
+      setManagerSign(path) { setSave((s) => ({ ...s, managerSign: path || null })) },
       setAskPrice(playerId, fee) { setSave((s) => ({ ...s, askPrice: { ...(s.askPrice || {}), [playerId]: fee } })) },
       /** 판매 불가 선언 해제 (선수 상세에서) */
       clearNotForSale(playerId) { setSave((s) => { const n = { ...(s.notForSale || {}) }; delete n[playerId]; return { ...s, notForSale: n } }) },
@@ -1043,6 +1049,8 @@ export function GameProvider({ children }) {
       releaseCost: (p) => releaseCost(save, p, data?.leagueId),
       /** 방출: 위약금을 내고 FA로 내보낸다 */
       release(p) {
+        const short = squadProblem(myTeam.players.filter((x) => x.id !== p.id), { minOnly: true })
+        if (short) return { ok: false, reason: `방출할 수 없습니다: ${short}. 먼저 같은 포지션 선수를 데려오세요.` }
         const cost = releaseCost(save, p, data.leagueId)
         setSave((s) => {
           const rosters = s.rosters || Object.fromEntries(teams.map((t) => [t.id, t.players.map((x) => x.id)]))
@@ -1056,27 +1064,7 @@ export function GameProvider({ children }) {
             inbox: [news(s.round, 'contract', `🚪 ${p.name} 방출`, `위약금 ${eur(cost)}을 내고 계약을 해지했습니다.`), ...(s.inbox || [])],
           }
         })
-      },
-      /** 강제 매각: 감독·선수 의사와 상관없이 AI 구단에 즉시 판다 (가치의 60~120%) */
-      forceSell(p) {
-        const others = teams.filter((t) => t.id !== save.teamId)
-        const buyer = others.sort((a, b) => a.players.filter((x) => x.pos === p.pos).length - b.players.filter((x) => x.pos === p.pos).length)[0]
-        const k = 0.75 + ((p.id.length * 7 + save.round * 13) % 26) / 100 // 급매: 몸값의 75~100%
-        const fee = Math.round(valueOf(p, status[p.id], valueCtx(save, p, data.leagueId)) * k * 10) / 10
-        const star = [...myTeam.players].sort((a, b) => playerOvr(b) - playerOvr(a)).slice(0, 3).some((x) => x.id === p.id)
-        setSave((s) => {
-          const rosters = s.rosters || Object.fromEntries(teams.map((t) => [t.id, t.players.map((x) => x.id)]))
-          return {
-            ...s,
-            rosters: { ...rosters, [s.teamId]: rosters[s.teamId].filter((id) => id !== p.id), [buyer.id]: [...rosters[buyer.id], p.id] },
-            lineup: s.lineup.map((id) => (id === p.id ? null : id)),
-            finance: s.sellOnOwed?.[p.id] ? book(takeFee(s.finance, fee), -Math.round(fee * s.sellOnOwed[p.id].pct) / 100, '셀온 지급') : takeFee(s.finance, fee),
-            sellOnOwed: Object.fromEntries(Object.entries(s.sellOnOwed || {}).filter(([id]) => id !== p.id)),
-            fans: Math.max(0, (s.fans ?? 60) - (star ? 10 : 2)),
-            inbox: [news(s.round, 'trade', `💸 ${p.name} 강제 매각`, `${buyer.name}에 ${eur(fee)}을 받고 팔았습니다.${star ? ' 핵심 선수를 판 구단주에게 팬들이 분노합니다. (민심 -10)' : ''}`), ...(s.inbox || [])],
-          }
-        })
-        return { buyer: buyer.name, fee }
+        return { ok: true }
       },
       /** FA 제안 전 미리보기: 임금 체계·주급 총액 영향 */
       faPreview(p, wage) { return myTeam && data ? wageShock(save, myTeam, data.leagueId, p, wage) : null },

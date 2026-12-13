@@ -60,12 +60,12 @@ export default function FreeAgents() {
           </ul>
         </div>
       )}
-      {pick && <OfferSheet player={pick} ask={wageFor(pick) * 1.1} onClose={() => setPick(null)} offerFA={offerFA} preview={faPreview} cash={transferFunds} myTeam={myTeam} />}
+      {pick && <OfferSheet player={pick} ask={wageFor(pick) * 1.1} onClose={() => setPick(null)} offerFA={offerFA} preview={faPreview} cash={transferFunds} myTeam={myTeam} seasonNo={save.seasonNo || 1} />}
     </>
   )
 }
 
-function OfferSheet({ player, ask, onClose, offerFA, preview, cash, myTeam }) {
+function OfferSheet({ player, ask, onClose, offerFA, preview, cash, myTeam, seasonNo }) {
   const [cer, setCer] = useState(false) // 서명 연출
   const [pct, setPct] = useState(100)
   const [years, setYears] = useState(player.age >= 32 ? 1 : 3)
@@ -102,7 +102,7 @@ function OfferSheet({ player, ask, onClose, offerFA, preview, cash, myTeam }) {
         {!res?.ok && <button className="btn wide" onClick={() => { const r = offerFA(player, years, wage); setRes(r); if (r?.ok) setCer(true) }}>제안하기</button>}
         {res?.ok && <button className="btn wide" onClick={onClose}>확인</button>}
       </div>
-      {cer && <SigningCeremony player={player} to={myTeam} kind="free" terms={[['연봉', `${eur(wage)}/년`], ['계약', `${years}년`], ['계약금', eur(fee)]]} onClose={() => setCer(false)} />}
+      {cer && <SigningCeremony player={player} to={myTeam} kind="free" until={seasonNo + years - 1} terms={[['연봉', `${eur(wage)}/년`], ['계약금', eur(fee)]]} onClose={() => setCer(false)} />}
     </div>
   )
 }
