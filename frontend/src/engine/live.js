@@ -32,7 +32,7 @@ export const LIVE = {
   tackleEvery: 3, tackleBase: 0.2, foulBase: 0.052,
   passSpeed: 17, loftSpeed: 21, shotSpeed: 27,
   xg: [[7, 0.34], [11, 0.17], [15, 0.1], [19, 0.062], [24, 0.038], [30, 0.02]], // 거리별 기본 득점 확률
-  boxShot: 0.07, // 박스 안쪽 선(11~17m)에서 쏠 틈이 있을 때 때릴 확률
+  boxShot: 0.05, // 박스 안쪽 선(11~17m)에서 쏠 틈이 있을 때 때릴 확률
   shootBias: 0.19, // 슛을 고르는 정도
   xgK: 0.39, fwFar: 0.35, crossV: 0.5, runSpace: 0.3, blockBase: 0.16, lunge: 1.9, // 전체 득점 확률 보정
   tire: 0.0003, rest: 0.00003, pressTire: 3.2,
