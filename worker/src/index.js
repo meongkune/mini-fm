@@ -4,8 +4,12 @@
 // Gemini 키는 Cloudflare 비밀값(GEMINI_API_KEY)에만 있고, 게임 코드·GitHub에는 없다.
 // 기록 옮기기(코드로 다른 기기에 게임 옮기기, D1)는 transfer.js
 import { handleTransfer } from './transfer.js'
+import { handleOverrides } from './overrides.js'
 
 const ALLOWED = ['https://meongkune.github.io', 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:5173']
+// 로컬 개발 주소를 더 열 때는 배포본이 아니라 worker/.dev.vars의 DEV_ORIGINS(쉼표 구분)로만 — 운영 worker는 위 목록만 허용
+let EXTRA = []
+const allowed = (o) => ALLOWED.includes(o) || EXTRA.includes(o)
 const MODELS = ['gemini-flash-lite-latest', 'gemini-flash-latest'] // 가벼운 대화: 빠른 경량 모델 먼저, 한도·지연·오류면 다음 모델로
 const THINK_BUDGET = 0
 // 중요한 대화(재계약·이적·연봉·구단 협상)에 더 좋은 모델(flash)을 먼저 쓰는 것도 시험했지만(2026-11), 무료 등급에서 flash가 혼잡(503)이거나
@@ -14,12 +18,13 @@ const MODELS_IMPORTANT = MODELS
 const OUTCOMES = ['none', 'resolved', 'promise_start', 'promise_role', 'promise_contract', 'promise_transfer', 'accepted_role', 'rejected', 'transfer_request', 'sulk', 'press_leak', 'loyal', 'sign', 'counter', 'refuse_deal']
 
 const cors = (origin) => ({
-  'Access-Control-Allow-Origin': ALLOWED.includes(origin) ? origin : ALLOWED[0],
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Origin': allowed(origin) ? origin : ALLOWED[0],
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key',
+  'Access-Control-Max-Age': '600',
   Vary: 'Origin',
 })
-const json = (body, status, origin) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(origin) } })
+const json = (body, status, origin) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...cors(origin) } })
 const clip = (s, n) => String(s ?? '').slice(0, n)
 
 // 연봉 협상 모드: 선수가 원하는 조건과 감독이 이번에 내민 조건
@@ -268,15 +273,17 @@ async function askGemini(env, body) {
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || ''
+    EXTRA = String(env.DEV_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean)
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(origin) })
     const url = new URL(req.url)
-    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB, colo: req.cf?.colo || null }, 200, origin)
-    if (!ALLOWED.includes(origin)) return json({ error: 'forbidden origin' }, 403, origin)
-    // 기록 옮기기
+    if (req.method === 'GET' && url.pathname === '/health') return json({ ok: true, key: !!env.GEMINI_API_KEY, transfer: !!env.DB, admin: !!env.ADMIN_KEY, colo: req.cf?.colo || null }, 200, origin)
+    if (!allowed(origin)) return json({ error: 'forbidden origin' }, 403, origin)
+    // 기록 옮기기 · 관리자 손질 층
     try {
-      const r = await handleTransfer(req, env, url)
+      const r = (await handleTransfer(req, env, url)) || (await handleOverrides(req, env, url))
       if (r) return json(r[0], r[1], origin)
-    } catch {
+    } catch (e) {
+      console.error('route error', e?.message)
       return json({ error: 'server', message: '서버 오류' }, 500, origin)
     }
     if (req.method !== 'POST' || url.pathname !== '/talk') return json({ error: 'not found' }, 404, origin)

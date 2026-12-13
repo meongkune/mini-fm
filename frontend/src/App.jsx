@@ -9,6 +9,7 @@ import Match from './pages/Match.jsx'
 import League from './pages/League.jsx'
 import DeployInfo from './pages/DeployInfo.jsx'
 import Admin from './pages/Admin.jsx'
+import AdminData from './pages/AdminData.jsx'
 import Inbox from './pages/Inbox.jsx'
 import Transfer from './pages/Transfer.jsx'
 import Club from './pages/Club.jsx'
@@ -67,6 +68,8 @@ export default function App() {
   const { mode } = useViewMode()
   const { pathname } = useLocation()
   const [, redraw] = useState(0)
+  // 데이터 관리 대시보드는 게임 화면(메뉴·상태줄)과 따로 도는 전체 화면 (예전 커밋 방식 화면은 /admin/legacy, 게임 틀 안)
+  if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/legacy')) return <PageErrorBoundary resetKey={pathname}><AdminData /></PageErrorBoundary>
   // 페이지를 처음 열면 시작 화면부터 (다른 주소로 바로 들어오면 건너뜀)
   if (pathname !== '/') markSeen() // 다른 화면을 한 번 봤으면 시작 화면은 다시 안 띄운다
   if (pathname === '/' && !titleSeen()) return <TitleScreen onClose={() => redraw((x) => x + 1)} />

@@ -59,3 +59,7 @@ frontend/public/_film.html
 
 # ----- 개발 중 모은 이상한 장면 기록 -----
 flags/
+
+# Cloudflare 로컬 비밀값·상태
+.dev.vars
+.wrangler/
