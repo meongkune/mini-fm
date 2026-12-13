@@ -1,0 +1,13 @@
+{
+  "source": "FotMob 프리미어리그 2025/26 — 순위표(380경기)·팀 통계·1~12라운드 결과(120경기)를 화면에서 읽음 (2026-12-09)",
+  "goalsPerMatch": 2.75,
+  "goalsTotal": 1045,
+  "draws": { "n": 104, "of": 380, "share": 0.274, "how": "승점 합 1036 = 1140 - 무승부 수" },
+  "margin3plus": { "n": 20, "of": 120, "share": 0.167, "how": "1~12라운드 결과에서 셈 (표본 120경기, ±7%p)" },
+  "drawsFirst120": { "n": 24, "of": 120 },
+  "onTargetPerMatch": 8.38,
+  "shotsPerMatch": { "value": 25.1, "how": "추정 — FotMob 팀 통계에 전체 슛 항목이 없다. 경기별 자료 39경기의 슛 24.0·유효 8.0 비율에 시즌 유효 8.38을 곱함" },
+  "goalShare": { "FW": 0.556, "MF": 0.318, "DF": 0.125, "how": "pl_2025_26.json의 goalsTotal: (ST+W)/(AM+DM+CM)/(CB+FB)" },
+  "setPieceGoalShare": 0.257,
+  "note": "엔진 분포의 기준. 예전 범위(무 21~26%, 3골 차+ 10~15%, 유효 8.5~9.5)는 이 값들과 조금 어긋난다"
+}
