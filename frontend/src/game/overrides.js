@@ -51,11 +51,11 @@ export function overridesForGame() {
   return gameSet
 }
 
-/** items → { 'league/season': { playerId: { field: value } } } */
-export function indexOverrides(items = []) {
+/** items → { 'league/season': { 대상 id: { field: value } } } (kind: 'player' 선수 · 'team' 구단) */
+export function indexOverrides(items = [], kind = 'player') {
   const out = {}
   for (const it of items) {
-    if (it.kind !== 'player') continue
+    if (it.kind !== kind) continue
     const k = `${it.league}/${it.season}`
     ;((out[k] ??= {})[it.target] ??= {})[it.field] = it.value
   }
@@ -96,10 +96,24 @@ export function applyPlayer(p, ov) {
   return { ...q, det, detE: est }
 }
 
-/** 시즌 데이터(teams)에 그 리그·시즌의 손질을 덮는다 */
-export function applyOverrides(teams, byPlayer) {
-  if (!byPlayer || !Object.keys(byPlayer).length) return teams
-  return teams.map((t) => (t.players.some((p) => byPlayer[p.id]) ? { ...t, players: t.players.map((p) => applyPlayer(p, byPlayer[p.id])) } : t))
+/** 구단 정보에서 고칠 수 있는 항목 */
+export const TEAM_FIELDS = [['name', '구단 이름', 'text'], ['short', '짧은 이름', 'text'], ['color', '대표 색', 'color'], ['alt', '보조 색', 'color']]
+export const isHexColor = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v))
+
+/** 시즌 데이터(teams)에 그 리그·시즌의 손질을 덮는다 (선수 · 구단 정보) */
+export function applyOverrides(teams, byPlayer, byTeam) {
+  const hasP = byPlayer && Object.keys(byPlayer).length
+  const hasT = byTeam && Object.keys(byTeam).length
+  if (!hasP && !hasT) return teams
+  return teams.map((t) => {
+    let u = t
+    if (hasT && byTeam[t.id]) {
+      u = { ...u, edited: true }
+      for (const [f, v] of Object.entries(byTeam[t.id])) if (TEAM_FIELDS.some(([k]) => k === f)) u[f] = v
+    }
+    if (hasP && t.players.some((p) => byPlayer[p.id])) u = { ...u, players: t.players.map((p) => applyPlayer(p, byPlayer[p.id])) }
+    return u
+  })
 }
 
 /** 관리자 화면용: 선수의 항목별 현재 값 (원본 비교·입력 초기값) */

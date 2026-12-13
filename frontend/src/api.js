@@ -24,8 +24,10 @@ async function getSeason(file) {
   if (!data.teams || file.startsWith('fa/')) return data
   // 관리자 손질 층: 원본 위에 덮는다 (새 게임부터, worker를 못 부르면 원본 그대로 — game/overrides.js)
   const ov = await overridesForGame().catch(() => null)
-  const byPlayer = indexOverrides(ov?.items)[file.replace(/\.json$/, '')]
-  return byPlayer ? { ...data, teams: applyOverrides(data.teams, byPlayer), overridesAt: ov.at } : data
+  const k = file.replace(/\.json$/, '')
+  const byPlayer = indexOverrides(ov?.items)[k]
+  const byTeam = indexOverrides(ov?.items, 'team')[k]
+  return byPlayer || byTeam ? { ...data, teams: applyOverrides(data.teams, byPlayer, byTeam), overridesAt: ov.at } : data
 }
 
 /** 원본(수입 데이터 병합까지, 관리자 손질 전) — 관리자 화면이 '원래 값'으로 쓴다 */

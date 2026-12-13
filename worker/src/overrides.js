@@ -6,14 +6,14 @@
 //                  DELETE /overrides { league, season, kind, target, field? }   (field 없으면 그 대상의 손질 전부)
 //                  GET /overrides/log?limit=200    → 변경 기록
 // 관리자 키는 Cloudflare 비밀값(ADMIN_KEY)에만 둔다: npx wrangler secret put ADMIN_KEY
-// kind: 지금은 'player'만. 나중에 'team'(구단 정보)·'transfer'(이적)·'add'(선수 추가) 같은 종류를 같은 표에 얹는다.
+// kind: 'player'(선수) · 'team'(구단 이름·색). 나중에 'transfer'(이적)·'add'(선수 추가) 같은 종류를 같은 표에 얹는다.
 //
 // 보안 (무료 요금제 안에서):
 // - 키 비교는 길이·글자 모두 일정 시간 비교, 키가 20자 미만이면 쓰기 자체를 막는다
 // - 틀린 키 5번이면 그 IP를 15분 잠그고, 다시 틀릴 때마다 두 배(최대 24시간) — admin_guard 표
 // - 모든 쓰기는 overrides_log에 남는다(IP는 해시 앞 12자만)
 // - 본문 크기·항목 수·값 길이·이름 형식 제한, 공개 읽기는 15초 메모리 캐시(D1 무료 읽기 한도 보호)
-const KINDS = ['player']
+const KINDS = ['player', 'team']
 const ID = /^[\w.-]{1,64}$/ // 리그·시즌·대상 id·항목 이름
 const MAX_ITEMS = 500
 const MAX_VALUE = 2000
@@ -101,6 +101,7 @@ export async function handleOverrides(req, env, url) {
     const stmts = []
     for (const it of items) {
       if (!valid(it) || it.value === undefined) return [{ error: 'bad item', item: it }, 400]
+      if (it.kind === 'team' && /^(color|alt)$/.test(it.field) && !/^#[0-9a-fA-F]{6}$/.test(String(it.value))) return [{ error: 'bad color', message: '색은 #RRGGBB 형식' }, 400]
       const value = JSON.stringify(it.value)
       const base = it.base === undefined ? null : JSON.stringify(it.base)
       if (value.length > MAX_VALUE || (base && base.length > MAX_VALUE)) return [{ error: 'value too long' }, 400]

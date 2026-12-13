@@ -10,7 +10,7 @@ import { ROLE_LABEL, ROLE_POS } from '../engine/formation.js'
 import { to20 } from '../game/attributes.js'
 import {
   applyOverrides, BASE_FIELDS, DETAIL, DETAIL_GK, fetchOverrides, fieldValues, GK_LABELS, indexOverrides, isIntField,
-  OVERRIDE_API, PROFILE_FIELDS, RAD_LABELS,
+  isHexColor, OVERRIDE_API, PROFILE_FIELDS, RAD_LABELS, TEAM_FIELDS,
 } from '../game/overrides.js'
 import { playerOvr } from '../store.jsx'
 import './admin.css'
@@ -124,7 +124,8 @@ export default function AdminData() {
   useEffect(() => { if (key) checkKey(key) }, [])
 
   const byPlayer = useMemo(() => (lsKey ? indexOverrides(server.items)[lsKey] || {} : {}), [server.items, lsKey])
-  const edited = useMemo(() => (base ? applyOverrides(base.teams, byPlayer) : null), [base, byPlayer])
+  const byTeam = useMemo(() => (lsKey ? indexOverrides(server.items, 'team')[lsKey] || {} : {}), [server.items, lsKey])
+  const edited = useMemo(() => (base ? applyOverrides(base.teams, byPlayer, byTeam) : null), [base, byPlayer, byTeam])
   const leagueItems = useMemo(() => server.items.filter((it) => `${it.league}/${it.season}` === lsKey), [server.items, lsKey])
   const canWrite = keyState === 'ok' && server.state === 'ok'
 
@@ -135,12 +136,15 @@ export default function AdminData() {
     return m
   }, [base])
   const moved = useMemo(() => leagueItems.filter((it) => {
+    if (it.kind !== 'player') return false
     const o = origOf[it.target]
     if (!o || it.base == null) return false
     return !same(it.base, fieldValues(o.p)[it.field])
   }), [leagueItems, origOf])
   const allKnown = useMemo(() => new Set((index?.leagues || []).flatMap((l) => l.seasons.map((s) => `${l.id}/${s.id}`))), [index])
-  const orphans = useMemo(() => server.items.filter((it) => (`${it.league}/${it.season}` === lsKey ? base && !origOf[it.target] : !allKnown.has(`${it.league}/${it.season}`))), [server.items, origOf, lsKey, allKnown, base])
+  const orphans = useMemo(() => server.items.filter((it) => (`${it.league}/${it.season}` === lsKey
+    ? base && (it.kind === 'team' ? !base.teams.some((t) => t.id === it.target) : !origOf[it.target])
+    : !allKnown.has(`${it.league}/${it.season}`))), [server.items, origOf, lsKey, allKnown, base])
 
   const keyLabel = { none: '키 없음 · 읽기 전용', checking: '키 확인 중…', ok: '관리자 키 확인됨', bad: '키 틀림', locked: '잠김', offline: '키 확인 못 함', server: '서버 키 문제' }[keyState]
 
@@ -200,7 +204,7 @@ export default function AdminData() {
 
         <main className="adm-main">
           <div className="adm-tabs">
-            {[['team', '팀 비교'], ['moved', `원본 바뀜${moved.length ? ` ${moved.length}` : ''}`], ['orphans', `사라진 선수${orphans.length ? ` ${orphans.length}` : ''}`], ['log', '변경 기록'], ['backup', '백업']].map(([k, l]) => (
+            {[['team', '팀 비교'], ['moved', `원본 바뀜${moved.length ? ` ${moved.length}` : ''}`], ['orphans', `사라진 선수${orphans.length ? ` ${orphans.length}` : ''}`], ['log', '변경 기록'], ['backup', '백업'], ['ops', 'Cloudflare 운영 안내']].map(([k, l]) => (
               <button key={k} className={tab === k ? 'on' : ''} onClick={() => go({ tab: k, player: k === 'team' ? playerId : null })}>{l}</button>
             ))}
             <span className="adm-tabs-note">이 리그 손질 {Object.keys(byPlayer).length}명 · {leagueItems.length}칸 — 저장하면 <b>다음 새 게임부터</b> 반영, 진행 중인 게임은 그대로</span>
@@ -209,13 +213,14 @@ export default function AdminData() {
           {!edited && <div className="adm-empty">원본 데이터를 불러오는 중…</div>}
           {edited && tab === 'team' && (
             teamId
-              ? <TeamTable team={edited.find((t) => t.id === teamId)} baseTeam={base.teams.find((t) => t.id === teamId)} byPlayer={byPlayer} selected={playerId} onPick={(id) => go({ player: id })} />
+              ? <TeamTable team={edited.find((t) => t.id === teamId)} baseTeam={base.teams.find((t) => t.id === teamId)} byPlayer={byPlayer} teamSaved={byTeam[teamId] || {}} selected={playerId} onPick={(id) => go({ player: id })} lg={lg} season={season} canWrite={canWrite} adminKey={key} onDone={refresh} />
               : <div className="adm-empty">왼쪽에서 팀을 고르면 그 팀 선수들의 능력치를 한 표로 비교합니다.</div>
           )}
           {edited && tab === 'moved' && <MovedTab items={moved} origOf={origOf} canWrite={canWrite} adminKey={key} onDone={refresh} />}
           {edited && tab === 'orphans' && <OrphansTab items={orphans} canWrite={canWrite} adminKey={key} onDone={refresh} />}
           {tab === 'log' && <LogTab adminKey={key} canRead={keyState === 'ok'} origOf={origOf} />}
           {tab === 'backup' && <BackupTab items={server.items} canWrite={canWrite} adminKey={key} onDone={refresh} />}
+          {tab === 'ops' && <OpsTab serverState={server.state} keyState={keyState} />}
         </main>
 
         {tab === 'team' && edited && playerId && (() => {
@@ -279,7 +284,10 @@ function ScaleLegend() {
   )
 }
 
-function TeamTable({ team, baseTeam, byPlayer, selected, onPick }) {
+function TeamTable({ team, baseTeam, byPlayer, teamSaved, selected, onPick, lg, season, canWrite, adminKey, onDone }) {
+  const [teamEdit, setTeamEdit] = useState(false)
+  const [teamMsg, setTeamMsg] = useState(null) // 저장하면 편집 칸이 새로 그려지므로 결과 문구는 여기서 들고 있음
+  const [bulk, setBulk] = useState(false)
   const [scale, setScale] = useState('both') // 99 · 20 · both
   const [who, setWho] = useState('field') // field · GK
   const [pos, setPos] = useState('all')
@@ -312,14 +320,18 @@ function TeamTable({ team, baseTeam, byPlayer, selected, onPick }) {
     <div className="adm-team-view">
       <div className="adm-team-h">
         <Crest team={team} size={34} />
-        <div><h2>{team.name}</h2><small>선수 {team.players.length}명 · 손질한 선수 {team.players.filter((p) => byPlayer[p.id]).length}명 · 행을 누르면 오른쪽에서 고칩니다 · 열 이름을 누르면 정렬</small></div>
+        <div className="grow"><h2>{team.name}{Object.keys(teamSaved).length > 0 && <em className="adm-ed" title="구단 정보 손질">{Object.keys(teamSaved).length}</em>}</h2><small>선수 {team.players.length}명 · 손질한 선수 {team.players.filter((p) => byPlayer[p.id]).length}명 · 행을 누르면 오른쪽에서 고칩니다 · 열 이름을 누르면 정렬</small></div>
+        <button className={`adm-btn ${teamEdit ? '' : 'ghost'}`} onClick={() => setTeamEdit((v) => !v)}>구단 정보 고치기</button>
+        <button className={`adm-btn ${bulk ? '' : 'ghost'}`} onClick={() => setBulk((v) => !v)}>여러 선수 한꺼번에</button>
       </div>
+      {teamEdit && <TeamInfoEditor key={JSON.stringify(teamSaved)} msg={teamMsg} setMsg={setTeamMsg} team={team} baseTeam={baseTeam} saved={teamSaved} lg={lg} season={season} canWrite={canWrite} adminKey={adminKey} onDone={onDone} />}
       <div className="adm-toolbar">
         <div className="adm-seg">{[['field', '필드 선수'], ['GK', '골키퍼']].map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}</div>
         {who === 'field' && <div className="adm-seg">{[['all', '전체'], ['DF', 'DF'], ['MF', 'MF'], ['FW', 'FW']].map(([k, l]) => <button key={k} className={pos === k ? 'on' : ''} onClick={() => setPos(k)}>{l}</button>)}</div>}
         <div className="adm-seg" title="표에 보일 척도">{[['both', '99 + 1~20'], ['99', '99 척도'], ['20', '게임 표시 1~20']].map(([k, l]) => <button key={k} className={scale === k ? 'on' : ''} onClick={() => setScale(k)}>{l}</button>)}</div>
         <div className="adm-seg" title="보일 능력치 묶음">{Object.entries(GROUP_NAME).map(([g, l]) => <button key={g} className={groups[g] ? 'on' : ''} onClick={() => setGroups((s) => ({ ...s, [g]: !s[g] }))}>{l}</button>)}</div>
       </div>
+      {bulk && <BulkEditor rows={rows} cols={cols} gk={who === 'GK'} lg={lg} season={season} canWrite={canWrite} adminKey={adminKey} onDone={onDone} />}
       <ScaleLegend />
       <div className="adm-table-wrap">
         <table className={`adm-table scale-${scale}`}>
@@ -687,5 +699,214 @@ function BackupTab({ items, canWrite, adminKey, onDone }) {
       </div>
       {msg && <p className={msg.ok ? 'adm-ok' : 'adm-warn'}>{msg.text}</p>}
     </div>
+  )
+}
+
+/** 구단 이름·짧은 이름·색 (원본 데이터는 그대로, 손질 층 kind 'team') */
+function TeamInfoEditor({ team, baseTeam, saved, lg, season, canWrite, adminKey, onDone, msg, setMsg }) {
+  const orig = Object.fromEntries(TEAM_FIELDS.map(([f]) => [f, baseTeam[f] ?? '']))
+  const now = Object.fromEntries(TEAM_FIELDS.map(([f]) => [f, team[f] ?? '']))
+  const [draft, setDraft] = useState(now)
+  const [busy, setBusy] = useState(false)
+  const changes = TEAM_FIELDS.map(([f]) => f).filter((f) => !same(draft[f], now[f]))
+  const bad = changes.filter((f) => (f === 'color' || f === 'alt' ? !isHexColor(draft[f]) : !String(draft[f]).trim() || String(draft[f]).length > 40))
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const put = changes.filter((f) => !same(draft[f], orig[f])).map((f) => ({ league: lg.id, season: season.id, kind: 'team', target: team.id, field: f, value: draft[f], base: orig[f] }))
+      const del = changes.filter((f) => same(draft[f], orig[f]) && f in saved)
+      if (put.length) await call('PUT', '/overrides', adminKey, { items: put })
+      for (const f of del) await call('DELETE', '/overrides', adminKey, { league: lg.id, season: season.id, kind: 'team', target: team.id, field: f })
+      setMsg({ ok: true, text: '저장했습니다. 다음 새 게임부터 구단 이름·색이 바뀝니다.' })
+      onDone()
+    } catch (e) { setMsg({ ok: false, text: `저장 실패: ${e.message}` }) } finally { setBusy(false) }
+  }
+  return (
+    <div className="adm-box2">
+      <div className="adm-box2-h"><b>구단 정보</b><span className="adm-muted">엠블럼은 원본 그대로 · 대표 색은 게임 화면 테마와 표의 색에 쓰입니다</span></div>
+      <div className="adm-teamform">
+        {TEAM_FIELDS.map(([f, l, k]) => {
+          const changed = !same(draft[f], orig[f])
+          return (
+            <label key={f} className={`adm-tf ${changed ? 'changed' : ''} ${bad.includes(f) ? 'bad' : ''}`}>
+              <span>{l}</span>
+              <span className="adm-tf-in">
+                {k === 'color' && <input type="color" value={isHexColor(draft[f]) ? draft[f] : '#000000'} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value.toUpperCase() }))} aria-label={`${l} 고르기`} />}
+                <input value={draft[f]} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} aria-label={l} />
+              </span>
+              <small>원본 {k === 'color' ? <i className="adm-swatch" style={{ background: orig[f] }} /> : null}{orig[f]}{changed && <button type="button" onClick={() => setDraft((d) => ({ ...d, [f]: orig[f] }))}>↺ 원래 값</button>}</small>
+            </label>
+          )
+        })}
+        <div className="adm-teamprev" style={{ background: isHexColor(draft.color) ? draft.color : '#333', color: isHexColor(draft.alt) ? draft.alt : '#fff' }}>
+          <Crest team={team} size={26} /> <b>{draft.name}</b> <small>{draft.short}</small>
+        </div>
+      </div>
+      <div className="adm-ed-btns" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <span className={msg ? (msg.ok ? 'adm-ok' : 'adm-warn') : 'adm-muted'}>{msg?.text || (bad.length ? '색은 #RRGGBB, 이름은 1~40자' : changes.length ? `저장 안 한 변경 ${changes.length}칸` : '미리보기: 오른쪽 띠')}</span>
+        <span>
+          <button className="adm-btn ghost" disabled={!changes.length} onClick={() => setDraft(now)}>입력 취소</button>{' '}
+          <button className="adm-btn" disabled={!canWrite || !changes.length || bad.length > 0 || busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** 여러 선수 한꺼번에: 지금 표에 보이는 선수들의 한 항목을 =, +, − 로 */
+function BulkEditor({ rows, cols, gk, lg, season, canWrite, adminKey, onDone }) {
+  const [field, setField] = useState(cols[0]?.[0] || 'pace')
+  const [op, setOp] = useState('add')
+  const [amount, setAmount] = useState('')
+  const [armed, setArmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const n = Number(amount)
+  const valid = amount !== '' && Number.isInteger(n) && (op === 'set' ? n >= 1 && n <= 99 : n >= 1 && n <= 50)
+  const plan = valid ? rows.map((r) => {
+    const cur = r.v[field]
+    if (op !== 'set' && (cur === '' || cur == null)) return null // '자동' 칸은 더하고 뺄 기준이 없다
+    const next = Math.max(1, Math.min(99, op === 'set' ? n : Number(cur) + (op === 'add' ? n : -n)))
+    return same(next, cur) ? null : { r, cur, next }
+  }).filter(Boolean) : []
+  const skipped = valid && op !== 'set' ? rows.filter((r) => r.v[field] === '' || r.v[field] == null).length : 0
+  const apply = async () => {
+    if (!armed) { setArmed(true); return }
+    setArmed(false); setBusy(true); setMsg(null)
+    try {
+      const put = plan.filter((x) => !same(x.next, x.r.o[field])).map((x) => ({ league: lg.id, season: season.id, kind: 'player', target: x.r.p.id, field, value: x.next, base: x.r.o[field] === '' ? null : x.r.o[field] }))
+      const back = plan.filter((x) => same(x.next, x.r.o[field]) && field in x.r.ov)
+      for (let i = 0; i < put.length; i += 400) await call('PUT', '/overrides', adminKey, { items: put.slice(i, i + 400) })
+      for (const x of back) await call('DELETE', '/overrides', adminKey, { league: lg.id, season: season.id, kind: 'player', target: x.r.p.id, field })
+      setMsg({ ok: true, text: `${plan.length}명을 고쳤습니다. 다음 새 게임부터 반영됩니다.` })
+      setAmount('')
+      onDone()
+    } catch (e) { setMsg({ ok: false, text: `실패: ${e.message}` }) } finally { setBusy(false) }
+  }
+  const label = labelOf(field, gk)
+  return (
+    <div className="adm-box2">
+      <div className="adm-box2-h"><b>여러 선수 한꺼번에</b><span className="adm-muted">지금 표에 보이는 선수 {rows.length}명이 대상 (위의 필드/GK·포지션 거르기로 좁힐 수 있음)</span></div>
+      <div className="adm-bulk">
+        <select value={field} onChange={(e) => { setField(e.target.value); setArmed(false) }} aria-label="고칠 항목">
+          {cols.map(([f]) => <option key={f} value={f}>{labelOf(f, gk)}</option>)}
+        </select>
+        <div className="adm-seg">{[['set', '= 값으로'], ['add', '+ 올리기'], ['sub', '− 내리기']].map(([k, l]) => <button key={k} className={op === k ? 'on' : ''} onClick={() => { setOp(k); setArmed(false) }}>{l}</button>)}</div>
+        <input value={amount} onChange={(e) => { setAmount(e.target.value); setArmed(false) }} inputMode="numeric" placeholder={op === 'set' ? '1~99' : '1~50'} aria-label="값" style={{ width: 80 }} />
+        <button className={`adm-btn ${armed ? 'danger' : ''}`} disabled={!canWrite || !plan.length || busy} onClick={apply}>
+          {busy ? '적용 중…' : armed ? `${plan.length}명 정말 적용` : `${plan.length}명에게 적용`}
+        </button>
+        {armed && <button className="adm-btn ghost" onClick={() => setArmed(false)}>취소</button>}
+      </div>
+      <div className="adm-bulk-prev">
+        {!valid && <span className="adm-muted">{op === 'set' ? '1~99 사이 값을 넣으면' : '1~50 사이 값을 넣으면'} 바뀔 선수를 미리 보여 줍니다. 결과는 1~99로 자릅니다.</span>}
+        {valid && !plan.length && <span className="adm-muted">바뀌는 선수가 없습니다.</span>}
+        {plan.slice(0, 40).map((x) => (
+          <span key={x.r.p.id} className="adm-chip2">{x.r.p.name} <b>{x.cur === '' ? '자동' : `${x.cur}(${to20(Number(x.cur))})`} → {x.next}({to20(x.next)})</b></span>
+        ))}
+        {plan.length > 40 && <span className="adm-muted">외 {plan.length - 40}명</span>}
+        {skipped > 0 && <span className="adm-muted">'자동'인 {skipped}명은 올리기·내리기에서 빠집니다 ({label})</span>}
+        {!canWrite && <span className="adm-muted">적용하려면 관리자 키가 필요합니다.</span>}
+      </div>
+      {msg && <p className={msg.ok ? 'adm-ok' : 'adm-warn'}>{msg.text}</p>}
+    </div>
+  )
+}
+
+/** Cloudflare 운영 안내: 지금 상태 + 혼자서 대시보드를 보는 법 */
+function OpsTab({ serverState, keyState }) {
+  const [h, setH] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    fetch(`${OVERRIDE_API}/health`, { cache: 'no-store', signal: AbortSignal.timeout(6000) }).then((r) => r.json()).then(setH).catch((e) => setErr(e.message))
+  }, [])
+  const yes = (v, ok, no) => <span className={v ? 'adm-ok' : 'adm-warn'}>{v ? ok : no}</span>
+  const D = 'https://dash.cloudflare.com/?to=/:account'
+  return (
+    <div className="adm-panel adm-ops">
+      <h3>Cloudflare 운영 안내 <small>이 화면과 게임 뒤에서 도는 서버를 혼자서 보고 고치는 법</small></h3>
+
+      <div className="adm-ops-grid">
+        <div className="adm-box2">
+          <div className="adm-box2-h"><b>지금 상태</b><span className="adm-muted">{OVERRIDE_API}/health</span></div>
+          {err && <p className="adm-warn">서버에 닿지 않습니다: {err}</p>}
+          {!h && !err && <p className="adm-muted">확인 중…</p>}
+          {h && (
+            <ul className="adm-status-list">
+              <li>서버(worker) 응답 {yes(h.ok, '정상', '이상')}</li>
+              <li>AI 면담 키(GEMINI_API_KEY) {yes(h.key, '설정됨', '없음 — 면담이 규칙 기반으로만 동작')}</li>
+              <li>데이터베이스(D1) 연결 {yes(h.transfer, '연결됨', '없음')}</li>
+              <li>관리자 키(ADMIN_KEY) {yes(h.admin, '설정됨', '없음 — 아래 "관리자 키 만들기·바꾸기"')}</li>
+              <li>이 브라우저의 관리자 키 {yes(keyState === 'ok', '확인됨', '없음 또는 틀림')}</li>
+              <li>손질 데이터 읽기 {yes(serverState === 'ok', '정상', '안 됨')}</li>
+              {h.colo && <li className="adm-muted">이번 요청을 처리한 서버 위치: {h.colo}</li>}
+            </ul>
+          )}
+        </div>
+        <div className="adm-box2">
+          <div className="adm-box2-h"><b>구성</b></div>
+          <ul className="adm-status-list">
+            <li><b>게임 화면</b> — GitHub Pages. main에 올리면 GitHub Actions가 검사 후 자동 배포</li>
+            <li><b>서버</b> — Cloudflare Worker <code>mini-fm-talk</code>: AI 면담 · 기록 옮기기 · 이 관리 화면의 저장</li>
+            <li><b>데이터베이스</b> — Cloudflare D1 <code>mini-fm-db</code>: <code>overrides</code>(손질) · <code>overrides_log</code>(변경 기록) · <code>admin_guard</code>(키 잠금) · <code>transfers</code>(기록 옮기기)</li>
+            <li><b>원본 데이터</b> — 저장소 <code>frontend/public/data</code>. 수입 작업이 갱신, 손질은 그 위에 덮임</li>
+          </ul>
+        </div>
+      </div>
+
+      <Guide title="1. 대시보드 들어가기">
+        <li><a href="https://dash.cloudflare.com" target="_blank" rel="noreferrer">dash.cloudflare.com</a>에 Cloudflare 계정으로 로그인합니다. 결제 정보 없이 무료 요금제로 쓰고 있습니다.</li>
+        <li>왼쪽 메뉴 이름은 Cloudflare가 가끔 바꿉니다. 못 찾겠으면 위쪽 검색창에 <code>mini-fm-talk</code> 또는 <code>mini-fm-db</code>를 치면 됩니다.</li>
+      </Guide>
+      <Guide title="2. 서버(worker) 보기" link={[`${D}/workers/services/view/mini-fm-talk/production`, 'mini-fm-talk 열기']}>
+        <li><b>Workers &amp; Pages → mini-fm-talk</b></li>
+        <li><b>Metrics(지표)</b>: 하루 요청 수·오류 수. 무료는 하루 요청 10만 건까지(넘으면 그날은 오류, 다음 날 자동 복구).</li>
+        <li><b>Logs(로그)</b>: 실시간·최근 3일 로그. 저장이 안 될 때 오류 원인을 여기서 봅니다.</li>
+        <li><b>Settings → Variables and Secrets</b>: <code>ADMIN_KEY</code>·<code>GEMINI_API_KEY</code>가 있는지. 값은 가려져 다시 볼 수 없고, 바꾸기만 됩니다.</li>
+        <li><b>Deployments(배포)</b>: 배포 기록. 새 배포 뒤 문제가 생기면 예전 버전 옆 <b>Rollback</b>으로 되돌립니다.</li>
+      </Guide>
+      <Guide title="3. 데이터베이스(D1) 보기" link={[`${D}/workers/d1`, 'D1 열기']}>
+        <li><b>Storage &amp; Databases → D1 → mini-fm-db</b> → <b>Tables</b>에서 표 내용을 그대로 볼 수 있습니다.</li>
+        <li><b>Console</b>에서 직접 조회할 때 (읽기만 하는 문장부터 쓰세요):</li>
+        <pre>{`SELECT * FROM overrides ORDER BY updated_at DESC LIMIT 50;     -- 최근 손질
+SELECT * FROM overrides_log ORDER BY id DESC LIMIT 50;           -- 변경 기록
+SELECT kind, COUNT(*) FROM overrides GROUP BY kind;              -- 종류별 개수`}</pre>
+        <li><b>Time Travel</b>: 최근 7일 안의 시점으로 데이터베이스 전체를 되돌릴 수 있습니다(무료). 실수로 많이 지웠을 때.</li>
+        <li>무료 한도: 저장 5GB, 하루 읽기 500만 줄·쓰기 10만 줄. 지금 규모에선 한참 남습니다.</li>
+      </Guide>
+      <Guide title="4. 자주 하는 일">
+        <li><b>관리자 키 만들기·바꾸기</b> (잊어버렸을 때도 이걸로 새 키): 저장소 폴더(예: <code>C:\aws-docker</code>)의 PowerShell에서
+          <pre>powershell -ExecutionPolicy Bypass -File worker\set-admin-key.ps1</pre>
+          새 키가 클립보드에 복사됩니다 → 비밀번호 관리자에 저장 → 이 화면 오른쪽 위 키 칸에 붙여넣기. 예전 키는 바로 못 씁니다.
+          (대시보드에서 하려면: mini-fm-talk → Settings → Variables and Secrets → ADMIN_KEY 편집, 20자 이상)
+        </li>
+        <li><b>키를 여러 번 틀려 잠겼을 때</b>: 15분(반복되면 더 길게) 기다리거나, D1 Console에서 <code>DELETE FROM admin_guard;</code></li>
+        <li><b>손질 백업</b>: 이 화면 [백업] 탭 → JSON 받기. 데이터베이스 전체는 <code>npx wrangler d1 export mini-fm-db --remote --output backup.sql</code></li>
+        <li><b>서버 코드를 고친 뒤 배포</b>: <code>cd worker</code> → <code>npx wrangler deploy</code> (처음이면 <code>npx wrangler login</code>으로 브라우저 로그인)</li>
+        <li><b>표 구조가 바뀌었을 때</b>: <code>npx wrangler d1 execute mini-fm-db --remote --file=schema.sql</code> (여러 번 실행해도 안전)</li>
+        <li><b>게임 화면 배포 확인</b>: <a href="https://github.com/meongkune/mini-fm/actions" target="_blank" rel="noreferrer">GitHub → Actions</a>의 "Deploy to GitHub Pages"가 초록이면 반영 완료</li>
+      </Guide>
+      <Guide title="5. 문제가 생겼을 때">
+        <li><b>위 "지금 상태"가 서버에 닿지 않음</b> → 대시보드 Metrics에 오류가 있는지, 하루 한도를 넘었는지 확인. 게임은 원본 데이터로 계속 돌아갑니다.</li>
+        <li><b>저장 실패 "관리자 키가 맞지 않습니다"</b> → 키 다시 붙여넣기, 그래도 안 되면 키 바꾸기 스크립트.</li>
+        <li><b>저장 실패 "서버 오류"</b> → 대시보드 Logs에서 같은 시각의 오류 확인.</li>
+        <li><b>새 배포 뒤 이상함</b> → Deployments에서 Rollback.</li>
+        <li><b>손질이 게임에 안 보임</b> → 새 게임을 시작해야 반영됩니다(진행 중인 게임은 시작할 때 값 고정).</li>
+      </Guide>
+      <Guide title="6. 나중에 도메인을 살 때">
+        <li>Cloudflare에서 도메인을 사거나 연결하면, 게임은 그 도메인으로, 서버는 <code>api.도메인</code>으로 붙일 수 있습니다.</li>
+        <li>코드에서 바꿀 곳은 두 군데: <code>worker/src/index.js</code>의 허용 주소(ALLOWED)와 게임이 부르는 서버 주소(<code>game/aiTalk.js</code>의 TALK_API). 손질 데이터는 그대로 따라갑니다.</li>
+      </Guide>
+      <p className="adm-muted">같은 내용이 저장소 <code>docs/CLOUDFLARE_GUIDE.md</code>에도 있습니다.</p>
+    </div>
+  )
+}
+
+function Guide({ title, link, children }) {
+  return (
+    <details className="adm-guide" open>
+      <summary><b>{title}</b>{link && <a href={link[0]} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{link[1]} ↗</a>}</summary>
+      <ul>{children}</ul>
+    </details>
   )
 }

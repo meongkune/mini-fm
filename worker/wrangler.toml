@@ -16,3 +16,7 @@ region = "gcp:us-central1"
 binding = "DB"
 database_name = "mini-fm-db"
 database_id = "0d9cea18-50d4-4247-90f1-292404af8f5b"
+
+# 대시보드에서 로그 보기 (Workers & Pages → mini-fm-talk → Logs). 무료: 하루 20만 줄, 3일 보관
+[observability]
+enabled = true
