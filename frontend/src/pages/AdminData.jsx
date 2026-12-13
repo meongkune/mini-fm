@@ -178,7 +178,7 @@ export default function AdminData() {
 
       {server.state === 'offline' && (
         <div className="adm-banner bad">
-          <b>서버(Cloudflare worker)에 닿지 않습니다.</b> {server.error}. 게임은 원본 데이터로 정상 동작하고, 여기서는 손질 보기·저장만 안 됩니다.
+          <b>서버(Cloudflare worker)에 닿지 않습니다.</b> 부른 주소: <code>{OVERRIDE_API}</code> · {server.error}. 게임은 원본 데이터로 정상 동작하고, 여기서는 손질 보기·저장만 안 됩니다.
           <button onClick={refresh}>다시 연결</button>
         </div>
       )}
